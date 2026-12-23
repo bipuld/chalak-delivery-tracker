@@ -94,6 +94,7 @@ export async function say(chat: string, text: string, again?: ChatMessage, file?
     media_seconds: again?.media_seconds ?? file?.seconds ?? 0, media_name: again?.media_name ?? file?.name ?? '', media_size: again?.media_size ?? file?.size ?? 0,
     uri: again?.uri ?? file?.uri,
   };
+  typedAt = 0; // the next letter shows at once
   if (again) drop(again);
   place({ ...m, local: 'sending' });
   try {
@@ -135,19 +136,22 @@ export function markRead(chat: string, id: number) {
 }
 
 let typedAt = 0;
+let typedIn = '';
 /** Tells the others, at most every three seconds. */
 export function typing(chat: string) {
-  if (Date.now() - typedAt < 3000) return;
+  if (Date.now() - typedAt < 2500 && typedIn === chat) return;
   typedAt = Date.now();
+  typedIn = chat;
   signal({ type: 'typing', chat });
 }
 /** Who is writing, by conversation. */
-export const useTyping = create<Record<string, string | undefined>>(() => ({}));
+export const useTyping = create<Record<string, Typist | undefined>>(() => ({}));
+export interface Typist { id: number; name: string }
 const timers: Record<string, ReturnType<typeof setTimeout>> = {};
-export function onTyping(chat: string, name?: string) {
+export function onTyping(chat: string, who?: Typist) {
   clearTimeout(timers[chat]);
-  useTyping.setState({ [chat]: name });
-  if (name) timers[chat] = setTimeout(() => useTyping.setState({ [chat]: undefined }), 5000);
+  if (who?.id !== useTyping.getState()[chat]?.id) useTyping.setState({ [chat]: who });
+  if (who) timers[chat] = setTimeout(() => useTyping.setState({ [chat]: undefined }), 5000);
 }
 
 /** The conversation on screen, so its new messages need no pop-up. */

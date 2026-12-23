@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { useT } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
-import { MAP_PAGE, type MapMessage, type MapProps } from './mapPage';
+import { mapPage, type MapMessage, type MapProps } from './mapPage';
 
-export function Map({ markers, path, fitKey, onMarker, onPress, label }: MapProps) {
+export function Map({ markers, path, fitKey, view: place, controls, follow, onMarker, onPress, label }: MapProps) {
   const { dark, map } = useColors();
+  const tr = useT();
+  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.nepal'), deep: tr('map.deep'), none: tr('map.none') };
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const state = JSON.stringify({ markers, path, fitKey, dark });
+  const state = JSON.stringify({ markers, path, fitKey, view: place, controls, follow, dark, text });
   const handlers = useRef({ onMarker, onPress });
   useEffect(() => {
     handlers.current = { onMarker, onPress };
@@ -28,5 +31,5 @@ export function Map({ markers, path, fitKey, onMarker, onPress, label }: MapProp
     if (ready) frame.current?.contentWindow?.postMessage({ chalak: JSON.parse(state) }, '*');
   }, [ready, state]);
 
-  return <iframe ref={frame} title={label} srcDoc={MAP_PAGE} style={{ border: 0, width: '100%', height: '100%', flex: 1, backgroundColor: map }} />;
+  return <iframe ref={frame} title={label} srcDoc={mapPage()} style={{ border: 0, width: '100%', height: '100%', flex: 1, backgroundColor: map }} />;
 }

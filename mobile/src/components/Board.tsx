@@ -45,7 +45,7 @@ function Card({ d }: { d: Delivery }) {
       <Text weight={700}>{d.customer_name}</Text>
       <Text size="small" tint={color.soft} numberOfLines={2}>{d.address}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-        {d.driver_name && <Avatar name={d.driver_name} size={26} />}
+        {d.driver_name && <Avatar id={d.driver} name={d.driver_name} size={26} />}
         <Text size="small" numberOfLines={1} style={{ flex: 1 }}>{d.driver_name ?? (d.scheduled_for ? day(`${d.scheduled_for}T12:00:00`) : '')}</Text>
         {Number(d.cod_amount) > 0 && <Text size="small" weight={700}>{money(d.cod_amount)}</Text>}
       </View>

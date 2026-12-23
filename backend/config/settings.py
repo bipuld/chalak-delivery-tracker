@@ -156,6 +156,7 @@ REST_FRAMEWORK = {
         "public": "60/min",
         "ai": "20/min",
         "media": "120/hour",
+        "places": "60/minute",
     },
     # How many proxies sit in front of the server, so rate limits see real clients.
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
@@ -211,6 +212,12 @@ SPARROW_SMS_FROM = os.environ.get("SPARROW_SMS_FROM", "")
 # Reading customer messages with a language model. Switched off without a key.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.environ.get("AI_MODEL", "claude-haiku-5-5")
+# Vector maps of the whole world, free also for business and without a key.
+MAP_STYLE = os.environ.get("MAP_STYLE", "https://tiles.openfreemap.org/styles/liberty")
+MAP_STYLE_DARK = os.environ.get("MAP_STYLE_DARK", "https://tiles.openfreemap.org/styles/dark")
+# Search for streets and shops. Free for modest use: run your own Photon for a busy service, or leave empty.
+PLACES_URL = os.environ.get("PLACES_URL", "https://photon.komoot.io/api/")
+# Used only when the vector map cannot be reached.
 MAP_TILE_URL = os.environ.get("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
 
 if not DEBUG:

@@ -4,12 +4,12 @@ import { newTicket } from '@/lib/calls';
 import { API_URL } from '@/lib/config';
 import type { FrameProps } from './CallFrame';
 
-export function CallFrame({ call, start, onEnd }: FrameProps) {
+export function CallFrame({ call, start, onEnd, onMoved }: FrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const end = useRef(onEnd);
+  const end = useRef({ onEnd, onMoved });
   useEffect(() => {
-    end.current = onEnd;
+    end.current = { onEnd, onMoved };
   });
   useEffect(() => {
     if (ready && start) frame.current?.contentWindow?.postMessage({ chalakCall: start }, API_URL);
@@ -22,7 +22,8 @@ export function CallFrame({ call, start, onEnd }: FrameProps) {
       const kind = JSON.parse(e.data).call;
       if (kind === 'ready') setReady(true);
       if (kind === 'ticket') fresh();
-      if (kind === 'end') end.current();
+      if (kind === 'end') end.current.onEnd();
+      if (kind === 'moved') end.current.onMoved();
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);

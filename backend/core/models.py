@@ -66,6 +66,12 @@ class User(AbstractUser):
     role = models.CharField(max_length=12, choices=Role, default=Role.DISPATCHER)
     language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
     identity = models.CharField(max_length=8, choices=Identity, default=Identity.NONE)
+    class IdType(models.TextChoices):
+        CITIZENSHIP = "citizenship"
+        NATIONAL_ID = "national_id", "National ID card"
+        PASSPORT = "passport"
+
+    id_type = models.CharField("kind of ID", max_length=12, choices=IdType, default=IdType.CITIZENSHIP)
     identity_note = models.CharField(max_length=255, blank=True)
     identity_checked_at = models.DateTimeField(null=True, blank=True)
     identity_checked_by = models.ForeignKey(
@@ -77,6 +83,9 @@ class User(AbstractUser):
     totp_on = models.BooleanField("authenticator app", default=False)
     totp_last = models.BigIntegerField(default=0, editable=False)  # a code works once
     licence_expires = models.DateField(null=True, blank=True)
+    about = models.CharField(max_length=160, blank=True)
+    # The hard-to-guess part of the photo's address. A new photo has a new one, so no app shows an old copy.
+    photo = models.CharField(max_length=32, blank=True, editable=False, db_index=True)
     company = models.ForeignKey(
         Company, on_delete=models.CASCADE, related_name="users", null=True, blank=True
     )
@@ -94,10 +103,20 @@ class User(AbstractUser):
     get_short_name = get_full_name
 
 
+class ProfilePhoto(models.Model):
+    """A square JPEG. Kept in the database, so any host works without file storage."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile_photo")
+    data = models.BinaryField()
+
+
 class Vehicle(models.Model):
     class Kind(models.TextChoices):
         BIKE = "bike"
         SCOOTER = "scooter"
+        CYCLE = "cycle", "Bicycle"
+        CAR = "car"
+        AUTO = "auto", "Auto rickshaw"
         VAN = "van"
         PICKUP = "pickup"
         TRUCK = "truck"
@@ -353,7 +372,7 @@ class Mark(models.Model):
 
 
 class Call(models.Model):
-    """A voice or video call between two people. Only its times are kept, never sound or picture."""
+    """A voice or video call, between two people or for all staff. Only its times are kept, never sound or picture."""
 
     class State(models.TextChoices):
         RINGING = "ringing"
@@ -377,16 +396,33 @@ class Call(models.Model):
         ordering = ["-created_at"]
 
 
+class CallMember(models.Model):
+    """Who is, or was, in a group call."""
+
+    call = models.ForeignKey(Call, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    joined_at = models.DateTimeField()
+    left_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["call", "user"], name="once_in_a_call")]
+
+
 class IdentityDocument(models.Model):
     """Photos for the identity check. Only the driver and their own office can open them."""
 
     class Kind(models.TextChoices):
         LICENCE = "licence"
-        ID_CARD = "id_card"
+        ID_CARD = "id_card", "ID, front"
+        ID_BACK = "id_back", "ID, back"
         SELFIE = "selfie"
         VEHICLE = "vehicle"
 
-    REQUIRED = (Kind.LICENCE, Kind.ID_CARD, Kind.SELFIE)
+    @classmethod
+    def required(cls, user):
+        """A passport has one page to check, the others have a front and a back."""
+        K = cls.Kind
+        return [K.SELFIE, K.LICENCE, K.ID_CARD, *([] if user.id_type == User.IdType.PASSPORT else [K.ID_BACK])]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="documents")
     kind = models.CharField(max_length=8, choices=Kind)

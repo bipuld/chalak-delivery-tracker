@@ -40,7 +40,7 @@ export default function Team() {
                   accessibilityRole="button" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}
                   onPress={() => router.push({ pathname: '/driver-form', params: { id: String(d.id) } })}
                 >
-                  <Avatar name={d.name} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr('person.open', { name: d.name })} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(d.id) } })}><Avatar id={d.id} name={d.name} /></Pressable>
                   <View style={{ flex: 1 }}>
                     <Text weight={700} tint={d.is_active ? color.text : color.soft}>{d.name}</Text>
                     <Text size="small" tint={color.soft}>{d.is_active ? d.phone : tr('team.off')}</Text>

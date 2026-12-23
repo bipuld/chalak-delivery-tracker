@@ -1,0 +1,87 @@
+"""Profiles: the photo, name and line about themselves that everyone in a company sees."""
+import secrets
+
+from django.db import transaction
+from django.http import Http404, HttpResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from . import rooms
+from .live import _send, staff_group
+from .models import ProfilePhoto, User
+from .serializers import UserSerializer, jpeg
+from .views import IsMember
+
+
+def photo_path(user):
+    return f"/api/photo/{user.photo}/" if user and user.photo else ""
+
+
+def card(user):
+    """What colleagues may see. Phone numbers are added for the office alone."""
+    return {"id": user.pk, "name": user.name, "role": user.role, "about": user.about, "photo": photo_path(user)}
+
+
+def show(user):
+    """Every open app of the company changes at once."""
+    _send(staff_group(user.company_id), {"type": "person", "person": card(user)})
+
+
+class PeopleView(APIView):
+    permission_classes = [IsMember]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        me = request.user
+        staff = User.objects.filter(company=me.company_id)
+        here = rooms.online([u.pk for u in staff])
+        office = me.role == User.Role.DISPATCHER
+        return Response([
+            {
+                **card(u), "phone": u.phone if office or u == me else "", "verified": u.identity == User.Identity.VERIFIED,
+                "active": u.is_active, "online": u.pk in here, "last_seen": u.last_seen, "since": u.date_joined,
+            }
+            for u in staff
+        ])
+
+
+class MyPhotoView(APIView):
+    permission_classes = [IsMember]
+    throttle_scope = "media"
+
+    @extend_schema(request=inline_serializer("ProfilePhoto", {"photo": serializers.CharField()}), responses=UserSerializer)
+    @transaction.atomic
+    def put(self, request):
+        me = request.user
+        data = jpeg(serializers.CharField(max_length=900_000).run_validation(request.data.get("photo")))
+        ProfilePhoto.objects.update_or_create(user=me, defaults={"data": data})
+        me.photo = secrets.token_urlsafe(16)
+        return self.done(me)
+
+    @extend_schema(responses=UserSerializer)
+    @transaction.atomic
+    def delete(self, request):
+        ProfilePhoto.objects.filter(user=request.user).delete()
+        request.user.photo = ""
+        return self.done(request.user)
+
+    @staticmethod
+    def done(me):
+        me.save(update_fields=["photo"])
+        show(me)
+        return Response(UserSerializer(me).data)
+
+
+def photo_file(request, token):
+    """Images cannot sign in, so the address itself is the key. It stops working when the photo changes."""
+    data = ProfilePhoto.objects.filter(user__photo=token).values_list("data", flat=True).first()
+    if data is None:
+        raise Http404
+    r = HttpResponse(bytes(data), content_type="image/jpeg")
+    r["Cache-Control"] = "private, max-age=31536000, immutable"
+    r["Cross-Origin-Resource-Policy"] = "cross-origin"
+    r["Access-Control-Allow-Origin"] = "*"
+    return r

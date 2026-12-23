@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
 
-from . import talk, views
+from . import people, places, talk, views
 
 router = DefaultRouter()
 router.register("drivers", views.DriverViewSet, "driver")
@@ -39,6 +39,10 @@ urlpatterns = [
     path("cash/", views.CashView.as_view()),
     path("customers/", views.CustomerView.as_view()),
     path("me/", views.MeView.as_view()),
+    path("me/photo/", people.MyPhotoView.as_view()),
+    path("people/", people.PeopleView.as_view()),
+    path("photo/<str:token>/", people.photo_file),
+    path("places/", places.PlacesView.as_view()),
     path("push-device/", views.PushDeviceView.as_view()),
     path("live/", views.LiveView.as_view()),
     path("live/ticket/", views.LiveTicketView.as_view()),

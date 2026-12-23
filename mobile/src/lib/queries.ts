@@ -11,7 +11,7 @@ import { statusOps } from './outbox';
 import { unregisterPush } from './push';
 import { flush, queue, useSync } from './sync';
 import { endDuty, useDuty } from './tracking';
-import type { Call, Cash, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Point, Report, Status, Trip, Vehicle } from './types';
+import type { Call, Cash, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Person, Place, Point, Report, Status, Trip, Vehicle } from './types';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -44,9 +44,9 @@ async function dataUrl(path: string) {
 
 // --- Reading ---
 
-export const useLiveDrivers = (connected: boolean) =>
+export const useLiveDrivers = (connected: boolean, enabled = true) =>
   useQuery({
-    queryKey: ['live'], queryFn: () => api<LiveDriver[]>('/api/live/'),
+    queryKey: ['live'], enabled, queryFn: () => api<LiveDriver[]>('/api/live/'),
     refetchInterval: connected ? false : 20000, // the live link does the work when it is up
   });
 export const useDrivers = (enabled = true) =>
@@ -75,6 +75,19 @@ export const usePhoto = (id: number, enabled: boolean) =>
     queryKey: ['photo', id], enabled, staleTime: Infinity, gcTime: 300000, meta: { keep: false },
     queryFn: () => dataUrl(`/api/deliveries/${id}/photo/`),
   });
+/** Everyone in the company: names, photos and who is online. Kept on the device and changed by the live link. */
+export const usePeople = () => useQuery({ queryKey: ['people'], staleTime: 60000, queryFn: () => api<Person[]>('/api/people/') });
+export const usePerson = (id?: number | null) => {
+  const { data } = useQuery({ queryKey: ['people'], staleTime: 60000, enabled: !!id && !!currentUser(), queryFn: () => api<Person[]>('/api/people/') });
+  return id ? data?.find((p) => p.id === id) : undefined;
+};
+export const patchPerson = (id: number, change: Partial<Person>) =>
+  cache.setQueryData<Person[]>(['people'], (all) => all?.map((p) => (p.id === id ? { ...p, ...change } : p)));
+export const usePlaces = (q: string) =>
+  useQuery({
+    queryKey: ['places', q], enabled: q.length >= 2, staleTime: DAY, gcTime: 600000, meta: { keep: false }, placeholderData: keepPreviousData,
+    queryFn: () => api<Place[]>(`/api/places/?q=${encodeURIComponent(q)}`),
+  });
 export interface Weather { temp: number; kind: 'clear' | 'partly' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'thunder' }
 export const useWeather = () =>
   useQuery({ queryKey: ['weather'], staleTime: 1800000, refetchInterval: 1800000, queryFn: () => api<{ now: Weather | null }>('/api/weather/') });
@@ -82,8 +95,8 @@ export const useCalls = () => useQuery({ queryKey: ['calls'], queryFn: () => api
 export const useIdentity = (driver?: number) =>
   useQuery({ queryKey: ['identity', driver ?? 'me'], queryFn: () => api<Identity>(driver ? `/api/identity/${driver}/` : '/api/identity/') });
 /** Identity photos are fetched when shown and never kept on the device. */
-export const useDocument = (driver: number, kind: string, version: number) =>
-  useQuery({ queryKey: ['document', driver, kind, version], meta: { keep: false }, gcTime: 0, queryFn: () => dataUrl(`/api/identity/${driver}/${kind}/`) });
+export const useDocument = (driver: number, kind: string, version: number, enabled = true) =>
+  useQuery({ queryKey: ['document', driver, kind, version], enabled, meta: { keep: false }, gcTime: 0, queryFn: () => dataUrl(`/api/identity/${driver}/${kind}/`) });
 /** Whether this server can read customer messages. */
 export const useAI = () =>
   useQuery({ queryKey: ['ai'], staleTime: DAY, queryFn: () => api<{ read_message: boolean }>('/api/ai/') });

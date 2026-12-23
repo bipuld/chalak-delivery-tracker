@@ -3,13 +3,16 @@ import { useEffect, useState } from 'react';
 import { FlatList, Linking, Platform, Pressable, RefreshControl, View } from 'react-native';
 
 import { DeliveryRow } from '@/components/DeliveryRow';
+import { useMinute } from '@/components/FleetMap';
+import { Map } from '@/components/Map';
+import { photoUrl, type Marker } from '@/components/mapPage';
 import { Greeting, People } from '@/components/home';
 import { IdentityTag } from '@/components/identity';
-import { Blank, Button, IconButton, Notice, Plate, StatusTag, Text, UrgentTag, confirm } from '@/components/ui';
+import { Blank, Button, Icon, IconButton, Notice, Plate, StatusTag, Text, UrgentTag, confirm, vehicleIcon } from '@/components/ui';
 import { useSession } from '@/lib/api';
 import { startCall } from '@/lib/calls';
 import { digits, distance, money, useT, type Key } from '@/lib/i18n';
-import { useIdentity, useMyCash, useMyDeliveries, useVehicles } from '@/lib/queries';
+import { useIdentity, useMyCash, useMyDeliveries, usePerson, useVehicles } from '@/lib/queries';
 import { bestOrder, routeLength } from '@/lib/route';
 import { useSync } from '@/lib/sync';
 import { endDuty, startDuty, useDuty } from '@/lib/tracking';
@@ -44,6 +47,7 @@ export default function Today() {
         <View style={{ gap: 20, paddingBottom: 12 }}>
           <Greeting />
           <DutyPanel />
+          <MyMap stops={list} />
           <People />
           <View style={{ paddingHorizontal: 16, gap: 12 }}>
             {problem && (
@@ -207,7 +211,7 @@ function DutyPanel() {
                   borderColor: chosen ? color.main : color.line, backgroundColor: chosen ? color.mainPale : color.card,
                 }}
               >
-                <Text size="small" weight={600}>{tr(`kind.${v.kind}`)}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name={vehicleIcon[v.kind]} size={22} /><Text size="small" weight={600}>{tr(`kind.${v.kind}`)}</Text></View>
                 <Plate plate={v.plate} kind={v.kind} />
               </Pressable>
             );
@@ -226,6 +230,22 @@ function DutyPanel() {
         kind="lane" icon="steering" label={tr('duty.start')} busy={busy} disabled={!vehicle}
         onPress={() => void run(async () => setDenied(!(await startDuty(vehicle!))))}
       />
+    </View>
+  );
+}
+
+/** Where the driver is, and every stop still open. */
+function MyMap({ stops }: { stops: Delivery[] }) {
+  const tr = useT();
+  const duty = useDuty((s) => s.duty);
+  const now = useMinute();
+  const photo = photoUrl(usePerson(duty?.user)?.photo);
+  if (!duty) return null;
+  const markers: Marker[] = stops.filter((d) => d.lat != null && d.lng != null).map((d) => ({ id: String(d.id), lat: d.lat!, lng: d.lng!, look: 'delivery' }));
+  if (duty.last) markers.push({ id: 'me', lat: duty.last.lat, lng: duty.last.lng, look: 'driver', kind: duty.kind, photo, stale: now - duty.last.at > 120000 });
+  return (
+    <View style={{ height: 300, marginHorizontal: 16, borderRadius: 30, overflow: 'hidden' }}>
+      <Map controls follow label={tr('nav.map')} markers={markers} fitKey={`${duty.trip}${markers.length}${!!duty.last}`} onMarker={(id) => id !== 'me' && router.push({ pathname: '/delivery/[id]', params: { id } })} />
     </View>
   );
 }

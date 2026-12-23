@@ -3,12 +3,16 @@ import { useState } from 'react';
 import { Image, Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
+import { driving, useMinute } from '@/components/FleetMap';
 import { Map } from '@/components/Map';
+import { photoUrl, type Marker } from '@/components/mapPage';
 import { Blank, Button, Notice, Field, IconButton, Section, Stars, StatusTag, Text, UrgentTag, confirm, errorText, useStyles } from '@/components/ui';
 import { ApiError, api, useSession } from '@/lib/api';
 import { startCall } from '@/lib/calls';
 import { day, digits, money, t, useT, when, type Key } from '@/lib/i18n';
-import { cache, markDelivery, useDelivery, useDrivers, usePhoto } from '@/lib/queries';
+import { useConnected } from '@/lib/live';
+import { cache, markDelivery, useDelivery, useDrivers, useLiveDrivers, usePerson, usePhoto } from '@/lib/queries';
+import { useDuty } from '@/lib/tracking';
 import { takePhoto } from '@/lib/photo';
 import type { Delivery } from '@/lib/types';
 import { useColors } from '@/lib/theme';
@@ -68,8 +72,8 @@ export default function DeliveryScreen() {
         )}
       </View>
       {d.lat != null && d.lng != null && (
-        <View style={{ height: 200, borderRadius: 12, overflow: 'hidden' }}>
-          <Map label={d.address} fitKey={`${d.lat},${d.lng}`} markers={[{ id: 'd', lat: d.lat, lng: d.lng, look: 'delivery' }]} />
+        <View style={{ height: 280, borderRadius: 28, overflow: 'hidden' }}>
+          <DeliveryMap d={d} lat={d.lat} lng={d.lng} />
         </View>
       )}
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -99,6 +103,20 @@ export default function DeliveryScreen() {
       )}
     </ScrollView>
   );
+}
+
+/** The door, and the vehicle on its way there. */
+function DeliveryMap({ d, lat, lng }: { d: Delivery; lat: number; lng: number }) {
+  const me = useSession((s) => s.user)!;
+  const now = useMinute();
+  const live = useLiveDrivers(useConnected(), me.role === 'dispatcher' && isOpen(d) && d.driver != null).data?.find((x) => x.driver === d.driver);
+  const duty = useDuty((s) => s.duty);
+  const photo = photoUrl(usePerson(d.driver)?.photo);
+  const markers: Marker[] = [{ id: 'd', lat, lng, look: 'delivery' }];
+  if (me.role === 'driver' && duty?.last && isOpen(d))
+    markers.push({ id: 'v', lat: duty.last.lat, lng: duty.last.lng, look: 'driver', kind: duty.kind, photo, stale: now - duty.last.at > 120000 });
+  else if (live?.lat != null && live.lng != null) markers.push({ id: 'v', lat: live.lat, lng: live.lng, look: 'driver', photo, ...driving(live, now) });
+  return <Map controls follow label={d.address} fitKey={`${lat},${lng},${markers.length}`} markers={markers} />;
 }
 
 function Photo({ id }: { id: number }) {

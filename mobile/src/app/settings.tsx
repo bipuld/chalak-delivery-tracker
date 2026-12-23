@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Linking, Platform, ScrollView, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
 import { IdentityTag } from '@/components/identity';
-import { Button, Choice, Field, Notice, PasswordField, Section, Text, Toggle, confirm, errorText, useStyles } from '@/components/ui';
+import { Avatar, Button, Choice, Field, Icon, Notice, PasswordField, Section, Text, Toggle, confirm, errorText, useStyles } from '@/components/ui';
 import { api, setUser, startSession, useSession } from '@/lib/api';
 import { setLang, useLang, useT } from '@/lib/i18n';
 import { canLock, setLock, useLock } from '@/lib/lock';
@@ -44,11 +44,15 @@ export default function Settings() {
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <View>
-        <Text size="title" weight={700}>{user.name}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={tr('person.mine')} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(user.id) } })} style={[styles.card, { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18 }]}>
+        <Avatar id={user.id} name={user.name} size={68} />
+      <View style={{ flex: 1 }}>
+        <Text size="big" weight={700}>{user.name}</Text>
         <Text tint={color.soft}>{`${tr(`settings.role.${user.role}`)}, ${user.company_name}`}</Text>
         <Text tint={color.soft}>{user.phone}</Text>
       </View>
+        <Icon name="chevron-right" tint={color.soft} />
+      </Pressable>
       {user.role === 'driver' && <MyIdentity />}
       <Section title={tr('theme.title')}>
         <Choice<Mode> value={mode} onChange={setMode} options={[{ value: 'auto', label: tr('theme.auto') }, { value: 'light', label: tr('theme.light') }, { value: 'dark', label: tr('theme.dark') }]} />

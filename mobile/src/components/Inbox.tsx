@@ -75,7 +75,7 @@ function Row({ c, on, onPress }: { c: ChatInfo; on: boolean; onPress: () => void
       accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress}
       style={({ pressed }) => [styles.row, { paddingVertical: 13, backgroundColor: on ? color.mainPale : pressed ? color.press : color.card }]}
     >
-      <Avatar name={name} on={c.online} />
+      <Avatar id={c.person} name={name} on={c.online} />
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
           <Text weight={700} numberOfLines={1} style={{ flex: 1 }}>{name}</Text>
@@ -84,7 +84,7 @@ function Row({ c, on, onPress }: { c: ChatInfo; on: boolean; onPress: () => void
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           {mine && c.last && !typist && <Ticks m={c.last} got={c.got} read={c.read} tint={color.soft} />}
           <Text size="small" weight={c.unread || typist ? 700 : 400} tint={typist ? color.green : c.unread ? color.text : color.soft} numberOfLines={1} style={{ flex: 1 }}>
-            {typist ? tr('chat.typing') : words}
+            {typist ? (c.kind === 'direct' || !typist.name ? tr('chat.typing') : tr('chat.typingName', { name: typist.name.split(' ')[0] })) : words}
           </Text>
         </View>
       </View>

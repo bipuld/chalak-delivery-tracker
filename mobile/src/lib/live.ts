@@ -4,14 +4,15 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
-import { api, currentUser } from './api';
+import { api, currentUser, setUser } from './api';
 import { checkRinging, onCall } from './calls';
 import { arrive, onTicks, onTyping, open as openChat, patchChat } from './chat';
 import { API_URL } from './config';
 import { t } from './i18n';
 import { inbox, setLink, signal } from './link';
+import { patchPerson } from './queries';
 import { toast } from './toasts';
-import type { Call, ChatMessage, LiveDriver } from './types';
+import type { Call, ChatMessage, LiveDriver, Person } from './types';
 
 type Message =
   | { type: 'location'; driver: number; lat: number; lng: number; speed: number | null; at: string; distance_m: number }
@@ -21,7 +22,8 @@ type Message =
   | { type: 'message'; message: ChatMessage; name: string }
   | { type: 'ticks'; chat: string; got: number; read: number }
   | { type: 'seen'; chat: string; read: number }
-  | { type: 'typing'; chat: string; name: string }
+  | { type: 'typing'; chat: string; name: string; user: number }
+  | { type: 'person'; person: Partial<Person> & { id: number } }
   | { type: 'presence'; user: number; role: string; online: boolean; last_seen: string | null }
   | { type: 'call'; call: Call };
 
@@ -79,7 +81,8 @@ export function useLive(signedIn: boolean) {
       if (m.type === 'message') return onMessage(m.message, m.name);
       if (m.type === 'ticks') return onTicks(m.chat, m.got, m.read);
       if (m.type === 'seen') return patchChat(m.chat, { unread: 0 });
-      if (m.type === 'typing') return onTyping(m.chat, m.name);
+      if (m.type === 'typing') return onTyping(m.chat, { id: m.user, name: m.name });
+      if (m.type === 'person') return onPerson(m.person);
       if (m.type === 'presence') return onPresence(m);
       if (m.type === 'notice') return onNotice(m);
       if (m.type === 'location') {
@@ -113,9 +116,20 @@ export function useLive(signedIn: boolean) {
       );
     }
 
+    function onPerson(p: Partial<Person> & { id: number }) {
+      const known = cache.getQueryData<Person[]>(['people'])?.some((x) => x.id === p.id);
+      if (known) patchPerson(p.id, p);
+      else void cache.invalidateQueries({ queryKey: ['people'] });
+      const me = currentUser();
+      if (me?.id === p.id) void setUser({ ...me, name: p.name ?? me.name, about: p.about, photo: p.photo });
+      void cache.invalidateQueries({ queryKey: ['chats'] });
+      void cache.invalidateQueries({ queryKey: ['drivers'] });
+    }
+
     function onPresence(p: Extract<Message, { type: 'presence' }>) {
       const me = currentUser();
       if (!me || p.user === me.id) return;
+      patchPerson(p.user, { online: p.online, ...(p.last_seen && { last_seen: p.last_seen }) });
       // For a driver the office is online while any dispatcher is.
       if (me.role === 'driver' && p.role === 'dispatcher') {
         if (p.online) patchChat(`office-${me.id}`, { online: true });

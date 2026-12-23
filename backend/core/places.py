@@ -1,0 +1,92 @@
+"""Finding places in Nepal: every local level comes with this server, and smaller
+places, streets and shops come from OpenStreetMap through Photon."""
+import json
+import logging
+import re
+import unicodedata
+import urllib.parse
+import urllib.request
+from functools import lru_cache
+from pathlib import Path
+
+from django.conf import settings
+from django.core.cache import cache
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .views import IsMember
+from .weather import AGENT
+
+log = logging.getLogger(__name__)
+BOX = "80.0,26.3,88.3,30.5"  # west, south, east, north of Nepal
+LIMIT = 8
+
+
+def plain(text):
+    """Small letters without accents. Nepali vowel signs are kept."""
+    text = unicodedata.normalize("NFKD", text.lower())
+    return " ".join("".join(c for c in text if not "\u0300" <= c <= "\u036f").split())
+
+
+@lru_cache(maxsize=1)
+def known():
+    rows = json.loads((Path(__file__).parent / "data" / "nepal_places.json").read_text(encoding="utf-8"))
+    return [(plain(f"{n} {d}"), ne, {"name": n, "name_ne": ne, "area": d, "lat": lat, "lng": lng, "zoom": z}) for n, ne, d, lat, lng, z in rows]
+
+
+def at_home(q):
+    q = plain(q)
+    found = [
+        (not name.startswith(q), not ne.startswith(q), -p["zoom"], p["name"], i, p)
+        for i, (name, ne, p) in enumerate(known())
+        if all(re.search(rf"(^|\s){re.escape(w)}", name) for w in q.split()) or q in ne
+    ]
+    return [f[-1] for f in sorted(found)[:LIMIT]]
+
+
+def ask(q):
+    url = f"{settings.PLACES_URL}?{urllib.parse.urlencode({'q': q, 'limit': LIMIT, 'bbox': BOX, 'lang': 'en'})}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=4) as r:
+        features = json.load(r)["features"]
+    out = []
+    for f in features:
+        p, (lng, lat) = f["properties"], f["geometry"]["coordinates"]
+        name = p.get("name") or " ".join(filter(None, [p.get("housenumber"), p.get("street")]))
+        if p.get("countrycode") != "NP" or not name:
+            continue
+        area = ", ".join(dict.fromkeys(x for x in (p.get("street"), p.get("district"), p.get("city"), p.get("county")) if x and x != name))
+        out.append({"name": name, "name_ne": "", "area": area, "lat": lat, "lng": lng, "zoom": 16})
+    return out
+
+
+def outside(q):
+    if not settings.PLACES_URL:
+        return []
+    key = "places:" + urllib.parse.quote(plain(q))[:200]
+    known_answer = cache.get(key)
+    if known_answer is None:
+        try:
+            known_answer = ask(q)
+            cache.set(key, known_answer, 24 * 3600)
+        except Exception as e:
+            log.warning("No place search: %s", type(e).__name__)
+            known_answer = []
+            cache.set(key, known_answer, 60)
+    return known_answer
+
+
+class PlacesView(APIView):
+    permission_classes = [IsMember]
+    throttle_scope = "places"
+
+    @extend_schema(parameters=[OpenApiParameter("q", str)], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        q = request.query_params.get("q", "").strip()[:80]
+        if len(q) < 2:
+            return Response([])
+        rows = at_home(q)
+        if len(q) >= 3:
+            rows += [p for p in outside(q) if not any(abs(p["lat"] - r["lat"]) + abs(p["lng"] - r["lng"]) < 0.02 and p["name"] == r["name"] for r in rows)]
+        return Response(rows[: LIMIT + 4])

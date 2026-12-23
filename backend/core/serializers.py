@@ -25,11 +25,15 @@ class UserSerializer(serializers.ModelSerializer):
     company_phone = serializers.CharField(source="company.phone", read_only=True, default="")
 
     must_verify = serializers.BooleanField(source="company.require_verification", read_only=True, default=False)
+    photo = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "role", "language", "company_name", "company_phone", "identity", "must_verify"]
+        fields = ["id", "name", "phone", "role", "language", "company_name", "company_phone", "identity", "must_verify", "about", "photo"]
         read_only_fields = ["phone", "role", "identity"]
+
+    def get_photo(self, user) -> str:
+        return f"/api/photo/{user.photo}/" if user.photo else ""
 
 
 class RegisterSerializer(serializers.ModelSerializer):

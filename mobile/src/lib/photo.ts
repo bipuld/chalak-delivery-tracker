@@ -59,3 +59,19 @@ export async function pickMedia(source: Source): Promise<Picked | null | 'denied
   const small = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
   return { kind: 'photo', uri: small.uri, width: small.width, height: small.height, seconds: 0 };
 }
+
+/** A square photo for the profile, as base64. Phones let the person choose the part to keep. */
+export async function pickPortrait(camera: boolean): Promise<string | null | 'denied'> {
+  if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return 'denied';
+  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: Platform.OS !== 'web', aspect: [1, 1], quality: 0.9, cameraType: ImagePicker.CameraType.front };
+  const r = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+  const a = r.canceled ? undefined : r.assets[0];
+  if (!a) return null;
+  const image = await ImageManipulator.manipulate(a.uri).renderAsync();
+  const side = Math.min(image.width, image.height);
+  const square = await ImageManipulator.manipulate(a.uri)
+    .crop({ originX: Math.floor((image.width - side) / 2), originY: Math.floor((image.height - side) / 2), width: side, height: side })
+    .resize({ width: Math.min(720, side) }).renderAsync();
+  const { base64 } = await square.saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
+  return base64?.replace(/^data:[^,]*,/, '') ?? null;
+}

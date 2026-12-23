@@ -117,7 +117,7 @@ def mark(user, room, got=0, read=0):
 
 def typing(user, room):
     tell_many([
-        (u.pk, {"type": "typing", "chat": key_for(room, u), "name": user.name}) for u in members(room) if u.pk != user.pk
+        (u.pk, {"type": "typing", "chat": key_for(room, u), "name": user.name, "user": user.pk}) for u in members(room) if u.pk != user.pk
     ])
 
 

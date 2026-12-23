@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 import { fullDay, isoDay, useT, when } from '@/lib/i18n';
 import { cache, useDocument, useDrivers, useIdentity } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
-import type { DocumentKind, Identity } from '@/lib/types';
+import type { DocumentKind, IdType, Identity } from '@/lib/types';
 import { useWide } from '@/lib/wide';
 
 export default function CheckIdentity() {
@@ -55,7 +55,7 @@ export default function CheckIdentity() {
         <Blank loading={false} text={tr('id.empty')} />
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
-          {x.documents.map((kind) => <Photo key={kind} driver={id} kind={kind} version={q.dataUpdatedAt} />)}
+          {x.documents.map((kind) => <Photo key={kind} driver={id} type={x.id_type} kind={kind} version={q.dataUpdatedAt} />)}
         </View>
       )}
       {!!save.error && !save.field('note') && <Notice tone="bad" text={errorText(save.error)} />}
@@ -80,15 +80,16 @@ export default function CheckIdentity() {
   );
 }
 
-function Photo({ driver, kind, version }: { driver: number; kind: DocumentKind; version: number }) {
+function Photo({ driver, type, kind, version }: { driver: number; type: IdType; kind: DocumentKind; version: number }) {
   const tr = useT();
   const color = useColors();
+  const label = kind === 'id_card' || kind === 'id_back' ? `${tr(`id.${type}`)}, ${tr(type === 'passport' ? 'id.page' : kind === 'id_card' ? 'id.front' : 'id.back')}` : tr(`id.${kind}`);
   const q = useDocument(driver, kind, version);
   return (
     <View style={{ gap: 6, flexBasis: 300, flexGrow: 1 }}>
-      <Text weight={600}>{tr(`id.${kind}`)}</Text>
+      <Text weight={600}>{label}</Text>
       {q.data ? (
-        <Image source={{ uri: q.data }} accessibilityLabel={tr(`id.${kind}`)} resizeMode="contain" style={{ width: '100%', height: 300, borderRadius: 14, backgroundColor: color.map }} />
+        <Image source={{ uri: q.data }} accessibilityLabel={label} resizeMode="contain" style={{ width: '100%', height: 300, borderRadius: 14, backgroundColor: color.map }} />
       ) : (
         <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} />
       )}

@@ -14,6 +14,7 @@ import { SplashScreen, Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CallLayer } from '@/components/CallLayer';
 import { LockScreen } from '@/components/LockScreen';
@@ -40,6 +41,7 @@ export default function Root() {
   const font = useFont();
   const color = useColors();
   const { ready, user } = useSession();
+  const edge = useSafeAreaInsets();
   const [fonts, fontError] = useFonts({
     Mukta400: Mukta_400Regular, Mukta600: Mukta_600SemiBold, Mukta700: Mukta_700Bold,
     Onest400: Onest_400Regular, Onest600: Onest_600SemiBold, Onest700: Onest_700Bold, Onest800: Onest_800ExtraBold,
@@ -88,6 +90,7 @@ export default function Root() {
 
   if (!loaded) return null;
   const role = user?.role;
+  const whole = { backgroundColor: color.page, paddingBottom: 0, paddingLeft: edge.left, paddingRight: edge.right }; // these mind the bottom edge themselves
   return (
     <PersistQueryClientProvider client={cache} persistOptions={{
         persister, maxAge: 7 * 24 * 3600 * 1000, buster: `3-${id ?? ''}`,
@@ -101,17 +104,18 @@ export default function Root() {
           headerLeft: Platform.OS === 'web' ? (p) => (p.canGoBack ? <IconButton icon="arrow-left" label={tr('common.back')} onPress={() => router.back()} /> : <IconButton icon="home-outline" label={tr('nav.overview')} onPress={() => router.replace('/')} />) : undefined,
           headerTitleStyle: { fontFamily: font(700), fontSize: 19 }, headerStyle: { backgroundColor: color.page }, headerTintColor: color.text,
           headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false,
-          contentStyle: { backgroundColor: color.page },
+          // Keeps every screen clear of the phone's own buttons and rounded edges.
+          contentStyle: { backgroundColor: color.page, paddingBottom: edge.bottom, paddingLeft: edge.left, paddingRight: edge.right },
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Protected guard={!user}>
-          <Stack.Screen name="login" options={{ headerShown: false }} />
+          <Stack.Screen name="login" options={{ headerShown: false, contentStyle: whole }} />
           <Stack.Screen name="forgot" options={{ title: tr('forgot.title') }} />
           <Stack.Screen name="register" options={{ title: tr('register.title') }} />
         </Stack.Protected>
         <Stack.Protected guard={role === 'dispatcher'}>
-          <Stack.Screen name="(dispatcher)" options={{ headerShown: false, title: tr('common.back') }} />
+          <Stack.Screen name="(dispatcher)" options={{ headerShown: false, contentStyle: whole, title: tr('common.back') }} />
           <Stack.Screen name="delivery/new" options={{ title: tr('delivery.new') }} />
           <Stack.Screen name="delivery/edit" options={{ title: tr('delivery.edit') }} />
           <Stack.Screen name="delivery/import" options={{ title: tr('import.title') }} />
@@ -121,11 +125,12 @@ export default function Root() {
           <Stack.Screen name="vehicle-form" options={{ title: tr('team.editVehicle') }} />
         </Stack.Protected>
         <Stack.Protected guard={role === 'driver'}>
-          <Stack.Screen name="(driver)" options={{ headerShown: false, title: tr('common.back') }} />
+          <Stack.Screen name="(driver)" options={{ headerShown: false, contentStyle: whole, title: tr('common.back') }} />
           <Stack.Screen name="identity" options={{ title: tr('id.title') }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="delivery/[id]" options={{ title: '' }} />
+          <Stack.Screen name="person/[id]" options={{ title: '' }} />
           <Stack.Screen name="chat/[id]" options={{ title: tr('nav.messages') }} />
           <Stack.Screen name="trip/[id]" options={{ title: tr('trips.title') }} />
           <Stack.Screen name="notices" options={{ title: tr('nav.notices') }} />

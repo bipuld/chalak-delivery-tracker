@@ -97,7 +97,7 @@ The result is an APK to install on Android phones. Do the same with `--environme
 - [ ] The control panel password is strong, and only people you trust have one. It shows **every** company.
 - [ ] Backups run, and you have restored one to check.
 - [ ] `SPARROW_SMS_TOKEN` and `SPARROW_SMS_FROM` are set, if codes should also come by SMS. This is optional.
-- [ ] A map tile provider is set (`MAP_TILE_URL`, `EXPO_PUBLIC_TILE_URL`). OpenStreetMap's free tiles are for light use.
+- [ ] For guaranteed maps, a paid map provider is set (`MAP_STYLE`, `MAP_STYLE_DARK`, `EXPO_PUBLIC_MAP_STYLE`, `EXPO_PUBLIC_MAP_STYLE_DARK`), and for heavy use an own Photon server (`PLACES_URL`)
 - [ ] The database has room. Photos and videos from messages are kept in it; `purge_media` deletes old ones, and `MAX_VIDEO_MB` limits their size.
 - [ ] You have a privacy policy and terms, checked by a lawyer. The app stores names, phone numbers, positions, messages and photos of identity documents.
 - [ ] A call between two phones on different mobile networks works (this needs TURN, above).

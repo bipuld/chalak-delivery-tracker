@@ -33,5 +33,9 @@ export async function chooseServer(typed: string) {
   }
   return ok;
 }
+/** Vector maps of the whole world from OpenFreeMap: no key, free also for business. */
+export const MAP_STYLE = process.env.EXPO_PUBLIC_MAP_STYLE || 'https://tiles.openfreemap.org/styles/liberty';
+export const MAP_STYLE_DARK = process.env.EXPO_PUBLIC_MAP_STYLE_DARK || 'https://tiles.openfreemap.org/styles/dark';
+/** Shown only when the vector map cannot be reached. */
 export const TILE_URL =
   process.env.EXPO_PUBLIC_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';

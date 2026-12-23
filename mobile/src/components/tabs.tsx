@@ -58,7 +58,7 @@ function Dock({ tabs, waiting }: { tabs: Tab[]; waiting: number }) {
   const here = usePathname();
   const { bottom } = useSafeAreaInsets();
   return (
-    <View style={{ backgroundColor: color.page, paddingHorizontal: 14, paddingTop: 6, paddingBottom: Math.max(bottom, 10) }}>
+    <View style={{ backgroundColor: color.page, paddingHorizontal: 14, paddingTop: 6, paddingBottom: bottom + 10 }}>
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: color.sign, borderRadius: 34, padding: 7 }}>
         {tabs.map((tab) => {
           const on = here === `/${tab.name}`;
@@ -117,7 +117,7 @@ function SideMenu({ tabs, waiting }: { tabs: Tab[]; waiting: number }) {
       })}
       <View style={{ flex: 1 }} />
       <Pressable role="link" onPress={() => router.push('/settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderTopWidth: 1, borderColor: color.signLine }}>
-        <Avatar name={user?.name ?? '?'} size={38} />
+        <Avatar id={user?.id} name={user?.name ?? '?'} size={38} />
         <View style={{ flex: 1 }}>
           <Text size="small" weight={700} tint={color.onSign} numberOfLines={1}>{user?.name}</Text>
           <Text size="small" tint={color.signSoft} numberOfLines={1}>{user?.company_name}</Text>

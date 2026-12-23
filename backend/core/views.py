@@ -256,7 +256,11 @@ class MeView(APIView):
     def patch(self, request):
         serializer = UserSerializer(request.user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        user = serializer.save()
+        if {"name", "about"} & serializer.validated_data.keys():
+            from .people import show
+
+            show(user)
         return Response(serializer.data)
 
 
@@ -297,6 +301,11 @@ class DriverViewSet(
     serializer_class = DriverSerializer
     permission_classes = [IsDispatcher]
     pagination_class = None
+
+    def perform_update(self, serializer):
+        from .people import show
+
+        show(serializer.save())
 
     @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     @action(detail=True, methods=["post"], url_path="reset-code")
@@ -877,11 +886,15 @@ def public_state(delivery):
     state = {
         "number": delivery.pk, "status": delivery.status, "company": delivery.company.name,
         "company_phone": delivery.company.phone, "scheduled_for": delivery.scheduled_for, "rating": delivery.rating,
-        "driver": None, "position": None, "destination": None, "eta_minutes": None,
+        "driver": None, "driver_photo": "", "vehicle": None, "position": None, "destination": None, "eta_minutes": None,
         "closed_at": delivery.closed_at,
     }
     if delivery.status == Delivery.Status.ON_THE_WAY and delivery.driver:
         state["driver"] = delivery.driver.name
+        state["driver_photo"] = f"/api/photo/{delivery.driver.photo}/" if delivery.driver.photo else ""
+        trip = Trip.objects.filter(driver=delivery.driver, ended_at=None).select_related("vehicle").first()
+        if trip and trip.vehicle:
+            state["vehicle"] = {"kind": trip.vehicle.kind, "plate": trip.vehicle.plate}
         if delivery.lat is not None:
             state["destination"] = [delivery.lat, delivery.lng]
         point = (
@@ -944,7 +957,9 @@ def web_app(request, path=""):
 
 def track_page(request, token):
     get_object_or_404(Delivery, tracking_token=token)
-    response = render(request, "core/track.html", {"token": token, "tiles": settings.MAP_TILE_URL})
+    response = render(request, "core/track.html", {
+        "token": token, "map": {"light": settings.MAP_STYLE, "dark": settings.MAP_STYLE_DARK, "tiles": settings.MAP_TILE_URL},
+    })
     response["Referrer-Policy"] = "strict-origin-when-cross-origin"  # map tiles need the origin
     response["X-Robots-Tag"] = "noindex"
     return response

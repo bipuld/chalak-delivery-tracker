@@ -35,7 +35,7 @@ function Inner({ vehicle }: { vehicle?: Vehicle }) {
     <Form save={save} label={tr('common.save')} onSave={go} ready={!!plate.trim()} fields={['plate']}>
       <Stack.Screen options={{ title: tr(vehicle ? 'team.editVehicle' : 'team.addVehicle') }} />
       <Field label={tr('team.plate')} value={plate} onChangeText={setPlate} error={save.field('plate')} autoCapitalize="characters" autoCorrect={false} placeholder="BA 2 PA 1234" />
-      <Choice value={kind} onChange={setKind} options={(Object.keys(vehicleIcon) as VehicleKind[]).map((k) => ({ value: k, label: tr(`kind.${k}`) }))} />
+      <Choice value={kind} onChange={setKind} options={(Object.keys(vehicleIcon) as VehicleKind[]).map((k) => ({ value: k, label: tr(`kind.${k}`), icon: vehicleIcon[k] }))} />
       {vehicle && <Toggle label={tr('team.vehicleActive')} value={active} onChange={setActive} />}
     </Form>
   );

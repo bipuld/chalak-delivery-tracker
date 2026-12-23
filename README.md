@@ -35,7 +35,8 @@ All names and numbers are invented demo data.
 
 **Office (web, iOS, Android)**
 - Overview of today and a list of what needs attention
-- Live map of drivers and stops
+- Live map that shows each vehicle as what it is (bicycle, scooter, motorbike, car, auto rickshaw, van, pickup, truck), where it is heading, and who drives it; tilts into 3D
+- Search for any place in Nepal: all 77 districts and their municipalities in English and Nepali, and streets and shops from OpenStreetMap
 - Deliveries: create, edit, import from CSV, urgent, planned day, assign, cancel
 - Drivers, vehicles, trips and routes
 - Cash: what each driver holds, and handovers
@@ -52,9 +53,10 @@ All names and numbers are invented demo data.
 **Between all staff**
 - Everyone in a company can write to and call everyone else, and there is one conversation for all
 - Photos, videos and files, ticks for sent, delivered and read, typing, and who is online
-- Voice and HD video calls over the internet, straight between the two people
+- Voice and HD video calls over the internet, straight between people, one to one or as a group of up to eight
+- Profiles with a photo and a few words, changed by each person and shown everywhere at once
 - Notifications the moment something happens, with sound
-- Identity check: licence, ID and face photo, approved by the office
+- Identity check: licence, face photo and citizenship (front and back), national ID or passport, approved by the office
 
 **Accounts and security**
 - Password reset with a code from the office or an authenticator app (SMS optional), change password, accounts rest after ten wrong passwords
@@ -80,7 +82,7 @@ All names and numbers are invented demo data.
 | Data | PostgreSQL and Redis (SQLite for local development) |
 | AI | Linear models trained in plain Python, Claude API (optional) |
 | Calls | WebRTC, directly between the two people |
-| Maps | Leaflet and OpenStreetMap, no API key needed |
+| Maps | MapLibre GL, OpenFreeMap and OpenStreetMap, no API key needed |
 | Deployment | Docker Compose, EAS Build |
 
 ## Installation
@@ -220,10 +222,15 @@ cd mobile && npm test && npm run typecheck
 ## Before real use
 
 - Follow the checklist in [Deploy to the cloud](docs/DEPLOY.md).
-- OpenStreetMap's public tiles are for light use. For a busy app, set `EXPO_PUBLIC_TILE_URL` and `MAP_TILE_URL` to a tile provider.
+- The map comes from [OpenFreeMap](https://openfreemap.org), free also for business but without a guarantee. For a guarantee, set `EXPO_PUBLIC_MAP_STYLE` and `MAP_STYLE` to a paid provider. Search for streets and shops uses the public [Photon](https://photon.komoot.io) server, which is for modest use: run your own and set `PLACES_URL` for a busy service.
+- Group calls connect everyone with everyone, so they are for up to eight people.
 - Have a native speaker read the Nepali text.
 - Android phones from some makers stop background apps. Drivers may need to turn off battery saving for Chalak.
 
 ## Author
 
 **Bipul Dawadi**, backend software developer, Nepal
+
+## Data and credits
+
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), tiles by [OpenFreeMap](https://openfreemap.org) and [OpenMapTiles](https://openmaptiles.org), heights by [Tilezen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Municipalities of Nepal from [nepal-geojson](https://github.com/Acesmndr/nepal-geojson) (MIT), towns from [GeoNames](https://www.geonames.org) (CC BY 4.0). Vehicle signs from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).

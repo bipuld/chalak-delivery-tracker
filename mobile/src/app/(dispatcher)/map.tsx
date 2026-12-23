@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 
 import { FleetMap } from '@/components/FleetMap';
-import { Blank, IconButton, Notice, Plate, Text } from '@/components/ui';
+import { PlaceSearch } from '@/components/PlaceSearch';
+import type { MapState } from '@/components/mapPage';
+import { Avatar, Blank, Icon, IconButton, Notice, Plate, Text, vehicleIcon } from '@/components/ui';
 import { clock, digits, distance, useT } from '@/lib/i18n';
 import { useLiveDrivers } from '@/lib/queries';
 import type { LiveDriver } from '@/lib/types';
@@ -20,6 +22,7 @@ export default function LiveMap() {
   const live = useLiveDrivers(connected);
   const [chosen, setChosen] = useState<number | null>(null);
   const [fit, setFit] = useState(0);
+  const [place, setPlace] = useState<MapState['view']>(null);
   const drivers = live.data;
 
   const choose = (id: number) => {
@@ -30,9 +33,12 @@ export default function LiveMap() {
   return (
     <View style={{ flex: 1, flexDirection: wide ? 'row-reverse' : 'column' }}>
       <View style={{ flex: 1 }}>
-        <FleetMap chosen={chosen} fit={fit} onDriver={choose} />
+        <FleetMap chosen={chosen} fit={fit} view={place} onDriver={choose} />
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, left: 12, right: 66, maxWidth: 420 }}>
+          <PlaceSearch onPlace={(p) => setPlace({ lat: p.lat, lng: p.lng, zoom: p.zoom, key: `${p.lat},${p.lng},${Date.now()}` })} />
+        </View>
         {!connected && !live.isPending && (
-          <View style={{ position: 'absolute', top: 10, left: 12, right: 12 }}><Notice text={tr('map.reconnecting')} /></View>
+          <View style={{ position: 'absolute', bottom: 34, left: 12, right: 12 }}><Notice text={tr('map.reconnecting')} /></View>
         )}
       </View>
       <View style={[{ backgroundColor: color.card }, wide ? { width: 340 } : { maxHeight: '46%' }]}>
@@ -72,11 +78,15 @@ function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: ()
         onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 }}
       >
+        <Avatar id={d.driver} name={d.driver_name} />
         <View style={{ flex: 1 }}>
           <Text weight={600}>{d.driver_name}</Text>
           <Text size="small" tint={color.soft}>{state}</Text>
         </View>
-        <Plate plate={d.plate} kind={d.kind} />
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <Icon name={vehicleIcon[d.kind]} tint={color.text} />
+          <Plate plate={d.plate} kind={d.kind} />
+        </View>
       </Pressable>
       {on && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12 }}>

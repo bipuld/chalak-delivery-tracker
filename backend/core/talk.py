@@ -10,6 +10,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.core import signing
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Substr
@@ -26,14 +27,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import rooms
-from .live import make_ticket, tell_many
-from .models import Attachment, Call, IdentityDocument, Message, Room, User
+from .live import in_call, in_call_key, make_ticket, tell_many
+from .models import Attachment, Call, CallMember, IdentityDocument, Message, Room, User
 from .notify import notify, push
+from .people import card
 from .serializers import jpeg
 from .services import dispatchers
 from .views import IsDispatcher, IsDriver, IsMember, is_dispatcher
 
 RING_SECONDS = 45
+GROUP_LIMIT = 8  # everyone sends to everyone, so more would be too much for a phone
 
 
 def own_driver(user, pk):
@@ -248,12 +251,26 @@ class ReadView(APIView):
 # --- Calls ------------------------------------------------------------------
 
 
+def inside(call):
+    """The ids of everyone in a group call now."""
+    return [m.user_id for m in call.members.all() if m.left_at is None]
+
+
 def call_data(call, viewer):
     room = call.room
     name = rooms.name_for(room, viewer)
     if room.driver_id == viewer.pk:  # the driver sees which dispatcher it is, once that is known
         name = call.caller.name if call.caller_id != viewer.pk else call.answered_by.name if call.answered_by else name
+    group = room.kind == Room.Kind.TEAM
+    if room.kind == Room.Kind.OFFICE and viewer.pk != room.driver_id:
+        other = room.driver_id
+    else:
+        other = call.answered_by_id if call.caller_id == viewer.pk else call.caller_id
+        if room.kind == Room.Kind.DIRECT:
+            other = room.b_id if room.a_id == viewer.pk else room.a_id
     return {
+        "group": group, "members": inside(call) if group else [], "person": None if group else other,
+        "age": max(0, int((timezone.now() - call.created_at).total_seconds())),
         "id": str(call.pk), "chat": rooms.key_for(room, viewer), "name": name, "caller": call.caller_id,
         "video": call.video, "state": call.state, "answered_by": call.answered_by_id,
         "answered_by_name": call.answered_by.name if call.answered_by else "", "created_at": call.created_at.isoformat(),
@@ -281,6 +298,34 @@ def finish(call, state):
 CALL_PARTS = ("room__company", "room__driver", "room__a", "room__b", "caller", "answered_by")
 
 
+def enter(call, user):
+    CallMember.objects.update_or_create(call=call, user=user, defaults={"joined_at": timezone.now(), "left_at": None})
+    _forget(call)
+    announce_call(call)
+
+
+def leave(call, user):
+    """The last person to leave ends a group call."""
+    call.members.filter(user=user, left_at=None).update(left_at=timezone.now())
+    _forget(call)
+    if inside(call):
+        announce_call(call)
+    else:
+        finish(call, Call.State.ENDED)
+
+
+def _forget(call):
+    getattr(call, "_prefetched_objects_cache", {}).pop("members", None)
+
+
+def vanished(call_id, user_id):
+    """An app that closed without saying goodbye does not stay in the call."""
+    with transaction.atomic():
+        call = Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS).filter(pk=call_id, state=Call.State.ACTIVE).first()
+        if call and call.room.kind == Room.Kind.TEAM and user_id in inside(call):
+            leave(call, User.objects.get(pk=user_id))
+
+
 def expire(company):
     """Calls nobody answered, and calls whose apps vanished, do not stay open for ever."""
     now = timezone.now()
@@ -289,11 +334,19 @@ def expire(company):
     )
     for call in Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS).filter(old, company=company):
         finish(call, Call.State.MISSED if call.state == Call.State.RINGING else Call.State.ENDED)
+    # Group calls whose people are all gone, for example after the server was restarted.
+    for call in Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS).filter(
+        company=company, state=Call.State.ACTIVE, room__kind=Room.Kind.TEAM
+    ):
+        for m in call.members.filter(left_at=None, joined_at__lt=now - timedelta(minutes=2)).select_related("user"):
+            if not cache.get(in_call_key(call.pk, m.user_id)):
+                leave(call, m.user)
 
 
 def busy(ids):
     return Call.objects.filter(state__in=(Call.State.RINGING, Call.State.ACTIVE)).filter(
-        Q(caller__in=ids) | Q(answered_by__in=ids) | Q(room__driver__in=ids) | Q(room__a__in=ids) | Q(room__b__in=ids)
+        Q(members__in=CallMember.objects.filter(user__in=ids, left_at=None)) |
+        (Q(caller__in=ids) & ~Q(room__kind=Room.Kind.TEAM)) | Q(answered_by__in=ids) | Q(room__driver__in=ids) | Q(room__a__in=ids) | Q(room__b__in=ids)
     ).exists()
 
 
@@ -306,8 +359,8 @@ class CallsView(APIView):
         me = request.user
         with transaction.atomic():
             expire(me.company)
-        mine = Q(room__a=me) | Q(room__b=me) | (Q(room__kind=Room.Kind.OFFICE) if is_dispatcher(me) else Q(room__driver=me))
-        calls = Call.objects.filter(mine, company=me.company).select_related(*CALL_PARTS)
+        mine = Q(room__kind=Room.Kind.TEAM) | Q(room__a=me) | Q(room__b=me) | (Q(room__kind=Room.Kind.OFFICE) if is_dispatcher(me) else Q(room__driver=me))
+        calls = Call.objects.filter(mine, company=me.company).select_related(*CALL_PARTS).prefetch_related("members")
         return Response([call_data(c, me) for c in calls[:30]])
 
     @extend_schema(
@@ -319,7 +372,7 @@ class CallsView(APIView):
         me = request.user
         room = rooms.find(me, serializers.CharField().run_validation(request.data.get("chat")))
         if room.kind == Room.Kind.TEAM:
-            raise ValidationError({"chat": ["Calls are between two people."]})
+            return self.group(me, rooms.saved(room), bool(request.data.get("video")))
         # One call per person at a time. The office as a whole is never busy, because others can answer.
         people = sorted({me.pk, *(x for x in (room.driver_id, room.a_id, room.b_id) if x)})
         list(User.objects.select_for_update().filter(pk__in=people).order_by("pk"))
@@ -331,6 +384,35 @@ class CallsView(APIView):
         for user in callees(call):
             push(user, me.name, {"en": "is calling you", "ne": "कल गर्दै हुनुहुन्छ"}[user.language], {"call": str(call.pk)})
         return Response(call_data(call, me), status=201)
+
+
+    @staticmethod
+    def group(me, room, video):
+        """Starts a call for all staff, or joins the one that is running."""
+        list(Room.objects.select_for_update().filter(pk=room.pk))
+        list(User.objects.select_for_update().filter(pk=me.pk))
+        expire(me.company)
+        call = Call.objects.select_related(*CALL_PARTS).filter(room=room, state=Call.State.ACTIVE).first()
+        if call:
+            return join_group(call, me)
+        if busy([me.pk]):
+            return Response({"code": "busy"}, status=409)
+        call = Call.objects.create(company=me.company, room=room, caller=me, video=video, state=Call.State.ACTIVE, answered_at=timezone.now())
+        enter(call, me)
+        for user in callees(call):
+            push(user, me.company.name, {"en": f"{me.name} started a group call", "ne": f"{me.name} ले समूह कल सुरु गर्नुभयो"}[user.language], {"call": str(call.pk)})
+        return Response(call_data(call, me), status=201)
+
+
+def join_group(call, me):
+    now = inside(call)
+    if me.pk not in now:
+        if busy([me.pk]):
+            return Response({"code": "busy"}, status=409)
+        if len(now) >= GROUP_LIMIT:
+            return Response({"code": "full"}, status=409)
+        enter(call, me)
+    return Response(call_data(call, me))
 
 
 class CallActionView(APIView):
@@ -345,6 +427,12 @@ class CallActionView(APIView):
         )
         if me.pk not in {u.pk for u in rooms.members(call.room)}:
             raise Http404
+        if call.room.kind == Room.Kind.TEAM:
+            if action == "answer":
+                return join_group(call, me) if call.state == Call.State.ACTIVE else Response({"code": "over"}, status=409)
+            if action == "end" and call.state == Call.State.ACTIVE and me.pk in inside(call):
+                leave(call, me)
+            return Response(call_data(call, me))
         ringing, mine = call.state == Call.State.RINGING, call.caller_id == me.pk
         called = {u.pk for u in callees(call)}
         if action == "answer":
@@ -382,11 +470,11 @@ class CallSetupView(APIView):
     @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, call):
         call = get_object_or_404(
-            Call.objects.filter(Q(caller=request.user) | Q(answered_by=request.user)), pk=call, state=Call.State.ACTIVE
+            Call.objects.filter(in_call(request.user)).distinct(), pk=call, state=Call.State.ACTIVE
         )
         return Response(
             {"ticket": make_ticket(request.user), "ice": ice_servers(request.user), "video": call.video,
-             "first": call.caller_id == request.user.pk}
+             "first": call.caller_id == request.user.pk, "me": card(request.user), "group": call.room.kind == Room.Kind.TEAM}
         )
 
 
@@ -409,7 +497,8 @@ def identity_data(user):
     return {
         "state": user.identity, "note": user.identity_note, "licence_expires": user.licence_expires,
         "checked_at": user.identity_checked_at, "checked_by": user.identity_checked_by.name if user.identity_checked_by else "",
-        "documents": list(user.documents.values_list("kind", flat=True)), "required": list(IdentityDocument.REQUIRED),
+        "documents": list(user.documents.values_list("kind", flat=True)), "required": IdentityDocument.required(user),
+        "id_type": user.id_type,
     }
 
 
@@ -437,6 +526,20 @@ class MyIdentityView(APIView):
             me.save(update_fields=["identity"])
         return Response(identity_data(me))
 
+    @extend_schema(request=inline_serializer("IdType", {"id_type": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
+    @transaction.atomic
+    def patch(self, request):
+        """Another kind of ID needs new photos of it."""
+        me = request.user
+        kind = serializers.ChoiceField(User.IdType.choices).run_validation(request.data.get("id_type"))
+        if me.identity == User.Identity.PENDING:
+            raise ValidationError({"id_type": ["Your documents are being checked."]})
+        if kind != me.id_type:
+            me.documents.filter(kind__in=(IdentityDocument.Kind.ID_CARD, IdentityDocument.Kind.ID_BACK)).delete()
+            me.id_type = kind
+            me.save(update_fields=["id_type"])
+        return Response(identity_data(me))
+
     @extend_schema(request=inline_serializer("Submit", {"licence_expires": serializers.DateField()}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
         me = request.user
@@ -444,7 +547,7 @@ class MyIdentityView(APIView):
         if expires < timezone.localdate():
             raise ValidationError({"licence_expires": ["This licence has expired."]})
         have = set(me.documents.values_list("kind", flat=True))
-        if not have.issuperset(IdentityDocument.REQUIRED):
+        if not have.issuperset(IdentityDocument.required(me)):
             raise ValidationError({"documents": ["Add every photo first."]})
         with transaction.atomic():
             me.identity, me.identity_note, me.licence_expires = User.Identity.PENDING, "", expires

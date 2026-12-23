@@ -1,4 +1,5 @@
 import base64
+import json
 import uuid
 from datetime import timedelta
 from io import StringIO
@@ -6,6 +7,8 @@ from urllib.parse import urlencode
 
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
+from unittest import mock
+
 from django.core.management import call_command
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
@@ -13,7 +16,7 @@ from django.utils import timezone
 from config.asgi import application
 from core import rooms
 from core.live import make_ticket
-from core.models import Call, Company, Message, User
+from core.models import Call, CallMember, Company, Message, User
 
 from .test_api import PW, Base, client
 
@@ -167,7 +170,30 @@ class CallTests(Base):
             self.assertEqual(self.act(self.stranger, pk, "answer").status_code, 404)
             self.assertEqual(self.act(b, pk, "answer").data["state"], "active")
             self.act(a, pk, "end")
-        self.assertEqual(self.call(self.boss, "team").status_code, 400)
+
+    def test_group_call(self):
+        r = self.call(self.driver, "team", video=True)
+        pk = r.data["id"]
+        self.assertEqual((r.status_code, r.data["group"], r.data["members"], r.data["state"]), (201, True, [self.driver.pk], "active"))
+        self.assertEqual(self.act(self.boss, pk, "setup").status_code, 404)  # not inside yet
+        self.assertEqual(self.act(self.boss, pk, "answer").data["members"], [self.driver.pk, self.boss.pk])
+        joined = self.call(self.driver2, "team")  # calling the group again joins the same call
+        self.assertEqual((joined.data["id"], len(joined.data["members"])), (pk, 3))
+        self.assertEqual(self.act(self.stranger, pk, "answer").status_code, 404)
+        self.assertTrue(self.act(self.driver2, pk, "setup").data["group"])
+        self.assertEqual(self.call(self.boss).status_code, 409)  # in a call already
+        self.assertEqual(len(self.act(self.driver, pk, "end").data["members"]), 2)  # goes on without its starter
+        self.act(self.boss, pk, "end")
+        self.assertEqual(self.act(self.driver2, pk, "end").data["state"], "ended")
+        self.assertEqual(self.act(self.boss, pk, "answer").status_code, 409)
+        self.assertEqual(self.call(self.boss).status_code, 201)
+
+    def test_a_group_call_of_apps_that_are_gone_ends(self):
+        pk = self.call(self.driver, "team").data["id"]
+        with mock.patch("core.talk.GROUP_LIMIT", 1):
+            self.assertEqual(self.act(self.boss, pk, "answer").data["code"], "full")
+        CallMember.objects.update(joined_at=timezone.now() - timedelta(minutes=5))
+        self.assertEqual(self.b.get("/api/calls/").data[0]["state"], "ended")
 
     def test_someone_in_a_call_is_busy_for_everyone(self):
         self.call(self.driver, f"direct-{self.driver2.pk}")
@@ -207,6 +233,42 @@ class CallTests(Base):
         self.assertEqual(len(base64.b64decode(turn["credential"])), 20)
 
 
+class PeopleTests(Base):
+    def test_photo_and_words_are_seen_by_the_company_alone(self):
+        self.assertEqual(self.d.put("/api/me/photo/", {"photo": "aGk="}, format="json").status_code, 400)
+        first = self.d.put("/api/me/photo/", {"photo": JPEG}, format="json").data["photo"]
+        self.d.patch("/api/me/", {"about": "Always on time", "photo": "x"}, format="json")
+        seen = {p["id"]: p for p in self.b.get("/api/people/").data}
+        self.assertEqual((seen[self.driver.pk]["photo"], seen[self.driver.pk]["about"]), (first, "Always on time"))
+        self.assertTrue(seen[self.driver.pk]["phone"])
+        self.assertEqual({p["phone"] for p in self.d.get("/api/people/").data if p["id"] != self.driver.pk}, {""})
+        self.assertNotIn(self.driver.pk, [p["id"] for p in client(self.stranger).get("/api/people/").data])
+        self.assertEqual(client().get(first)["Content-Type"], "image/jpeg")
+        second = self.d.put("/api/me/photo/", {"photo": JPEG}, format="json").data["photo"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(client().get(first).status_code, 404)  # an old address stops working
+        self.assertEqual(self.d.delete("/api/me/photo/").data["photo"], "")
+        self.assertEqual(client().get(second).status_code, 404)
+
+
+class PlaceTests(Base):
+    PHOTON = {"features": [
+        {"properties": {"name": "Hakim Chowk", "countrycode": "NP", "city": "Bharatpur"}, "geometry": {"coordinates": [84.43, 27.68]}},
+        {"properties": {"name": "Hakim", "countrycode": "IN"}, "geometry": {"coordinates": [84.4, 26.5]}},
+    ]}
+
+    def test_all_of_nepal(self):
+        with mock.patch("urllib.request.urlopen", side_effect=OSError):  # works without the outside search
+            for q, name in (("pokhara", "Pokhara"), ("दशरथचन्द", "Dasharathchanda"), ("dasharath baitadi", "Dasharathchanda")):
+                self.assertTrue(self.d.get("/api/places/", {"q": q}).data[0]["name"].startswith(name), q)
+            self.assertEqual(self.d.get("/api/places/", {"q": "x"}).data, [])
+        with mock.patch("urllib.request.urlopen") as get:
+            get.return_value.__enter__.return_value = StringIO(json.dumps(self.PHOTON))
+            for _ in range(2):
+                self.assertEqual([p["name"] for p in self.d.get("/api/places/", {"q": "hakim ch"}).data], ["Hakim Chowk"])
+            self.assertEqual(get.call_count, 1)
+
+
 class IdentityTests(Base):
     def put(self, kind, who=None):
         return client(who or self.driver).put("/api/identity/", {"kind": kind, "photo": JPEG}, format="json")
@@ -222,6 +284,11 @@ class IdentityTests(Base):
         self.put("licence")
         self.assertEqual(send().status_code, 400)
         self.put("id_card"), self.put("selfie")
+        self.assertEqual(send().status_code, 400)  # citizenship has a back page too
+        passport = self.d.patch("/api/identity/", {"id_type": "passport"}, format="json").data
+        self.assertEqual((passport["required"], "id_card" in passport["documents"]), (["selfie", "licence", "id_card"], False))
+        self.d.patch("/api/identity/", {"id_type": "citizenship"}, format="json")
+        self.put("id_card"), self.put("id_back")
         self.assertEqual(send("2020-01-01").status_code, 400)
         self.assertEqual(send().data["state"], "pending")
         self.assertEqual(self.boss.notifications.get().kind, "identity_new")
@@ -294,7 +361,9 @@ class LiveTalkTests(TransactionTestCase):
             self.assertFalse((await join(other).connect())[0])
             a, b = join(boss), join(driver)
             self.assertTrue((await a.connect())[0] and (await b.connect())[0])
-            self.assertEqual(await a.receive_json_from(), {"kind": "hello"})
+            hello = await a.receive_json_from()
+            self.assertEqual((hello["kind"], hello["from"]["id"]), ("hello", driver.pk))
+            await a.send_json_to({"kind": "ice", "to": 999})  # for someone else
             await a.send_json_to({"kind": "offer", "sdp": 1})
             self.assertEqual((await b.receive_json_from())["sdp"], 1)
             await b.send_json_to({"kind": "nonsense"})

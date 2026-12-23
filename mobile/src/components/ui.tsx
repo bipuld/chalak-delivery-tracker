@@ -1,12 +1,14 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, Animated, Platform, Pressable, Switch, Text as RNText, TextInput, View,
+  AccessibilityInfo, ActivityIndicator, Alert, Animated, Image, Platform, Pressable, Switch, Text as RNText, TextInput, View,
   type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 
 import { ApiError } from '@/lib/api';
 import { digits, t, useLang, useT, type Key } from '@/lib/i18n';
+import { API_URL } from '@/lib/config';
+import { usePerson } from '@/lib/queries';
 import { tileOf, useColors, type Colors } from '@/lib/theme';
 import type { Status, VehicleKind } from '@/lib/types';
 
@@ -99,23 +101,27 @@ export function Count({ n, style }: { n: number; style?: ViewStyle }) {
   );
 }
 
-export function Avatar({ name, size = 44, on }: { name: string; size?: number; on?: boolean }) {
+/** The person's photo, or their first letter. With an `id` it follows every change at once. */
+export function Avatar({ id, name, size = 44, on }: { id?: number | null; name: string; size?: number; on?: boolean }) {
   const color = useColors();
+  const photo = usePerson(id)?.photo;
+  const [broken, setBroken] = useState('');
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tileOf(name, color), alignItems: 'center', justifyContent: 'center' }}>
       <Text weight={700} tint={color.onTile} style={{ fontSize: size * 0.4, lineHeight: size * 0.56 }}>{[...name][0]}</Text>
+      {!!photo && broken !== photo && <Image source={{ uri: API_URL + photo }} onError={() => setBroken(photo)} style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2 }} />}
       {on && <View style={{ position: 'absolute', right: 0, bottom: 0, width: size * 0.3, height: size * 0.3, borderRadius: size, backgroundColor: color.online, borderWidth: 2, borderColor: color.card }} />}
     </View>
   );
 }
 
-export function Field({ label, hint, error, style, ...rest }: TextInputProps & { label: string; hint?: string; error?: string }) {
+export function Field({ label, bare, hint, error, style, ...rest }: TextInputProps & { label: string; bare?: boolean; hint?: string; error?: string }) {
   const color = useColors();
   const font = useFont();
   const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 5 }}>
-      <Text size="small" weight={600}>{label}</Text>
+      {!bare && <Text size="small" weight={600}>{label}</Text>}
       <TextInput
         accessibilityLabel={label} placeholderTextColor={color.soft} keyboardAppearance={color.dark ? 'dark' : 'light'} {...rest}
         onFocus={(e) => {
@@ -188,7 +194,7 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
 
 export function Choice<T extends string | number | null>({
   options, value, onChange,
-}: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+}: { options: { value: T; label: string; icon?: IconName }[]; value: T; onChange: (v: T) => void }) {
   const color = useColors();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
@@ -199,9 +205,10 @@ export function Choice<T extends string | number | null>({
             key={String(o.value)} onPress={() => onChange(o.value)}
             accessibilityRole="radio" accessibilityState={{ checked: on }}
             style={{
-              minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: on ? color.main : color.card,
+              minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: on ? color.main : color.card,
             }}
           >
+            {o.icon && <Icon name={o.icon} tint={on ? color.onMain : color.text} />}
             <Text weight={600} tint={on ? color.onMain : color.text}>{o.label}</Text>
           </Pressable>
         );
@@ -231,11 +238,11 @@ export function StatusTag({ status }: { status: Status }) {
 }
 
 export const vehicleIcon: Record<VehicleKind, IconName> = {
-  bike: 'motorbike', scooter: 'moped', van: 'van-utility', pickup: 'car-pickup', truck: 'truck',
+  bike: 'motorbike', scooter: 'moped', cycle: 'bicycle', car: 'car-side', auto: 'rickshaw', van: 'van-utility', pickup: 'car-pickup', truck: 'truck',
 };
-/** Drawn like the plate on the vehicle: red for two-wheelers, black for goods vehicles. */
+/** Drawn like the plate on the vehicle: red for private cars and two-wheelers, black for goods vehicles. */
 export function Plate({ plate, kind }: { plate: string; kind?: VehicleKind }) {
-  const two = kind === 'bike' || kind === 'scooter';
+  const two = kind === 'bike' || kind === 'scooter' || kind === 'car' || kind === 'cycle';
   return (
     <View style={{ borderRadius: 5, borderWidth: 1.5, borderColor: '#FFFFFF', paddingHorizontal: 7, alignSelf: 'flex-start', outlineWidth: 1, outlineColor: '#111111', outlineStyle: 'solid', backgroundColor: two ? '#B3202A' : '#111111' }}>
       <Text size="small" weight={700} tint="#FFFFFF" style={{ letterSpacing: 0.5 }}>{plate}</Text>

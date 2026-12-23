@@ -20,7 +20,7 @@ S = Delivery.Status
 ETA, RISK = PredictionModel.Kind.ETA, PredictionModel.Kind.RISK
 MIN_ETA_ROWS = 100
 MIN_RISK_ROWS, MIN_FAILURES = 200, 25
-TWO_WHEELERS = ("bike", "scooter")
+TWO_WHEELERS = ("bike", "scooter", "cycle")
 
 
 # --- What the models look at. Never the customer's name, area or the driver. ---

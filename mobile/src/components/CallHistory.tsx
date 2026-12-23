@@ -5,7 +5,7 @@ import { startCall } from '@/lib/calls';
 import { digits, useT, when } from '@/lib/i18n';
 import { useCalls } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
-import { Blank, Icon, Section, Text, useStyles } from './ui';
+import { Avatar, Blank, Icon, Section, Text, useStyles } from './ui';
 
 export function CallHistory() {
   const tr = useT();
@@ -22,13 +22,14 @@ export function CallHistory() {
             const time = `${Math.floor(c.seconds / 60)}:${String(c.seconds % 60).padStart(2, '0')}`;
             return (
               <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${tr('call.voice')} ${c.name}`} style={styles.row} onPress={() => void startCall(c.chat, c.video)}>
-                <Icon name={c.video ? 'video-outline' : 'phone-outline'} tint={missed ? color.red : color.soft} />
+                <Avatar id={c.person} name={c.group ? tr('chat.team') : c.name} />
                 <View style={{ flex: 1 }}>
-                  <Text weight={600}>{c.name}</Text>
+                  <Text weight={600}>{c.group ? tr('call.group') : c.name}</Text>
                   <Text size="small" tint={missed ? color.red : color.soft}>
                     {`${tr(missed ? 'call.missed' : c.caller === me ? 'call.out' : 'call.in')}, ${when(c.created_at)}`}
                   </Text>
                 </View>
+                <Icon name={c.video ? 'video-outline' : 'phone-outline'} size={20} tint={missed ? color.red : color.soft} />
                 {c.seconds > 0 && <Text size="small" tint={color.soft}>{digits(time)}</Text>}
               </Pressable>
             );

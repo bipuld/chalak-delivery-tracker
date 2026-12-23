@@ -3,9 +3,10 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { Map } from '@/components/Map';
+import { photoUrl } from '@/components/mapPage';
 import { Blank, Plate, Text } from '@/components/ui';
 import { clock, day, distance, useT } from '@/lib/i18n';
-import { usePoints, useTrip } from '@/lib/queries';
+import { usePerson, usePoints, useTrip, useVehicles } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 
 export default function TripScreen() {
@@ -14,6 +15,8 @@ export default function TripScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const trip = useTrip(id).data;
   const points = usePoints(id);
+  const vehicle = useVehicles().data?.find((v) => v.plate === trip?.plate);
+  const photo = photoUrl(usePerson(trip?.driver)?.photo);
   const path = useMemo(
     () => (points.data ?? []).filter((p) => (p.accuracy ?? 0) <= 50).map((p): [number, number] => [p.lat, p.lng]),
     [points.data],
@@ -35,10 +38,10 @@ export default function TripScreen() {
       )}
       {path.length && last ? (
         <Map
-          label={tr('nav.map')} path={path} fitKey={id}
+          controls label={tr('nav.map')} path={path} fitKey={id}
           markers={[
             { id: 'start', lat: path[0][0], lng: path[0][1], look: 'faded' },
-            { id: 'end', lat: last[0], lng: last[1], look: 'driver' },
+            { id: 'end', lat: last[0], lng: last[1], look: 'driver', kind: vehicle?.kind, photo, stale: !!trip?.ended_at },
           ]}
         />
       ) : (

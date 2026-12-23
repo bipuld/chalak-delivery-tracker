@@ -4,6 +4,8 @@ import { Pressable, View } from 'react-native';
 
 import { Form, useSave } from './Form';
 import { Map } from './Map';
+import { PlaceSearch } from './PlaceSearch';
+import type { MapState } from './mapPage';
 import { Button, Choice, Field, Notice, Text, Toggle, errorText, useStyles } from './ui';
 import { ApiError, api } from '@/lib/api';
 import { day, isoDay, useT } from '@/lib/i18n';
@@ -22,6 +24,7 @@ export function DeliveryForm({ old }: { old?: Delivery }) {
   const [phone, setPhone] = useState(old?.customer_phone ?? '');
   const [address, setAddress] = useState(old?.address ?? '');
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(old?.lat != null && old.lng != null ? { lat: old.lat, lng: old.lng } : null);
+  const [view, setView] = useState<MapState['view']>(null);
   const [cash, setCash] = useState(Number(old?.cod_amount) ? old!.cod_amount.replace(/\.00$/, '') : '');
   const [notes, setNotes] = useState(old?.notes ?? '');
   const [driver, setDriver] = useState<number | null>(null);
@@ -110,9 +113,16 @@ export function DeliveryForm({ old }: { old?: Delivery }) {
       <View style={{ gap: 4 }}>
         <Text size="small" weight={600}>{tr('delivery.pin')}</Text>
         <Text size="small" tint={color.soft}>{tr('delivery.pinHint')}</Text>
-        <View style={{ height: 240, borderRadius: 10, overflow: 'hidden' }}>
+        <PlaceSearch
+          onPlace={(p) => {
+            setPin({ lat: p.lat, lng: p.lng });
+            setView({ lat: p.lat, lng: p.lng, zoom: Math.max(p.zoom, 13), key: `${p.lat},${p.lng}` });
+            if (!address.trim()) setAddress([p.name, p.area].filter(Boolean).join(', '));
+          }}
+        />
+        <View style={{ height: 320, borderRadius: 28, overflow: 'hidden' }}>
           <Map
-            label={tr('delivery.pin')} fitKey={old?.lat != null ? 'old' : ''} onPress={(lat, lng) => setPin({ lat, lng })}
+            controls view={view} label={tr('delivery.pin')} fitKey={old?.lat != null ? 'old' : ''} onPress={(lat, lng) => setPin({ lat, lng })}
             markers={pin ? [{ id: 'pin', ...pin, look: 'delivery' }] : []}
           />
         </View>

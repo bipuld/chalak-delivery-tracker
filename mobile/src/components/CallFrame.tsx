@@ -9,14 +9,14 @@ import { newTicket } from '@/lib/calls';
 import { API_URL } from '@/lib/config';
 import { toScript } from './mapPage';
 
-export interface FrameProps { call: string; video: boolean; start: object | null; onEnd: () => void; onDenied: () => void }
+export interface FrameProps { call: string; video: boolean; start: object | null; onEnd: () => void; onMoved: () => void; onDenied: () => void }
 
 /**
  * The call page inside the app. The app fetches the page and talks to the server
  * for it. Phones give a page the microphone only at a secure address, so this also
  * lets calls work against a test server on the same Wi-Fi.
  */
-export function CallFrame({ call, video, start, onEnd, onDenied }: FrameProps) {
+export function CallFrame({ call, video, start, onEnd, onMoved, onDenied }: FrameProps) {
   useKeepAwake(); // a phone that falls asleep would switch the camera off
   const view = useRef<WebView<object>>(null);
   const socket = useRef<WebSocket | null>(null);
@@ -70,7 +70,7 @@ export function CallFrame({ call, video, start, onEnd, onDenied }: FrameProps) {
   if (!html) return <View style={{ flex: 1 }} />;
   return (
     <WebView<object>
-      ref={view} source={{ html, baseUrl: API_URL.replace(/^http:/, 'https:') }} originWhitelist={['*']} style={{ flex: 1, backgroundColor: '#0D1512' }}
+      ref={view} source={{ html, baseUrl: API_URL.replace(/^http:/, 'https:') }} originWhitelist={['*']} style={{ flex: 1, backgroundColor: '#0B0D0F' }} mixedContentMode="always"
       allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grant"
       onShouldStartLoadWithRequest={({ url }) => url === 'about:blank' || url.startsWith(API_URL.replace(/^http:/, 'https:'))}
       onMessage={(e) => {
@@ -80,6 +80,7 @@ export function CallFrame({ call, video, start, onEnd, onDenied }: FrameProps) {
         if (m.call === 'join') join(m.ticket);
         if (m.call === 'ticket') newTicket(call).then((ticket) => run(`chalakTicket(${toScript(ticket)})`)).catch(() => run('chalakLost()'));
         if (m.call === 'end') onEnd();
+        if (m.call === 'moved') onMoved();
       }}
     />
   );

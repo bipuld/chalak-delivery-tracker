@@ -13,15 +13,17 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
 from django.conf import settings
 from django.core import signing
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from urllib.parse import parse_qs
 
-from .models import Call, User
+from .models import Call, CallMember, User
 
 SALT = "live-ticket"
 TICKET_SECONDS = 60
+WAITING = set()  # keeps the short waits below alive
 
 
 def make_ticket(user):
@@ -157,11 +159,22 @@ class LiveConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json(event["message"])
 
 
+def in_call(user):
+    """Calls this person takes part in now."""
+    return (Q(caller=user) & ~Q(room__kind="team")) | Q(answered_by=user) | Q(members__in=CallMember.objects.filter(user=user, left_at=None))
+
+
+def in_call_key(call_id, user_id):
+    return f"in-call:{call_id}:{user_id}"
+
+
 class CallConsumer(AsyncJsonWebsocketConsumer):
-    """Passes connection details between the two people in a call. Sound and
+    """Passes connection details between the people in a call. Each message says who sent it,
+    and may name the one person it is for. Sound and
     picture go directly between them, encrypted, and never through this server."""
 
     group = None
+    GONE_SECONDS = 20  # time to come back after a lost connection
 
     async def connect(self):
         call_id = self.scope["url_route"]["kwargs"]["call"]
@@ -169,37 +182,67 @@ class CallConsumer(AsyncJsonWebsocketConsumer):
         if user is None or not await database_sync_to_async(self.may_join)(user, call_id):
             await self.close(code=4401)
             return
-        self.group, self.name = f"call_{call_id}", user.name
+        self.group, self.name, self.call_id = f"call_{call_id}", user.name, str(call_id)
+        self.me = await database_sync_to_async(self.card)(user)
+        # The same person on another device, or an old connection of this one, gives way.
+        await self.channel_layer.group_send(self.group, {"type": "replaced", "by": self.channel_name, "user": user.pk})
         await self.channel_layer.group_add(self.group, self.channel_name)
+        await cache.aset(in_call_key(call_id, user.pk), self.channel_name, 5 * 3600)
         await self.accept()
         await self.relay({"kind": "hello"})
 
     @staticmethod
     def may_join(user, call_id):
-        return Call.objects.filter(pk=call_id, state=Call.State.ACTIVE).filter(
-            Q(caller=user) | Q(answered_by=user)
-        ).exists()
+        return Call.objects.filter(pk=call_id, state=Call.State.ACTIVE).filter(in_call(user)).exists()
+
+    @staticmethod
+    def card(user):
+        from .people import card
+
+        return card(user)
+
+    async def replaced(self, event):
+        if event["user"] == self.me["id"] and event["by"] != self.channel_name:
+            await self.send_json({"kind": "moved"})
+            await self.close()
 
     async def disconnect(self, code):
         if self.group:
-            await self.relay({"kind": "bye"})
             await self.channel_layer.group_discard(self.group, self.channel_name)
+            key = in_call_key(self.call_id, self.me["id"])
+            if await cache.aget(key) == self.channel_name:
+                await self.relay({"kind": "bye"})
+                await cache.adelete(key)
+                task = asyncio.create_task(self.gone(key))
+                WAITING.add(task)
+                task.add_done_callback(WAITING.discard)
+
+    async def gone(self, key):
+        await asyncio.sleep(self.GONE_SECONDS)
+        if await cache.aget(key) is None:
+            from .talk import vanished
+
+            await database_sync_to_async(vanished)(self.call_id, self.me["id"])
 
     async def receive(self, text_data=None, bytes_data=None, **kwargs):
         if text_data and len(text_data) < 64_000:
             await super().receive(text_data=text_data, **kwargs)
 
     async def receive_json(self, content, **kwargs):
-        if isinstance(content, dict) and content.get("kind") in ("hello", "offer", "answer", "ice"):
+        if isinstance(content, dict) and content.get("kind") in ("hello", "offer", "answer", "ice", "leave"):
             await self.relay(content)
+            if content["kind"] == "leave":
+                from .talk import vanished
+
+                await database_sync_to_async(vanished)(self.call_id, self.me["id"])
         elif settings.DEBUG and isinstance(content, dict) and content.get("kind") == "log":
             print(f"  Call: {self.name} {str(content.get('what'))[:80]!r}", flush=True)
 
     async def relay(self, message):
         await self.channel_layer.group_send(
-            self.group, {"type": "signal", "from": self.channel_name, "message": message}
+            self.group, {"type": "signal", "from": self.channel_name, "message": {**message, "from": self.me}}
         )
 
     async def signal(self, event):
-        if event["from"] != self.channel_name:
+        if event["from"] != self.channel_name and event["message"].get("to") in (None, self.me["id"]):
             await self.send_json(event["message"])

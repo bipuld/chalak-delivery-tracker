@@ -1,9 +1,9 @@
 export type Role = 'dispatcher' | 'driver';
 export type Lang = 'en' | 'ne';
 export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
-export type VehicleKind = 'bike' | 'scooter' | 'van' | 'pickup' | 'truck';
+export type VehicleKind = 'bike' | 'scooter' | 'cycle' | 'car' | 'auto' | 'van' | 'pickup' | 'truck';
 
-export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; identity: IdentityState; must_verify: boolean }
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string }
 export interface Driver { id: number; name: string; phone: string; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
 export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
@@ -48,11 +48,12 @@ export interface Handover { id: number; driver: number; driver_name: string; amo
 export interface Cash { drivers: { id: number; name: string; held: string }[]; history: Handover[] }
 export interface MyCash { held: string; history: Handover[] }
 export interface Customer { customer_name: string; customer_phone: string; address: string; lat: number | null; lng: number | null }
+export type IdType = 'citizenship' | 'national_id' | 'passport';
 export type IdentityState = 'none' | 'pending' | 'verified' | 'rejected';
-export type DocumentKind = 'licence' | 'id_card' | 'selfie' | 'vehicle';
+export type DocumentKind = 'licence' | 'id_card' | 'id_back' | 'selfie' | 'vehicle';
 export interface Identity {
   state: IdentityState; note: string; licence_expires: string | null; checked_at: string | null; checked_by: string;
-  documents: DocumentKind[]; required: DocumentKind[];
+  documents: DocumentKind[]; required: DocumentKind[]; id_type: IdType;
 }
 export interface ChatMessage {
   id: number; client_id: string;
@@ -74,7 +75,14 @@ export interface ChatInfo {
 }
 export interface Call {
   id: string; chat: string; name: string; caller: number; video: boolean;
+  /** For everyone, with the ids of those inside now. Otherwise `person` is the other side. */
+  group: boolean; members: number[]; person: number | null; age: number;
   state: 'ringing' | 'active' | 'ended' | 'declined' | 'missed'; answered_by: number | null; answered_by_name: string;
   created_at: string; seconds: number;
 }
-export interface CallSetup { ticket: string; ice: unknown[]; video: boolean; first: boolean }
+export interface CallSetup { ticket: string; ice: unknown[]; video: boolean; first: boolean; group: boolean; me: { id: number; name: string; photo: string } }
+export interface Person {
+  id: number; name: string; role: Role; about: string; photo: string;
+  phone: string; verified: boolean; active: boolean; online: boolean; last_seen: string | null; since: string;
+}
+export interface Place { name: string; name_ne: string; area: string; lat: number; lng: number; zoom: number }

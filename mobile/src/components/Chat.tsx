@@ -1,10 +1,10 @@
-import { useIsFocused } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
+import { Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 
 import { useSession } from '@/lib/api';
-import { startCall } from '@/lib/calls';
-import { drop, markRead, open, say, typing, useMessages, useTyping } from '@/lib/chat';
+import { startCall, useCall, useGroupCall } from '@/lib/calls';
+import { drop, markRead, open, say, typing, useMessages, useTyping, type Typist } from '@/lib/chat';
 import { clock, day, useT, when } from '@/lib/i18n';
 import { pickMedia, type Source } from '@/lib/photo';
 import { useColors } from '@/lib/theme';
@@ -52,6 +52,8 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
   const key = chat.key;
   const q = useMessages(key);
   const typist = useTyping((s) => s[key]);
+  const group = useGroupCall((s) => s.call);
+  const inside = useCall((s) => s.inside);
   const [text, setText] = useState('');
   const [choosing, setChoosing] = useState(false);
   const [denied, setDenied] = useState(false);
@@ -61,7 +63,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
   const read = Math.max(chat.read, q.data?.pages[0]?.read ?? 0);
   const name = chat.kind === 'team' ? tr('chat.team') : chat.name;
   const status = typist
-    ? chat.kind === 'direct' ? tr('chat.typing') : tr('chat.typingName', { name: typist.split(' ')[0] })
+    ? chat.kind === 'direct' ? tr('chat.typing') : tr('chat.typingName', { name: typist.name.split(' ')[0] })
     : chat.kind === 'team' ? tr('chat.people', { n: chat.people })
       : chat.online ? tr('chat.online')
         : chat.last_seen ? tr('chat.lastSeen', { time: when(chat.last_seen) }) : tr(chat.role === 'driver' ? 'chat.driver' : chat.role ? 'chat.dispatcher' : 'chat.office');
@@ -100,24 +102,28 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={offset} style={{ flex: 1, backgroundColor: color.page }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: color.card, borderBottomWidth: 1, borderColor: color.line }}>
-        <Avatar name={name} on={chat.online} />
+        <Pressable disabled={!chat.person} accessibilityRole="button" accessibilityLabel={tr('person.open', { name })} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(chat.person) } })}><Avatar id={chat.person} name={name} on={chat.online} /></Pressable>
         <View style={{ flex: 1 }}>
           {!bare && <Text size="big" weight={700} numberOfLines={1}>{name}</Text>}
           <Text size={bare ? undefined : 'small'} weight={typist || chat.online ? 600 : 400} tint={typist || chat.online ? color.green : color.soft} numberOfLines={1} accessibilityLiveRegion="polite">{status}</Text>
         </View>
-        {chat.kind !== 'team' && (
-          <>
-            <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(key, false)} />
-            <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(key, true)} />
-          </>
-        )}
+        <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(key, false)} />
+        <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(key, true)} />
       </View>
+      {chat.kind === 'team' && group && !inside && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: color.greenPale }}>
+          <Icon name={group.video ? 'video' : 'phone'} tint={color.green} />
+          <Text weight={700} tint={color.green} style={{ flex: 1 }}>{tr('call.running', { n: group.members.length })}</Text>
+          <Button kind="lane" label={tr('call.join')} onPress={() => void startCall('team', group.video)} />
+        </View>
+      )}
       {rows.length ? (
         <FlatList
           initialNumToRender={14} maxToRenderPerBatch={10} windowSize={9}
           inverted data={rows} keyExtractor={(m) => m.client_id} contentContainerStyle={{ padding: 16, gap: 4 }}
           keyboardShouldPersistTaps="handled" onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
-          renderItem={({ item, index }) => <Bubble m={item} older={rows[index + 1]} mine={item.sender === me.id} got={got} read={read} ticks={chat.kind !== 'team' || !!item.local} names={chat.kind !== 'direct'} onRetry={() => (item.problem ? confirm(tr('chat.dropAsk'), 'chat.drop', () => drop(item)) : void say(key, item.text, item))} />}
+          ListHeaderComponent={typist ? <Typing who={typist} names={chat.kind !== 'direct'} /> : undefined}
+          renderItem={({ item, index }) => <Bubble m={item} newer={rows[index - 1]} older={rows[index + 1]} mine={item.sender === me.id} got={got} read={read} ticks={chat.kind !== 'team' || !!item.local} names={chat.kind !== 'direct'} onRetry={() => (item.problem ? confirm(tr('chat.dropAsk'), 'chat.drop', () => drop(item)) : void say(key, item.text, item))} />}
         />
       ) : (
         <View style={{ flex: 1, justifyContent: 'center' }}><Blank loading={q.isPending} error={q.error} onRetry={q.refetch} text={tr('chat.empty')} /></View>
@@ -165,19 +171,57 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
   );
 }
 
-interface BubbleProps { m: ChatMessage; older?: ChatMessage; mine: boolean; got: number; read: number; ticks: boolean; names: boolean; onRetry: () => void }
-const Bubble = memo(function Bubble({ m, older, mine, got, read, ticks, names, onRetry }: BubbleProps) {
+/** Three moving dots, where the next message will be. */
+function Typing({ who, names }: { who: Typist; names: boolean }) {
+  const tr = useT();
+  const color = useColors();
+  const [beat] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(beat, { toValue: 1, duration: 1100, useNativeDriver: Platform.OS !== 'web' }));
+    loop.start();
+    return () => loop.stop();
+  }, [beat]);
+  return (
+    <View accessible accessibilityLiveRegion="polite" accessibilityLabel={tr('chat.typingName', { name: who.name.split(' ')[0] })} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 8 }}>
+      <Avatar id={who.id} name={who.name} size={30} />
+      <View style={{ gap: 3 }}>
+        {names && <Text size="small" tint={color.soft}>{tr('chat.typingName', { name: who.name.split(' ')[0] })}</Text>}
+        <View style={{ flexDirection: 'row', gap: 5, backgroundColor: color.card, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 16, height: 40, alignItems: 'center', alignSelf: 'flex-start' }}>
+          {[0, 1, 2].map((i) => {
+            const at = [0, 0.15 + i * 0.15, 0.3 + i * 0.15, 0.5 + i * 0.15, 1];
+            return (
+              <Animated.View
+                key={i}
+                style={{
+                  width: 9, height: 9, borderRadius: 5, backgroundColor: color.soft,
+                  opacity: beat.interpolate({ inputRange: at, outputRange: [0.4, 0.4, 1, 0.4, 0.4] }),
+                  transform: [{ translateY: beat.interpolate({ inputRange: at, outputRange: [0, 0, -5, 0, 0] }) }],
+                }}
+              />
+            );
+          })}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+interface BubbleProps { m: ChatMessage; newer?: ChatMessage; older?: ChatMessage; mine: boolean; got: number; read: number; ticks: boolean; names: boolean; onRetry: () => void }
+const Bubble = memo(function Bubble({ m, newer, older, mine, got, read, ticks, names, onRetry }: BubbleProps) {
   const tr = useT();
   const color = useColors();
   const newDay = !older || new Date(older.created_at).toDateString() !== new Date(m.created_at).toDateString();
   const first = newDay || older.sender !== m.sender;
+  const last = newer?.sender !== m.sender || new Date(newer.created_at).toDateString() !== new Date(m.created_at).toDateString();
   return (
     <View style={{ gap: 4 }}>
       {newDay && <Text size="small" tint={color.soft} style={{ textAlign: 'center', marginVertical: 10 }}>{day(m.created_at)}</Text>}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+      {!mine && (last ? <Avatar id={m.sender} name={m.sender_name || '?'} size={30} /> : <View style={{ width: 30 }} />)}
       <Pressable
         disabled={m.local !== 'failed'} onPress={onRetry} accessibilityRole={m.local === 'failed' ? 'button' : m.media ? undefined : 'text'}
         style={{
-          alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', marginTop: first ? 8 : 0, paddingHorizontal: m.media ? 6 : 15, paddingVertical: m.media ? 6 : 9, gap: m.media ? 4 : 0,
+          maxWidth: '80%', marginTop: first ? 8 : 0, paddingHorizontal: m.media ? 6 : 15, paddingVertical: m.media ? 6 : 9, gap: m.media ? 4 : 0,
           borderRadius: 20, borderBottomRightRadius: mine ? 6 : 20, borderBottomLeftRadius: mine ? 20 : 6,
           backgroundColor: mine ? color.bubble : color.card, 
         }}
@@ -190,7 +234,8 @@ const Bubble = memo(function Bubble({ m, older, mine, got, read, ticks, names, o
           {mine && ticks && <Ticks m={m} got={got} read={read} tint={color.onBubble} bright={color.dark ? '#9DCBFF' : '#1F57D6'} />}
         </View>
       </Pressable>
+      </View>
       {m.local === 'failed' && <Text size="small" weight={600} tint={color.red} style={{ alignSelf: 'flex-end' }}>{tr(m.problem === 'too_large' ? 'chat.tooLarge' : m.problem === 'not_supported' ? 'chat.notSupported' : m.problem === 'gone' ? 'chat.lost' : 'chat.failed')}</Text>}
     </View>
   );
-}, (a, b) => a.m === b.m && a.older === b.older && a.got === b.got && a.read === b.read && a.ticks === b.ticks);
+}, (a, b) => a.m === b.m && a.older === b.older && a.newer === b.newer && a.got === b.got && a.read === b.read && a.ticks === b.ticks);

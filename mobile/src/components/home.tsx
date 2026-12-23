@@ -79,9 +79,14 @@ export function Greeting({ children }: { children?: ReactNode }) {
           <Text size="small" weight={600} tint={ink}>{today()}</Text>
           <View style={{ marginRight: -14 }}><HeaderButtons tint={ink} /></View>
         </View>
-        <View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr('person.mine')} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(user!.id) } })} style={({ pressed }) => ({ borderRadius: 36, borderWidth: 3, borderColor: '#FFFFFF', transform: [{ scale: pressed ? 0.94 : 1 }] })}>
+            <Avatar id={user?.id} name={user?.name ?? '?'} size={wide ? 76 : 60} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
           <Text weight={600} tint={ink} style={{ fontSize: wide ? 22 : 19, lineHeight: 30 }}>{tr(phase === 'night' ? 'hello.evening' : `hello.${phase}`)}</Text>
           <Text weight={800} tint={ink} numberOfLines={1} accessibilityRole="header" style={{ fontSize: wide ? 50 : 38, lineHeight: wide ? 64 : 50, letterSpacing: -1.2 }}>{user?.name.split(' ')[0]}</Text>
+          </View>
         </View>
         {w && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: phase === 'night' ? '#FFFFFF24' : '#FFFFFF8C', borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8 }}>
@@ -117,7 +122,7 @@ export function People() {
           style={({ pressed }) => ({ width: 72, alignItems: 'center', gap: 5, transform: [{ scale: pressed ? 0.94 : 1 }] })}
         >
           <View style={{ width: 68, height: 68, borderRadius: 34, borderWidth: 3, borderColor: c.online ? color.online : color.line, alignItems: 'center', justifyContent: 'center' }}>
-            <Avatar name={name(c)} size={56} />
+            <Avatar id={c.person} name={name(c)} size={56} />
             <Count n={c.unread} style={{ position: 'absolute', top: -2, right: -4 }} />
           </View>
           <Text size="small" weight={600} numberOfLines={1}>{name(c).split(' ')[0]}</Text>

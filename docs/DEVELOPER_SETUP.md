@@ -157,9 +157,11 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 | `STUN_URL` | Google's public server | Helps two phones find each other for a call |
 | `TURN_URL`, `TURN_SECRET` | none | Passes calls on when networks block a direct path. See [Deploy](DEPLOY.md) |
 | `TIME_ZONE` | `Asia/Kathmandu` | Decides where each day starts in reports |
-| `MAP_TILE_URL` | OpenStreetMap | Map tiles for the customer page |
+| `MAP_STYLE`, `MAP_STYLE_DARK` | OpenFreeMap | Vector map for the customer page |
+| `MAP_TILE_URL` | OpenStreetMap | Shown only when the vector map cannot be reached |
+| `PLACES_URL` | Photon | Search for streets and shops. Empty turns it off; Nepal's municipalities are built in |
 
-The app reads `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_TILE_URL` from `mobile/.env`. They are built into the app, so never put a secret there.
+The app reads `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_MAP_STYLE`, `EXPO_PUBLIC_MAP_STYLE_DARK` and `EXPO_PUBLIC_TILE_URL` from `mobile/.env`. They are built into the app, so never put a secret there. After changing `mobile/scripts/map-engine.js`, run `npm run map`.
 
 ## 7. API basics
 
