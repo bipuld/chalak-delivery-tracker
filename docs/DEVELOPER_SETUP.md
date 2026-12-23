@@ -200,10 +200,11 @@ In Windows Command Prompt, write each command on one line and use `\"` inside th
 | `GET /api/trips/`, `/api/trips/{id}/points/` | everyone (drivers see their own) | Trips and routes |
 | `GET /api/live/` | dispatcher | Current positions |
 | `POST /api/live/ticket/`, then `/ws/live/?ticket=` | everyone | Live updates, messages, notices and ringing |
-| `GET /api/threads/`, `GET, POST /api/threads/{driver}/` | dispatcher, own driver | Messages |
-| `POST /api/threads/{driver}/media/` | dispatcher, own driver | Photo (JPEG) or video; the body is the file |
-| `GET /api/messages/{id}/media/` | dispatcher, own driver | A two-hour address for the photo or video |
-| `GET, POST /api/calls/`, `POST /api/calls/{id}/answer/`, `decline/`, `end/`, `setup/` | dispatcher, own driver | Voice and video calls |
+| `GET /api/chats/` | everyone | Own conversations, unread counts, who is online |
+| `GET, POST /api/chats/{key}/`, `POST .../read/` | members | Messages. The key is `office-{driver}`, `direct-{person}` or `team` |
+| `POST /api/chats/{key}/media/` | members | Photo (JPEG), video, or any file with `as_file=1`; the body is the file |
+| `GET /api/messages/{id}/media/` | members | A two-hour address for the photo or video |
+| `GET, POST /api/calls/`, `POST /api/calls/{id}/answer/`, `decline/`, `end/`, `setup/` | everyone | Voice and video calls between two people |
 | `GET, PUT, POST /api/identity/` | driver | Own identity documents |
 | `GET, POST, DELETE /api/identity/{driver}/` | dispatcher | Check a driver's documents |
 | `GET, POST, PUT, DELETE /api/auth/authenticator/` | everyone | Authenticator app for password reset |
@@ -270,7 +271,7 @@ Open a pull request on GitHub.
 | Too many sign-in attempts | Wait one minute |
 | Start again with clean data (SQLite) | Stop the server, delete `backend/db.sqlite3`, then `migrate`, `seed` and `train_models` |
 | Position stops when the screen is off | Expected in Expo Go. Make a development build |
-| Calls say a secure address is needed | Browsers give the microphone only to `https://` and `localhost`. On a phone, test calls against a server with HTTPS |
+| Calls say a secure address is needed | Browsers give the microphone only to `https://` and `localhost`. On a phone, use the app (Expo Go), or a server with HTTPS |
 | A call rings but never connects | One network blocks direct calls. Set up TURN, see [Deploy](DEPLOY.md) |
 | No push notifications | They need a development build, an EAS project and `PUSH_ENABLED=1`. The list in the app still works |
 

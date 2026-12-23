@@ -11,6 +11,7 @@ from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
 from config.asgi import application
+from core import rooms
 from core.live import make_ticket
 from core.models import Call, Company, Message, User
 
@@ -20,20 +21,20 @@ JPEG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"x" * 50).decode()
 
 
 class ChatTests(Base):
-    def say(self, who, text, thread=None, id=None):
-        return client(who).post(f"/api/threads/{thread or self.driver.pk}/", {"client_id": id or str(uuid.uuid4()), "text": text}, format="json")
+    def say(self, who, text, chat=None, id=None):
+        return client(who).post(f"/api/chats/{chat or f'office-{self.driver.pk}'}/", {"client_id": id or str(uuid.uuid4()), "text": text}, format="json")
 
     def test_thread(self):
         one = str(uuid.uuid4())
         self.assertEqual([self.say(self.driver, "At the gate", id=one).status_code for _ in range(2)], [201, 200])
         self.say(self.driver, "Hello?")
-        t = self.b.get("/api/threads/").data
-        self.assertEqual((t["unread"], t["threads"][0]["name"], t["threads"][0]["last"]["text"]), (2, "Dri", "Hello?"))
-        self.b.post(f"/api/threads/{self.driver.pk}/read/")
-        self.assertEqual(self.b.get("/api/threads/").data["unread"], 0)
+        t = self.b.get("/api/chats/").data
+        self.assertEqual((t["unread"], t["chats"][0]["name"], t["chats"][0]["last"]["text"]), (2, "Dri", "Hello?"))
+        self.b.post(f"/api/chats/office-{self.driver.pk}/read/")
+        self.assertEqual(self.b.get("/api/chats/").data["unread"], 0)
         self.say(self.boss, "Coming")
-        self.assertEqual(self.d.get("/api/threads/").data["unread"], 1)
-        rows = self.d.get(f"/api/threads/{self.driver.pk}/").data
+        self.assertEqual(self.d.get("/api/chats/").data["unread"], 1)
+        rows = self.d.get(f"/api/chats/office-{self.driver.pk}/").data
         self.assertEqual([m["text"] for m in rows["messages"]], ["Coming", "Hello?", "At the gate"])
         self.assertEqual(self.say(self.boss, "stolen id", id=one).status_code, 400)
         self.assertEqual(self.say(self.boss, "").status_code, 400)
@@ -41,17 +42,48 @@ class ChatTests(Base):
     def test_nobody_else_gets_in(self):
         for who in (self.driver2, self.stranger, self.their_driver):
             self.assertEqual(self.say(who, "x").status_code, 404)
-            self.assertEqual(client(who).get(f"/api/threads/{self.driver.pk}/").status_code, 404)
+            self.assertEqual(client(who).get(f"/api/chats/office-{self.driver.pk}/").status_code, 404)
         self.assertFalse(Message.objects.exists())
+
+    def test_everyone_reaches_everyone(self):
+        d1, d2 = self.driver, self.driver2
+        two = User.objects.create_user("9877777777", PW, name="Two", company=self.co)
+        keys = lambda who: {c["key"] for c in client(who).get("/api/chats/").data["chats"]}
+        self.assertEqual(keys(d1), {f"office-{d1.pk}", "team", f"direct-{d2.pk}"})
+        self.assertEqual(keys(self.boss), {f"office-{d1.pk}", f"office-{d2.pk}", "team", f"direct-{two.pk}"})
+        # Each side sees the same conversation under the other person's key.
+        self.assertEqual(self.say(d1, "Take one parcel?", f"direct-{d2.pk}").status_code, 201)
+        self.assertEqual(self.say(d2, "Yes", f"direct-{d1.pk}").data["chat"], f"direct-{d1.pk}")
+        rows = client(d1).get(f"/api/chats/direct-{d2.pk}/").data["messages"]
+        self.assertEqual([(m["text"], m["chat"]) for m in rows], [("Yes", f"direct-{d2.pk}"), ("Take one parcel?", f"direct-{d2.pk}")])
+        # Private: not even the office reads it, and nobody writes to other companies or themselves.
+        for who, key in ((self.boss, f"direct-{d2.pk}"), (d1, f"direct-{self.their_driver.pk}"), (d1, f"direct-{d1.pk}"),
+                         (d1, f"direct-{self.boss.pk}"), (d1, "direct-x"), (d1, "nonsense"), (d1, "team-1")):
+            self.assertEqual(self.say(who, "x", key).status_code, 404, key)
+        self.say(self.boss, "Hello all", "team")
+        self.assertEqual(client(d2).get("/api/chats/team/").data["messages"][0]["text"], "Hello all")
+        self.assertEqual(client(self.stranger).get("/api/chats/team/").data["messages"], [])
+
+    def test_ticks(self):
+        key = f"office-{self.driver.pk}"
+        first = self.say(self.boss, "One").data["id"]
+        look = lambda: [self.b.get(f"/api/chats/{key}/").data[k] for k in ("got", "read")]
+        self.assertEqual(look(), [0, 0])
+        self.d.get("/api/chats/")  # the app opened: it has arrived
+        self.assertEqual(look(), [first, 0])
+        self.d.post(f"/api/chats/{key}/read/")
+        self.assertEqual(look(), [first, first])
+        rooms.mark(self.driver, rooms.find(self.driver, key), got=1, read=10**9)  # never back, never ahead
+        self.assertEqual(look(), [first, first])
 
 
 class MediaTests(Base):
     VIDEO = b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 20
 
-    def send(self, who, data, thread=None, **query):
+    def send(self, who, data, chat=None, **query):
         query = urlencode({"client_id": str(uuid.uuid4()), **query})
         return client(who).generic(
-            "POST", f"/api/threads/{thread or self.driver.pk}/media/?{query}", data, content_type="application/octet-stream"
+            "POST", f"/api/chats/{chat or f'office-{self.driver.pk}'}/media/?{query}", data, content_type="application/octet-stream"
         )
 
     def test_photo_with_words(self):
@@ -82,6 +114,14 @@ class MediaTests(Base):
         with override_settings(MAX_VIDEO_MB=0):
             self.assertEqual(self.send(self.driver, self.VIDEO).status_code, 413)
 
+    def test_any_file_is_a_download(self):
+        r = self.send(self.driver, b"<script>alert(1)</script>", chat=f"direct-{self.driver2.pk}", as_file=1, name="bill ७.html")
+        self.assertEqual((r.data["media"], r.data["media_name"], r.data["media_size"]), ("file", "bill ७.html", 25))
+        self.assertEqual(self.b.get(f"/api/messages/{r.data['id']}/media/").status_code, 404)
+        got = client().get(client(self.driver2).get(f"/api/messages/{r.data['id']}/media/").data["path"])
+        self.assertEqual(got["Content-Type"], "application/octet-stream")
+        self.assertTrue(got["Content-Disposition"].startswith("attachment"))
+
     def test_sent_twice_is_one_message(self):
         one = str(uuid.uuid4())
         self.assertEqual([self.send(self.driver, self.VIDEO, client_id=one).status_code for _ in range(2)], [201, 200])
@@ -95,14 +135,15 @@ class MediaTests(Base):
 
 
 class CallTests(Base):
-    def call(self, who, **kw):
+    def call(self, who, chat=None, **kw):
+        kw["chat"] = chat or f"office-{self.driver.pk}"
         return client(who).post("/api/calls/", kw, format="json")
 
     def act(self, who, call, action):
         return client(who).post(f"/api/calls/{call}/{action}/")
 
     def test_office_calls_driver(self):
-        r = self.call(self.boss, driver=self.driver.pk, video=True)
+        r = self.call(self.boss, video=True)
         pk = r.data["id"]
         self.assertEqual(self.call(self.driver).status_code, 409)
         self.assertEqual(self.act(self.boss, pk, "answer").status_code, 409)
@@ -116,6 +157,23 @@ class CallTests(Base):
         self.assertEqual(self.act(self.driver, pk, "end").data["state"], "ended")
         self.assertEqual(client().get(f"/call/{pk}/").status_code, 200)
 
+    def test_two_drivers_and_two_dispatchers(self):
+        for a, b in ((self.driver, self.driver2), (self.boss, User.objects.create_user("9877777777", PW, name="Two", company=self.co))):
+            r = self.call(a, f"direct-{b.pk}", video=True)
+            self.assertEqual((r.status_code, r.data["name"]), (201, b.name))
+            pk = r.data["id"]
+            seen = client(b).get("/api/calls/").data[0]
+            self.assertEqual((seen["name"], seen["chat"]), (a.name, f"direct-{a.pk}"))
+            self.assertEqual(self.act(self.stranger, pk, "answer").status_code, 404)
+            self.assertEqual(self.act(b, pk, "answer").data["state"], "active")
+            self.act(a, pk, "end")
+        self.assertEqual(self.call(self.boss, "team").status_code, 400)
+
+    def test_someone_in_a_call_is_busy_for_everyone(self):
+        self.call(self.driver, f"direct-{self.driver2.pk}")
+        for who, chat in ((self.boss, f"office-{self.driver.pk}"), (self.boss, f"office-{self.driver2.pk}"), (self.driver2, f"direct-{self.driver.pk}")):
+            self.assertEqual(self.call(who, chat).status_code, 409)
+
     def test_driver_calls_office_first_answer_wins(self):
         second = User.objects.create_user("9877777777", PW, name="Two", company=self.co)
         pk = self.call(self.driver).data["id"]
@@ -125,12 +183,12 @@ class CallTests(Base):
         self.assertEqual(self.act(second, pk, "setup").status_code, 404)
 
     def test_missed_and_declined(self):
-        pk = self.call(self.boss, driver=self.driver.pk).data["id"]
+        pk = self.call(self.boss).data["id"]
         Call.objects.update(created_at=timezone.now() - timedelta(minutes=2))
         self.assertEqual(self.d.get("/api/calls/").data[0]["state"], "missed")
         self.assertEqual(self.driver.notifications.get().kind, "missed_call")
         self.assertEqual(self.act(self.driver, pk, "answer").status_code, 409)
-        pk = self.call(self.boss, driver=self.driver.pk).data["id"]
+        pk = self.call(self.boss).data["id"]
         self.assertEqual(self.act(self.driver, pk, "decline").data["state"], "declined")
         # The office has one dispatcher here, so a no from them is a no.
         pk = self.call(self.driver).data["id"]
@@ -142,7 +200,7 @@ class CallTests(Base):
 
     @override_settings(TURN_URL="turn:t.example:3478", TURN_SECRET="s")
     def test_turn_password_is_temporary(self):
-        pk = self.call(self.boss, driver=self.driver.pk).data["id"]
+        pk = self.call(self.boss).data["id"]
         self.act(self.driver, pk, "answer")
         turn = self.act(self.driver, pk, "setup").data["ice"][-1]
         self.assertTrue(turn["username"].endswith(f":{self.driver.pk}"))
@@ -192,19 +250,42 @@ class LiveTalkTests(TransactionTestCase):
         driver = User.objects.create_user("9811111113", PW, name="D", company=co, role="driver")
         other = User.objects.create_user("9811111114", PW, name="E", company=co, role="driver")
         live = lambda u: WebsocketCommunicator(application, f"/ws/live/?ticket={make_ticket(u)}")
-        say = sync_to_async(lambda: client(boss).post(f"/api/threads/{driver.pk}/", {"client_id": str(uuid.uuid4()), "text": "Hi"}, format="json"))
+        say = sync_to_async(lambda: client(boss).post(f"/api/chats/office-{driver.pk}/", {"client_id": str(uuid.uuid4()), "text": "Hi"}, format="json"))
         give = sync_to_async(lambda: client(boss).post("/api/deliveries/", {"customer_name": "M", "customer_phone": "9800000009", "address": "C", "driver": driver.pk}, format="json"))
 
         def ring():
-            pk = client(boss).post("/api/calls/", {"driver": driver.pk}, format="json").data["id"]
+            pk = client(boss).post("/api/calls/", {"chat": f"office-{driver.pk}"}, format="json").data["id"]
             client(driver).post(f"/api/calls/{pk}/answer/")
             return pk
 
         async def go():
             mine, theirs = live(driver), live(other)
             await mine.connect(), await theirs.connect()
+            on = await mine.receive_json_from()
+            while on["user"] != other.pk:
+                on = await mine.receive_json_from()
+            self.assertEqual((on["type"], on["online"]), ("presence", True))
+            while not await theirs.receive_nothing():
+                await theirs.receive_json_from()
             await say()
-            self.assertEqual((await mine.receive_json_from())["message"]["text"], "Hi")
+            got = await mine.receive_json_from()
+            self.assertEqual((got["message"]["text"], got["message"]["chat"]), ("Hi", f"office-{driver.pk}"))
+            desk = live(boss)
+            await desk.connect()
+            while not await desk.receive_nothing():
+                await desk.receive_json_from()
+            await mine.send_json_to({"type": "read", "chat": f"office-{driver.pk}", "id": got["message"]["id"]})
+            self.assertEqual((await desk.receive_json_from())["read"], got["message"]["id"])
+            await mine.send_json_to({"type": "typing", "chat": f"office-{driver.pk}"})
+            self.assertEqual((await desk.receive_json_from())["name"], "D")
+            await theirs.send_json_to({"type": "typing", "chat": f"office-{driver.pk}"})  # not their conversation
+            await theirs.send_json_to({"type": "read", "chat": 5, "id": "x"})
+            self.assertTrue(await desk.receive_nothing())
+            await desk.disconnect()
+            while not await mine.receive_nothing():
+                await mine.receive_json_from()
+            while not await theirs.receive_nothing():
+                await theirs.receive_json_from()
             await give()
             self.assertEqual((await mine.receive_json_from())["kind"], "assigned")
             self.assertTrue(await theirs.receive_nothing())

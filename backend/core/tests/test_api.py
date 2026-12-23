@@ -304,6 +304,9 @@ class LiveTests(TransactionTestCase):
             on_the_road = WebsocketCommunicator(application, f"/ws/live/?ticket={make_ticket(driver)}")
             self.assertTrue((await on_the_road.connect())[0])
             self.assertTrue((await mine.connect())[0] and (await theirs.connect())[0])
+            for ws in (mine, theirs, on_the_road):  # who is online comes first
+                while not await ws.receive_nothing():
+                    self.assertEqual((await ws.receive_json_from())["type"], "presence")
             await sync_to_async(drive)()
             self.assertEqual((await mine.receive_json_from())["type"], "trip")
             self.assertEqual((await mine.receive_json_from())["lat"], 27.7)

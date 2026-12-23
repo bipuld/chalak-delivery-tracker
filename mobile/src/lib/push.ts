@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 
 import { api } from './api';
 import { t } from './i18n';
+import { inbox } from './link';
 
 // Push needs a real phone, a development or store build, and an EAS project id.
 // Everywhere else the list inside the app still works.
@@ -54,7 +55,8 @@ export function listenForTaps(onArrive: () => void) {
     const go = (r: { notification: { request: { content: { data?: Record<string, unknown> } } } } | null) => {
       const data = r?.notification.request.content.data;
       if (typeof data?.deliveryId === 'number') router.push({ pathname: '/delivery/[id]', params: { id: String(data.deliveryId) } });
-      else if (data?.thread || data?.call) router.push('/messages');
+      else if (typeof data?.chat === 'string') router.push({ pathname: '/chat/[id]', params: { id: data.chat } });
+      else if (data?.call) router.push(inbox());
       else if (data) router.push('/notices');
     };
     go(N.getLastNotificationResponse());

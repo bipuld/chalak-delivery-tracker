@@ -137,9 +137,9 @@ export async function api<T>(path: string, options?: Options): Promise<T> {
 }
 
 /** Sends a file. Large ones may take minutes, so there is no time limit here. */
-export async function upload<T>(path: string, uri: string): Promise<T> {
+export async function upload<T>(path: string, uri: string, onProgress: (part: number) => void): Promise<T> {
   const attempt = () =>
-    sendFile(API_URL + path, uri, { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${tokens?.access}` }).catch(() => {
+    sendFile(API_URL + path, uri, { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${tokens?.access}` }, onProgress).catch(() => {
       throw new ApiError(0);
     });
   const used = tokens?.access;

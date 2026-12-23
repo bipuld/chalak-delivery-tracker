@@ -90,7 +90,7 @@ export default function Root() {
   const role = user?.role;
   return (
     <PersistQueryClientProvider client={cache} persistOptions={{
-        persister, maxAge: 7 * 24 * 3600 * 1000, buster: `2-${id ?? ''}`,
+        persister, maxAge: 7 * 24 * 3600 * 1000, buster: `3-${id ?? ''}`,
         dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && q.meta?.keep !== false },
       }}>
       <StatusBar style={color.dark ? 'light' : 'dark'} />
@@ -115,7 +115,6 @@ export default function Root() {
           <Stack.Screen name="delivery/new" options={{ title: tr('delivery.new') }} />
           <Stack.Screen name="delivery/edit" options={{ title: tr('delivery.edit') }} />
           <Stack.Screen name="delivery/import" options={{ title: tr('import.title') }} />
-          <Stack.Screen name="chat/[id]" options={{ title: tr('nav.messages') }} />
           <Stack.Screen name="identity-check/[id]" options={{ title: tr('id.review') }} />
           <Stack.Screen name="cash" options={{ title: tr('cash.title') }} />
           <Stack.Screen name="driver-form" options={{ title: tr('team.editDriver') }} />
@@ -127,6 +126,7 @@ export default function Root() {
         </Stack.Protected>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="delivery/[id]" options={{ title: '' }} />
+          <Stack.Screen name="chat/[id]" options={{ title: tr('nav.messages') }} />
           <Stack.Screen name="trip/[id]" options={{ title: tr('trips.title') }} />
           <Stack.Screen name="notices" options={{ title: tr('nav.notices') }} />
           <Stack.Screen name="settings" options={{ title: tr('nav.settings') }} />

@@ -1,19 +1,22 @@
-"""Chat, calls and identity checks between drivers and their office."""
+"""Messages and calls between everyone in a company, and identity checks."""
 import base64
 import hashlib
 import hmac
 import re
 import time as clock
 from datetime import timedelta
+from pathlib import Path
 
 from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.core import signing
 from django.db import transaction
-from django.db.models import Count, F, Max, OuterRef, Q, Subquery
+from django.db.models import Q
 from django.db.models.functions import Substr
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from django.views.decorators.clickjacking import xframe_options_exempt
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -22,8 +25,9 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .live import broadcast, make_ticket, tell
-from .models import Attachment, Call, IdentityDocument, Message, ThreadRead, User
+from . import rooms
+from .live import make_ticket, tell_many
+from .models import Attachment, Call, IdentityDocument, Message, Room, User
 from .notify import notify, push
 from .serializers import jpeg
 from .services import dispatchers
@@ -32,18 +36,11 @@ from .views import IsDispatcher, IsDriver, IsMember, is_dispatcher
 RING_SECONDS = 45
 
 
-def thread_driver(user, driver_id):
-    """The driver a thread or call belongs to, if this person may take part."""
-    if not is_dispatcher(user):
-        if driver_id not in (None, user.pk):
-            raise Http404
-        return user
-    return get_object_or_404(User, pk=driver_id, company=user.company, role=User.Role.DRIVER)
-
-
-def to_both(driver, message):
-    tell(driver.pk, message)
-    broadcast(driver.company_id, message)
+def own_driver(user, pk):
+    """A driver of this office, or the driver themself. Drivers never see each other's documents."""
+    if not is_dispatcher(user) and user.pk != pk:
+        raise Http404
+    return get_object_or_404(User, pk=pk, company=user.company, role=User.Role.DRIVER)
 
 
 # --- Chat -------------------------------------------------------------------
@@ -55,89 +52,83 @@ class MessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Message
         fields = [
-            "id", "client_id", "driver", "sender", "sender_name", "text", "created_at",
-            "media", "media_width", "media_height", "media_seconds",
+            "id", "client_id", "sender", "sender_name", "text", "created_at",
+            "media", "media_name", "media_size", "media_width", "media_height", "media_seconds",
         ]
-        read_only_fields = ["driver", "sender", "created_at", "media", "media_width", "media_height", "media_seconds"]
+        read_only_fields = [f for f in fields if f not in ("client_id", "text")]
         extra_kwargs = {
             "client_id": {"validators": [], "required": True}, "text": {"required": True, "allow_blank": False},
         }
 
 
-class ThreadsView(APIView):
-    """For the office: every driver, newest conversation first. For a driver: how many are unread."""
+def message_data(message, key):
+    data = MessageSerializer(message).data
+    return {**data, "client_id": str(data["client_id"]), "chat": key}
+
+
+class ChatsView(APIView):
+    """Every conversation the person can have, with unread counts and who is online."""
 
     permission_classes = [IsMember]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        me = request.user
-        mark = ThreadRead.objects.filter(user=me, driver=OuterRef("driver")).values("last_id")[:1]
-        unread = {
-            r["driver"]: r["n"]
-            for r in Message.objects.filter(driver__company=me.company).exclude(sender=me).order_by()
-            .annotate(seen=Subquery(mark)).filter(Q(seen=None) | Q(id__gt=F("seen")))
-            .values("driver").annotate(n=Count("id"))
-        }
-        if not is_dispatcher(me):
-            return Response({"unread": unread.get(me.pk, 0), "threads": []})
-        drivers = me.company.users.filter(role=User.Role.DRIVER).annotate(last=Max("thread__id"))
-        last = {m.pk: m for m in Message.objects.filter(pk__in=[d.last for d in drivers if d.last]).select_related("sender")}
-        threads = [
-            {
-                "driver": d.pk, "name": d.name, "on_duty": d.on_duty, "unread": unread.get(d.pk, 0),
-                "last": MessageSerializer(last[d.last]).data if d.last else None,
-            }
-            for d in drivers.annotate(on_duty=Count("trips", filter=Q(trips__ended_at=None), distinct=True))
-            if d.is_active or d.last
-        ]
-        threads.sort(key=lambda t: (-(t["last"]["id"] if t["last"] else 0), t["name"]))
-        return Response({"unread": sum(unread.values()), "threads": threads})
+        return Response(rooms.overview(request.user, message_data))
 
 
 class MessagesView(APIView):
     permission_classes = [IsMember]
     PAGE = 50
 
-    @extend_schema(responses=MessageSerializer(many=True))
-    def get(self, request, driver):
-        person = thread_driver(request.user, driver)
-        rows = Message.objects.filter(driver=person).select_related("sender")
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, key):
+        room = rooms.find(request.user, key)
+        rows = Message.objects.filter(room=room).select_related("sender") if room.pk else Message.objects.none()
         before = request.query_params.get("before", "")
         if before.isdecimal():
             rows = rows.filter(id__lt=int(before))
         rows = list(rows[: self.PAGE + 1])
-        return Response({"messages": MessageSerializer(rows[: self.PAGE], many=True).data, "more": len(rows) > self.PAGE})
+        return Response({
+            "messages": [message_data(m, key) for m in rows[: self.PAGE]], "more": len(rows) > self.PAGE,
+            **rooms.ticks(room, request.user),
+        })
 
     @extend_schema(request=MessageSerializer, responses=MessageSerializer)
-    def post(self, request, driver):
-        person = thread_driver(request.user, driver)
+    def post(self, request, key):
+        room = rooms.find(request.user, key)
         body = MessageSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        return post_message(
-            request.user, person, body.validated_data["client_id"], text=body.validated_data["text"]
-        )
+        return post_message(request.user, room, body.validated_data["client_id"], text=body.validated_data["text"])
 
 
-MEDIA_WORDS = {"en": {"photo": "Photo", "video": "Video"}, "ne": {"photo": "फोटो", "video": "भिडियो"}}
+MEDIA_WORDS = {
+    "en": {"photo": "Photo", "video": "Video", "file": "File"}, "ne": {"photo": "फोटो", "video": "भिडियो", "file": "फाइल"},
+}
 
 
-def post_message(me, person, client_id, file=None, **values):
-    """Saves a message once, however often it is sent, and tells both sides."""
+def post_message(me, room, client_id, file=None, **values):
+    """Saves a message once, however often it is sent, and tells everyone in the conversation."""
     with transaction.atomic():
-        message, new = Message.objects.get_or_create(
-            client_id=client_id, defaults={"driver": person, "sender": me, **values}
-        )
-        if message.sender_id != me.pk or message.driver_id != person.pk:
+        room = rooms.saved(room)
+        message, new = Message.objects.get_or_create(client_id=client_id, defaults={"room": room, "sender": me, **values})
+        if message.sender_id != me.pk or message.room_id != room.pk:
             raise ValidationError({"client_id": ["Already used."]})
-        data = MessageSerializer(message).data
         if new:
             if file:
                 Attachment.objects.create(message=message, content_type=file[0], size=len(file[1]), data=file[1])
-            event = {"type": "message", "message": {**data, "client_id": str(data["client_id"])}, "thread_name": person.name}
-            transaction.on_commit(lambda: to_both(person, event))
-            for user in dispatchers(me.company_id) if me == person else [person]:
-                push(user, me.name, message.text or MEDIA_WORDS[user.language][message.media], {"thread": person.pk})
+            people = rooms.members(room)
+            tell_many(
+                (u.pk, {
+                    "type": "message", "message": message_data(message, rooms.key_for(room, u)),
+                    "name": rooms.name_for(room, u) if room.kind != Room.Kind.TEAM else "",
+                })
+                for u in people
+            )
+            for u in people:
+                if u.pk != me.pk:
+                    title = f"{me.name}, {room.company.name}" if room.kind == Room.Kind.TEAM else me.name
+                    push(u, title, message.text or MEDIA_WORDS[u.language][message.media], {"chat": rooms.key_for(room, u)})
+        data = message_data(message, rooms.key_for(room, me))
     return Response(data, status=201 if new else 200)
 
 
@@ -158,6 +149,8 @@ def media_type(data):
 
 
 class MediaValues(serializers.Serializer):
+    as_file = serializers.BooleanField(default=False)
+    name = serializers.CharField(max_length=150, allow_blank=True, default="")
     client_id = serializers.UUIDField()
     text = serializers.CharField(max_length=2000, allow_blank=True, default="")
     width = serializers.IntegerField(min_value=0, max_value=20000, default=0)
@@ -166,14 +159,14 @@ class MediaValues(serializers.Serializer):
 
 
 class SendMediaView(APIView):
-    """A message with a photo (JPEG) or video. The body is the file itself."""
+    """A message with a photo (JPEG), a video or any file. The body is the file itself."""
 
     permission_classes = [IsMember]
     throttle_scope = "media"
 
     @extend_schema(parameters=[MediaValues], request={"application/octet-stream": bytes}, responses=MessageSerializer)
-    def post(self, request, driver):
-        person = thread_driver(request.user, driver)
+    def post(self, request, key):
+        room = rooms.find(request.user, key)
         values = MediaValues(data=request.query_params)
         values.is_valid(raise_exception=True)
         v = values.validated_data
@@ -182,11 +175,13 @@ class SendMediaView(APIView):
         data = b"" if length.isdecimal() and int(length) > limit else request._request.read(limit + 1)
         if not data or len(data) > limit:
             return Response({"code": "too_large", "limit_mb": settings.MAX_VIDEO_MB}, status=413)
-        kind, content_type = media_type(data)
+        # Files are only ever downloaded, never opened as a page of this site.
+        kind, content_type = ("file", "application/octet-stream") if v["as_file"] else media_type(data)
         if kind is None or (kind == "photo" and len(data) > MAX_PHOTO):
             return Response({"code": "not_supported"}, status=415)
         return post_message(
-            request.user, person, v["client_id"], file=(content_type, data), text=v["text"], media=kind,
+            request.user, room, v["client_id"], file=(content_type, data), text=v["text"], media=kind,
+            media_name=v["name"] if kind == "file" else "", media_size=len(data),
             media_width=v["width"], media_height=v["height"], media_seconds=v["seconds"],
         )
 
@@ -198,8 +193,9 @@ class MediaLinkView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request, message):
-        message = get_object_or_404(Message, pk=message, attachment__isnull=False)
-        thread_driver(request.user, message.driver_id)
+        message = get_object_or_404(Message.objects.select_related("room"), pk=message, attachment__isnull=False)
+        if request.user.pk not in {u.pk for u in rooms.members(message.room)}:
+            raise Http404
         return Response({"path": f"/api/media/{signing.dumps(message.pk, salt=SECRET)}/"})
 
 
@@ -210,7 +206,7 @@ def media_file(request, token):
     except signing.BadSignature:
         raise Http404
     rows = Attachment.objects.filter(message=pk)
-    size, content_type = rows.values_list("size", "content_type").first() or (None, None)
+    size, content_type, name = rows.values_list("size", "content_type", "message__media_name").first() or (None, None, "")
     if size is None:
         raise Http404
     start, end, status = 0, size - 1, 200
@@ -227,6 +223,8 @@ def media_file(request, token):
     piece = rows.annotate(piece=Substr("data", start + 1, end - start + 1)).values_list("piece", flat=True).get()
     r = HttpResponse(bytes(piece), content_type=content_type, status=status)
     r["Accept-Ranges"], r["Cache-Control"] = "bytes", "private, max-age=7200"
+    if content_type == "application/octet-stream":
+        r["Content-Disposition"] = content_disposition_header(True, re.sub(r"[\x00-\x1f/\\]", "_", name) or "file")
     r["Cross-Origin-Resource-Policy"] = "cross-origin"
     if status == 206:
         r["Content-Range"] = f"bytes {start}-{end}/{size}"
@@ -234,34 +232,41 @@ def media_file(request, token):
 
 
 class ReadView(APIView):
+    """For apps without a live link at the moment. Otherwise reading goes over the live link."""
+
     permission_classes = [IsMember]
 
     @extend_schema(request=None, responses={204: None})
-    def post(self, request, driver):
-        person = thread_driver(request.user, driver)
-        last = Message.objects.filter(driver=person).aggregate(m=Max("id"))["m"] or 0
-        ThreadRead.objects.update_or_create(user=request.user, driver=person, defaults={"last_id": last})
+    @transaction.atomic
+    def post(self, request, key):
+        room = rooms.find(request.user, key)
+        rooms.mark(request.user, room, read=2**62)
         return Response(status=204)
 
 
 # --- Calls ------------------------------------------------------------------
 
 
-def call_data(call):
+def call_data(call, viewer):
+    room = call.room
+    name = rooms.name_for(room, viewer)
+    if room.driver_id == viewer.pk:  # the driver sees which dispatcher it is, once that is known
+        name = call.caller.name if call.caller_id != viewer.pk else call.answered_by.name if call.answered_by else name
     return {
-        "id": str(call.pk), "driver": call.driver_id, "driver_name": call.driver.name, "caller": call.caller_id,
-        "caller_name": call.caller.name, "video": call.video, "state": call.state, "answered_by": call.answered_by_id,
+        "id": str(call.pk), "chat": rooms.key_for(room, viewer), "name": name, "caller": call.caller_id,
+        "video": call.video, "state": call.state, "answered_by": call.answered_by_id,
         "answered_by_name": call.answered_by.name if call.answered_by else "", "created_at": call.created_at.isoformat(),
         "seconds": int((call.ended_at - call.answered_at).total_seconds()) if call.ended_at and call.answered_at else 0,
     }
 
 
 def announce_call(call):
-    to_both(call.driver, {"type": "call", "call": call_data(call)})
+    tell_many([(u.pk, {"type": "call", "call": call_data(call, u)}) for u in rooms.members(call.room)])
 
 
 def callees(call):
-    return dispatchers(call.company_id) if call.caller_id == call.driver_id else [call.driver]
+    ids = set(rooms.across(call.room, call.caller))
+    return [u for u in rooms.members(call.room) if u.pk in ids]
 
 
 def finish(call, state):
@@ -272,14 +277,23 @@ def finish(call, state):
     announce_call(call)
 
 
+CALL_PARTS = ("room__company", "room__driver", "room__a", "room__b", "caller", "answered_by")
+
+
 def expire(company):
     """Calls nobody answered, and calls whose apps vanished, do not stay open for ever."""
     now = timezone.now()
     old = Q(state=Call.State.RINGING, created_at__lt=now - timedelta(seconds=RING_SECONDS)) | Q(
         state=Call.State.ACTIVE, answered_at__lt=now - timedelta(hours=4)
     )
-    for call in Call.objects.select_for_update().filter(old, company=company):
+    for call in Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS).filter(old, company=company):
         finish(call, Call.State.MISSED if call.state == Call.State.RINGING else Call.State.ENDED)
+
+
+def busy(ids):
+    return Call.objects.filter(state__in=(Call.State.RINGING, Call.State.ACTIVE)).filter(
+        Q(caller__in=ids) | Q(answered_by__in=ids) | Q(room__driver__in=ids) | Q(room__a__in=ids) | Q(room__b__in=ids)
+    ).exists()
 
 
 class CallsView(APIView):
@@ -288,31 +302,34 @@ class CallsView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         """Recent calls, and whatever is ringing for someone who has just opened the app."""
+        me = request.user
         with transaction.atomic():
-            expire(request.user.company)
-        calls = Call.objects.filter(company=request.user.company).select_related("driver", "caller", "answered_by")
-        if not is_dispatcher(request.user):
-            calls = calls.filter(driver=request.user)
-        return Response([call_data(c) for c in calls[:30]])
+            expire(me.company)
+        mine = Q(room__a=me) | Q(room__b=me) | (Q(room__kind=Room.Kind.OFFICE) if is_dispatcher(me) else Q(room__driver=me))
+        calls = Call.objects.filter(mine, company=me.company).select_related(*CALL_PARTS)
+        return Response([call_data(c, me) for c in calls[:30]])
 
     @extend_schema(
-        request=inline_serializer("NewCall", {"driver": serializers.IntegerField(), "video": serializers.BooleanField()}),
+        request=inline_serializer("NewCall", {"chat": serializers.CharField(), "video": serializers.BooleanField()}),
         responses=OpenApiTypes.OBJECT,
     )
     @transaction.atomic
     def post(self, request):
         me = request.user
-        raw = request.data.get("driver")
-        driver = thread_driver(me, serializers.IntegerField().run_validation(raw) if raw is not None else None)
-        User.objects.select_for_update().get(pk=driver.pk)  # one call per driver at a time
+        room = rooms.find(me, serializers.CharField().run_validation(request.data.get("chat")))
+        if room.kind == Room.Kind.TEAM:
+            raise ValidationError({"chat": ["Calls are between two people."]})
+        # One call per person at a time. The office as a whole is never busy, because others can answer.
+        people = sorted({me.pk, *(x for x in (room.driver_id, room.a_id, room.b_id) if x)})
+        list(User.objects.select_for_update().filter(pk__in=people).order_by("pk"))
         expire(me.company)
-        if Call.objects.filter(driver=driver, state__in=(Call.State.RINGING, Call.State.ACTIVE)).exists():
+        if busy(people):
             return Response({"code": "busy"}, status=409)
-        call = Call.objects.create(company=me.company, driver=driver, caller=me, video=bool(request.data.get("video")))
+        call = Call.objects.create(company=me.company, room=rooms.saved(room), caller=me, video=bool(request.data.get("video")))
         announce_call(call)
         for user in callees(call):
             push(user, me.name, {"en": "is calling you", "ne": "कल गर्दै हुनुहुन्छ"}[user.language], {"call": str(call.pk)})
-        return Response(call_data(call), status=201)
+        return Response(call_data(call, me), status=201)
 
 
 class CallActionView(APIView):
@@ -322,29 +339,28 @@ class CallActionView(APIView):
     @transaction.atomic
     def post(self, request, call, action):
         me = request.user
-        call = get_object_or_404(Call.objects.select_for_update(of=("self",)).select_related("driver", "caller"), pk=call, company=me.company)
-        if not is_dispatcher(me) and call.driver_id != me.pk:
+        call = get_object_or_404(
+            Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS), pk=call, company=me.company
+        )
+        if me.pk not in {u.pk for u in rooms.members(call.room)}:
             raise Http404
         ringing, mine = call.state == Call.State.RINGING, call.caller_id == me.pk
-        called = not mine and (call.driver_id == me.pk or call.caller_id == call.driver_id)
+        called = {u.pk for u in callees(call)}
         if action == "answer":
-            if not ringing or not called:
+            if not ringing or me.pk not in called:
                 return Response({"code": "over"}, status=409)  # someone was faster, or the caller gave up
             call.state, call.answered_by, call.answered_at = Call.State.ACTIVE, me, timezone.now()
             call.save(update_fields=["state", "answered_by", "answered_at"])
             announce_call(call)
         elif action == "decline":
             # One dispatcher declining does not stop the others' phones, if there are others.
-            others = User.objects.filter(
-                company=me.company, role=User.Role.DISPATCHER, is_active=True
-            ).exclude(pk=me.pk)
-            if ringing and called and (call.driver_id == me.pk or not others.exists()):
+            if ringing and called == {me.pk}:
                 finish(call, Call.State.DECLINED)
         elif ringing and mine:
             finish(call, Call.State.MISSED)
         elif call.state == Call.State.ACTIVE and me.pk in (call.caller_id, call.answered_by_id):
             finish(call, Call.State.ENDED)
-        return Response(call_data(call))
+        return Response(call_data(call, me))
 
 
 def ice_servers(user):
@@ -376,7 +392,10 @@ class CallSetupView(APIView):
 @xframe_options_exempt
 def call_page(request, call):
     """Holds no data: the app hands it the ticket after opening it."""
-    response = render(request, "core/call.html", {"call": call})
+    context = {"call": call}
+    if "app" in request.GET:  # the phone app keeps the page itself, script included
+        context["script"] = Path(finders.find("core/call.js")).read_text(encoding="utf-8")
+    response = render(request, "core/call.html", context)
     response["Permissions-Policy"] = "camera=(self), microphone=(self)"
     response["X-Robots-Tag"] = "noindex"
     return response
@@ -440,7 +459,7 @@ class IdentityView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request, driver):
-        return Response(identity_data(thread_driver(request.user, driver)))
+        return Response(identity_data(own_driver(request.user, driver)))
 
     @extend_schema(
         request=inline_serializer("Review", {"approve": serializers.BooleanField(), "note": serializers.CharField()}),
@@ -448,7 +467,7 @@ class IdentityView(APIView):
     )
     @transaction.atomic
     def post(self, request, driver):
-        person = User.objects.select_for_update().get(pk=thread_driver(request.user, driver).pk)
+        person = User.objects.select_for_update().get(pk=own_driver(request.user, driver).pk)
         approve = serializers.BooleanField().run_validation(request.data.get("approve"))
         note = serializers.CharField(max_length=255, allow_blank=True).run_validation(request.data.get("note", ""))
         if person.identity != User.Identity.PENDING:
@@ -465,7 +484,7 @@ class IdentityView(APIView):
     @extend_schema(responses={204: None})
     def delete(self, request, driver):
         """Removes the photos and keeps the result, once they are no longer needed."""
-        person = thread_driver(request.user, driver)
+        person = own_driver(request.user, driver)
         if person.identity == User.Identity.PENDING:
             raise ValidationError({"detail": "Check the documents first."})
         person.documents.all().delete()
@@ -477,7 +496,7 @@ class DocumentPhotoView(APIView):
 
     @extend_schema(responses={(200, "image/jpeg"): OpenApiTypes.BINARY})
     def get(self, request, driver, kind):
-        document = thread_driver(request.user, driver).documents.filter(kind=kind).first()
+        document = own_driver(request.user, driver).documents.filter(kind=kind).first()
         if document is None:
             raise Http404
         response = HttpResponse(bytes(document.photo), content_type="image/jpeg")

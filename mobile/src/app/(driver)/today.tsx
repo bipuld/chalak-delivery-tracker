@@ -234,9 +234,9 @@ function OfficeCall() {
   if (!id) return null;
   return (
     <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: -10 }}>
-      <IconButton icon="message-text-outline" label={tr('today.message')} tint={color.onSign} onPress={() => router.navigate('/messages')} />
-      <IconButton icon="phone" label={tr('call.voice')} tint={color.onSign} onPress={() => void startCall(id, false)} />
-      <IconButton icon="video" label={tr('call.video')} tint={color.onSign} onPress={() => void startCall(id, true)} />
+      <IconButton icon="message-text-outline" label={tr('today.message')} tint={color.onSign} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `office-${id}` } })} />
+      <IconButton icon="phone" label={tr('call.voice')} tint={color.onSign} onPress={() => void startCall(`office-${id}`, false)} />
+      <IconButton icon="video" label={tr('call.video')} tint={color.onSign} onPress={() => void startCall(`office-${id}`, true)} />
     </View>
   );
 }

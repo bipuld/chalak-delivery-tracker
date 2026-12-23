@@ -55,17 +55,25 @@ export interface Identity {
   documents: DocumentKind[]; required: DocumentKind[];
 }
 export interface ChatMessage {
-  id: number; client_id: string; driver: number; sender: number | null; sender_name: string; text: string; created_at: string;
-  media: '' | 'photo' | 'video'; media_width: number; media_height: number; media_seconds: number;
-  /** The file on this device, for a photo or video sent from here. */
+  id: number; client_id: string;
+  /** The conversation, as this person sees it: office-5, direct-7 or team. */
+  chat: string;
+  sender: number | null; sender_name: string; text: string; created_at: string;
+  media: '' | 'photo' | 'video' | 'file'; media_name: string; media_size: number; media_width: number; media_height: number; media_seconds: number;
+  /** The file on this device, for something sent from here. */
   uri?: string;
   /** Only on this device, while on its way. */
   local?: 'sending' | 'failed';
   problem?: 'too_large' | 'not_supported' | 'gone';
 }
-export interface Thread { driver: number; name: string; on_duty: number; unread: number; last: ChatMessage | null }
+export interface ChatInfo {
+  key: string; kind: 'office' | 'direct' | 'team'; name: string; person: number | null; role: '' | 'driver' | 'dispatcher';
+  online: boolean; last_seen: string | null; on_duty: boolean; people: number; unread: number; last: ChatMessage | null;
+  /** How far the other side has received and read what this person sent last. */
+  got: number; read: number;
+}
 export interface Call {
-  id: string; driver: number; driver_name: string; caller: number; caller_name: string; video: boolean;
+  id: string; chat: string; name: string; caller: number; video: boolean;
   state: 'ringing' | 'active' | 'ended' | 'declined' | 'missed'; answered_by: number | null; answered_by_name: string;
   created_at: string; seconds: number;
 }

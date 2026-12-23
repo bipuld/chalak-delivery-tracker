@@ -59,9 +59,9 @@ export default function DeliveryScreen() {
             <Text tint={color.soft} style={{ flex: 1 }}>{`${tr('delivery.driver')}: ${d.driver_name ?? tr('common.none')}`}</Text>
             {d.driver != null && (
               <>
-                <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: String(d.driver) } })} />
-                <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(d.driver!, false)} />
-                <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(d.driver!, true)} />
+                <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `office-${d.driver}` } })} />
+                <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(`office-${d.driver}`, false)} />
+                <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(`office-${d.driver}`, true)} />
               </>
             )}
           </View>

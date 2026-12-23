@@ -27,7 +27,7 @@ Dispatchers assign deliveries and watch drivers move on a live map. Drivers work
 
 **On the phone**
 
-<img src="docs/screenshots/driver-on-duty.png" width="200" alt="Driver's day"> <img src="docs/screenshots/driver-night.png" width="200" alt="Driver's day at night"> <img src="docs/screenshots/call.png" width="200" alt="Incoming video call"> <img src="docs/screenshots/proof-of-delivery.png" width="200" alt="Photo proof"> <img src="docs/screenshots/rating.png" width="200" alt="Customer rating"> <img src="docs/screenshots/reports-nepali.png" width="200" alt="Reports in Nepali">
+<img src="docs/screenshots/driver-on-duty.png" width="200" alt="Driver's day"> <img src="docs/screenshots/driver-night.png" width="200" alt="Driver's day at night"> <img src="docs/screenshots/messages.png" width="200" alt="Messages between drivers"> <img src="docs/screenshots/call.png" width="200" alt="Incoming video call"> <img src="docs/screenshots/proof-of-delivery.png" width="200" alt="Photo proof"> <img src="docs/screenshots/rating.png" width="200" alt="Customer rating"> <img src="docs/screenshots/reports-nepali.png" width="200" alt="Reports in Nepali">
 
 All names and numbers are invented demo data.
 
@@ -49,8 +49,10 @@ All names and numbers are invented demo data.
 **Customer (any browser)**
 - Live tracking link with arrival time, call button and star rating
 
-**Between office and driver**
-- Messages with photos and videos, and voice and video calls over the internet
+**Between all staff**
+- Everyone in a company can write to and call everyone else, and there is one conversation for all
+- Photos, videos and files, ticks for sent, delivered and read, typing, and who is online
+- Voice and HD video calls over the internet, straight between the two people
 - Notifications the moment something happens, with sound
 - Identity check: licence, ID and face photo, approved by the office
 
@@ -178,6 +180,7 @@ npx eas-cli@latest build --profile preview       # an APK you can send to people
 | `backend/core/services.py` | The rules: who may do what to a delivery or trip |
 | `backend/core/views.py` | API endpoints |
 | `backend/core/live.py` | WebSockets: live updates and call signals |
+| `backend/core/rooms.py` | Who is in a conversation, ticks, who is online |
 | `backend/core/talk.py` | Messages, calls and identity checks |
 | `backend/core/geo.py` | Distance from noisy GPS |
 | `mobile/src/app/` | Screens; the file name is the route |

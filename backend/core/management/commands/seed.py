@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from core import geo
 from core.models import (
-    CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Message, Notification, Trip, User, Vehicle,
+    CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Message, Notification, Room, Trip, User, Vehicle,
 )
 
 PASSWORD = "demo-chalak-1"
@@ -111,15 +111,22 @@ class Command(BaseCommand):
                     delivery(status, driver, start - timedelta(hours=1), done, who, place, cod, at, here)
                     at, here = done + timedelta(minutes=rng.randrange(5, 70)), place[1:]
 
+        r, s = drivers[0], drivers[1]
+        office = {d.pk: Room.objects.create(company=company, kind="office", driver=d) for d in (r, s)}
+        team = Room.objects.create(company=company, kind="team")
+        pair = Room.objects.create(company=company, kind="direct", a=r, b=s)
         talk = [
-            (drivers[0], boss, 38, "Morning Ramesh. Please do Lions Chowk first, the customer leaves at noon."),
-            (drivers[0], drivers[0], 36, "Okay, going there now."),
-            (drivers[0], drivers[0], 9, "Road is closed near Pulchowk. I will be 10 minutes late."),
-            (drivers[1], boss, 55, "The van is ready. Papers are in the glove box."),
-            (drivers[1], drivers[1], 52, "धन्यवाद, निस्किएँ।"),
+            (office[s.pk], boss, 55, "The van is ready. Papers are in the glove box."),
+            (office[s.pk], s, 52, "धन्यवाद, निस्किएँ।"),
+            (team, boss, 45, "Good morning everyone. The bridge is busy until ten, please take the bypass."),
+            (office[r.pk], boss, 38, "Morning Ramesh. Please do Lions Chowk first, the customer leaves at noon."),
+            (office[r.pk], r, 36, "Okay, going there now."),
+            (pair, r, 20, "Sita, can you take one parcel for Rambag?"),
+            (pair, s, 18, "Yes, meet me at Hakim Chowk."),
+            (office[r.pk], r, 9, "Road is closed near Pulchowk. I will be 10 minutes late."),
         ]
-        for driver, sender, ago, text in sorted(talk, key=lambda x: -x[2]):
-            m = Message.objects.create(driver=driver, sender=sender, text=text)
+        for room, sender, ago, text in talk:
+            m = Message.objects.create(room=room, sender=sender, text=text)
             Message.objects.filter(pk=m.pk).update(created_at=now - timedelta(minutes=ago))
         User.objects.filter(pk=drivers[0].pk).update(
             identity=User.Identity.VERIFIED, identity_checked_at=now - timedelta(days=30), identity_checked_by=boss,

@@ -8,13 +8,17 @@ const report = kind => { const m = JSON.stringify({ call: kind }); app ? app.pos
 let text = {}, pc, ws, stream, facing = "user", polite, making = false, started, timer, closed = false, waiting = [];
 
 const state = s => { $("state").textContent = s || ""; };
-const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+// In the phone app the app itself holds the connection to the server, so this page needs no network of its own.
+const send = m => app ? app.postMessage(JSON.stringify({ call: "signal", data: m })) : ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+
+// HD where the camera and network allow it. WebRTC lowers it by itself on a weak network.
+const CAMERA = () => ({ facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } });
 
 async function media(video) {
   if (!navigator.mediaDevices) throw Object.assign(new Error(), { name: "Insecure" });
-  const audio = { echoCancellation: true, noiseSuppression: true };
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   if (video) {
-    try { return await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: facing, width: { ideal: 960 }, frameRate: { max: 24 } } }); }
+    try { return await navigator.mediaDevices.getUserMedia({ audio, video: CAMERA() }); }
     catch (e) { if (e.name === "NotAllowedError") throw e; } // no camera: go on with voice
   }
   return navigator.mediaDevices.getUserMedia({ audio });
@@ -30,24 +34,58 @@ async function start(setup) {
   try { stream = await media(setup.video); }
   catch (e) { state(e.name === "Insecure" ? text.insecure : text.denied); report("blocked"); return; }
   if (closed) return stream.getTracks().forEach(t => t.stop());
-  pc = new RTCPeerConnection({ iceServers: setup.ice });
-  stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  pc = new RTCPeerConnection({ iceServers: setup.ice, iceCandidatePoolSize: 2, bundlePolicy: "max-bundle" });
+  stream.getTracks().forEach(t => { t.contentHint = t.kind === "video" ? "motion" : "speech"; pc.addTrack(t, stream); });
   if (!stream.getVideoTracks().length) pc.addTransceiver("video", { direction: "recvonly" });
   buttons();
   pc.ontrack = e => { if (!$("them").srcObject) $("them").srcObject = new MediaStream(); $("them").srcObject.addTrack(e.track); e.track.onmute = e.track.onunmute = faces; faces(); };
   pc.onicecandidate = e => e.candidate && send({ kind: "ice", candidate: e.candidate });
   pc.onnegotiationneeded = offer;
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === "connected") { started ??= Date.now(); clearInterval(timer); timer = setInterval(tick, 1000); tick(); report("connected"); }
+    if (pc.connectionState === "connected") { quality(); started ??= Date.now(); clearInterval(timer); timer = setInterval(tick, 1000); tick(); report("connected"); }
     if (pc.connectionState === "disconnected") { clearInterval(timer); state(text.again); }
     if (pc.connectionState === "failed") { clearInterval(timer); state(text.failed); if (!polite) pc.restartIce(); }
   };
-  ws = new WebSocket(location.origin.replace(/^http/, "ws") + `/ws/call/${callId}/?ticket=${encodeURIComponent(setup.ticket)}`);
+  join(setup.ticket);
+}
+// Joins the exchange of connection details, and again after a lost connection, with a fresh ticket.
+function join(ticket) {
+  if (closed) return;
+  if (app) return app.postMessage(JSON.stringify({ call: "join", ticket }));
+  ws = new WebSocket(location.origin.replace(/^http/, "ws") + `/ws/call/${callId}/?ticket=${encodeURIComponent(ticket)}`);
+  const mine = ws;
+  ws.onclose = () => { if (ws === mine) lost(); };
   // Whoever joins second starts things off: the caller with an offer, the other side with a hello.
   ws.onopen = () => offer();
-  ws.onmessage = e => { waiting.push(JSON.parse(e.data)); drain(); };
+  ws.onmessage = e => signal(JSON.parse(e.data));
 }
-const tick = () => { const s = Math.floor((Date.now() - started) / 1000); state(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`); };
+const signal = m => { waiting.push(m); drain(); };
+const lost = () => { if (!closed) setTimeout(() => closed || report("ticket"), 1500); };
+
+// Voice first: it gets through even when the picture has to wait.
+function quality() {
+  for (const s of pc.getSenders()) {
+    if (!s.track) continue;
+    const p = s.getParameters(), video = s.track.kind === "video";
+    if (!p.encodings || !p.encodings.length) continue;
+    Object.assign(p.encodings[0], video ? { maxBitrate: 2500000, maxFramerate: 30 } : { maxBitrate: 64000, priority: "high", networkPriority: "high" });
+    if (video) p.degradationPreference = "balanced";
+    s.setParameters(p).catch(() => {});
+  }
+}
+// Many lost packets: say so, so people know why the picture suffers.
+let weak = false, before = { lost: 0, all: 0 };
+async function watch() {
+  if (!pc || pc.connectionState !== "connected") return;
+  let lostNow = 0, all = 0;
+  (await pc.getStats()).forEach(r => { if (r.type === "inbound-rtp") { lostNow += r.packetsLost || 0; all += (r.packetsReceived || 0) + (r.packetsLost || 0); } });
+  const more = all - before.all;
+  weak = more > 30 && (lostNow - before.lost) / more > 0.08;
+  before = { lost: lostNow, all };
+}
+setInterval(watch, 4000);
+
+const tick = () => { const s = Math.floor((Date.now() - started) / 1000); state(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}${weak ? `  ${text.weak}` : ""}`); };
 let draining = false;
 async function drain() {
   if (draining) return;
@@ -60,13 +98,16 @@ async function offer() {
   if (polite) return send({ kind: "hello" });
   if (making) return;
   making = true;
+  if (["disconnected", "failed"].includes(pc.connectionState)) pc.restartIce();
   try { await pc.setLocalDescription(); send({ kind: "offer", sdp: pc.localDescription }); } finally { making = false; }
 }
+// Chrome otherwise starts with a very small picture and takes long to improve it.
+const sharper = d => ({ type: d.type, sdp: d.sdp.replace(/a=rtpmap:(\d+) VP8\/90000\r\n/g, (line, id) => `${line}a=fmtp:${id} x-google-start-bitrate=800\r\n`) });
 async function handle(m) {
   if (m.kind === "bye") return state(text.again);
   if (m.kind === "hello") return polite ? undefined : offer();
-  if (m.kind === "offer") { await pc.setRemoteDescription(m.sdp); await pc.setLocalDescription(); send({ kind: "answer", sdp: pc.localDescription }); }
-  if (m.kind === "answer" && pc.signalingState === "have-local-offer") await pc.setRemoteDescription(m.sdp);
+  if (m.kind === "offer") { await pc.setRemoteDescription(sharper(m.sdp)); await pc.setLocalDescription(); send({ kind: "answer", sdp: pc.localDescription }); }
+  if (m.kind === "answer" && pc.signalingState === "have-local-offer") await pc.setRemoteDescription(sharper(m.sdp));
   if (m.kind === "ice" && m.candidate) await pc.addIceCandidate(m.candidate).catch(() => {});
 }
 function faces() {
@@ -83,11 +124,13 @@ function buttons() {
 }
 $("mic").onclick = () => { const [a] = stream ? stream.getAudioTracks() : []; if (a) { a.enabled = !a.enabled; buttons(); } };
 async function newCamera() {
-  const v = (await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 } } })).getVideoTracks()[0];
+  const v = (await navigator.mediaDevices.getUserMedia({ video: CAMERA() })).getVideoTracks()[0];
   stream.getVideoTracks().forEach(t => { t.stop(); stream.removeTrack(t); });
   stream.addTrack(v);
   const slot = pc.getTransceivers().find(t => t.receiver.track.kind === "video");
+  v.contentHint = "motion";
   if (slot) { await slot.sender.replaceTrack(v); slot.direction = "sendrecv"; } else pc.addTrack(v, stream);
+  quality();
   buttons();
 }
 $("cam").onclick = async () => {
@@ -108,6 +151,9 @@ window.addEventListener("message", e => {
   if (!app && e.source !== window.parent) return;
   const d = typeof e.data === "string" ? (() => { try { return JSON.parse(e.data); } catch { return null; } })() : e.data;
   if (d && d.chalakCall) start(d.chalakCall);
+  if (d && d.chalakTicket) join(d.chalakTicket);
 });
-window.chalakStart = start;
+// Another network, such as from Wi-Fi to mobile data: find a new path at once.
+window.addEventListener("online", () => pc && offer());
+Object.assign(window, { chalakStart: start, chalakOpen: () => pc && offer(), chalakSignal: signal, chalakLost: lost, chalakTicket: join });
 report("ready");

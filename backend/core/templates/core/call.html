@@ -24,4 +24,4 @@
   <button id="end"><svg viewBox="0 0 24 24"><path d="M3 14c5-5 13-5 18 0l-2.5 2.5-3.500-1.500v-2.500a10 10 0 0 0-6 0V15l-3.500 1.500z" fill="currentColor"/></svg></button>
 </nav>
 {{ call|json_script:"call" }}
-<script src="{% static 'core/call.js' %}"></script></body></html>
+{% if script %}<script>{{ script|safe }}</script>{% else %}<script src="{% static 'core/call.js' %}"></script>{% endif %}</body></html>

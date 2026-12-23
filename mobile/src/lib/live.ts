@@ -6,9 +6,10 @@ import { create } from 'zustand';
 
 import { api, currentUser } from './api';
 import { checkRinging, onCall } from './calls';
-import { open as openChat, place } from './chat';
+import { arrive, onTicks, onTyping, open as openChat, patchChat } from './chat';
 import { API_URL } from './config';
 import { t } from './i18n';
+import { inbox, setLink, signal } from './link';
 import { toast } from './toasts';
 import type { Call, ChatMessage, LiveDriver } from './types';
 
@@ -17,7 +18,11 @@ type Message =
   | { type: 'trip'; driver: number; active: boolean }
   | { type: 'delivery'; id: number }
   | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null }
-  | { type: 'message'; message: ChatMessage; thread_name: string }
+  | { type: 'message'; message: ChatMessage; name: string }
+  | { type: 'ticks'; chat: string; got: number; read: number }
+  | { type: 'seen'; chat: string; read: number }
+  | { type: 'typing'; chat: string; name: string }
+  | { type: 'presence'; user: number; role: string; online: boolean; last_seen: string | null }
   | { type: 'call'; call: Call };
 
 const useLink = create<{ connected: boolean }>(() => ({ connected: false }));
@@ -53,12 +58,14 @@ export function useLive(signedIn: boolean) {
         ws.onopen = () => {
           wait = 1000;
           setConnected(true);
+          setLink(ws);
           void cache.invalidateQueries(); // catch up on what was missed
           void checkRinging();
         };
         ws.onmessage = (e) => handle(JSON.parse(e.data));
         ws.onclose = () => {
           if (socket !== ws) return;
+          setLink(null);
           setConnected(false);
           retry();
         };
@@ -69,7 +76,11 @@ export function useLive(signedIn: boolean) {
 
     function handle(m: Message) {
       if (m.type === 'call') return onCall(m.call);
-      if (m.type === 'message') return onMessage(m.message, m.thread_name);
+      if (m.type === 'message') return onMessage(m.message, m.name);
+      if (m.type === 'ticks') return onTicks(m.chat, m.got, m.read);
+      if (m.type === 'seen') return patchChat(m.chat, { unread: 0 });
+      if (m.type === 'typing') return onTyping(m.chat, m.name);
+      if (m.type === 'presence') return onPresence(m);
       if (m.type === 'notice') return onNotice(m);
       if (m.type === 'location') {
         const known = cache.getQueryData<LiveDriver[]>(['live'])?.some((d) => d.driver === m.driver);
@@ -92,13 +103,27 @@ export function useLive(signedIn: boolean) {
     }
 
     function onMessage(message: ChatMessage, name: string) {
-      const me = currentUser();
-      place(message);
-      void cache.invalidateQueries({ queryKey: ['threads'] });
-      if (message.sender === me?.id || openChat.driver === message.driver) return;
-      toast(me?.role === 'driver' ? message.sender_name : name, message.text || t(message.media === 'video' ? 'chat.video' : 'chat.photo'), () =>
-        me?.role === 'driver' ? router.push('/messages') : router.push({ pathname: '/chat/[id]', params: { id: String(message.driver) } }),
+      onTyping(message.chat);
+      arrive(message);
+      if (message.sender === currentUser()?.id || openChat.chat === message.chat) return;
+      const words = message.text || t(`chat.${message.media || 'file'}`);
+      const team = message.chat === 'team';
+      toast(team ? t('chat.team') : currentUser()?.role === 'driver' ? message.sender_name : name, team ? `${message.sender_name}: ${words}` : words, () =>
+        router.push({ pathname: '/chat/[id]', params: { id: message.chat } }),
       );
+    }
+
+    function onPresence(p: Extract<Message, { type: 'presence' }>) {
+      const me = currentUser();
+      if (!me || p.user === me.id) return;
+      // For a driver the office is online while any dispatcher is.
+      if (me.role === 'driver' && p.role === 'dispatcher') {
+        if (p.online) patchChat(`office-${me.id}`, { online: true });
+        else void cache.invalidateQueries({ queryKey: ['chats'] });
+      } else {
+        const key = p.role === me.role ? `direct-${p.user}` : `office-${p.user}`;
+        patchChat(key, { online: p.online, ...(p.last_seen && { last_seen: p.last_seen }) });
+      }
     }
 
     function onNotice(n: Extract<Message, { type: 'notice' }>) {
@@ -107,7 +132,7 @@ export function useLive(signedIn: boolean) {
         if (n.delivery) router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } });
         else if (n.kind === 'identity_new' || n.kind === 'reset_ask') router.push('/team');
         else if (n.kind.startsWith('identity')) router.push('/identity');
-        else router.push('/messages');
+        else router.push(inbox());
       });
     }
 
@@ -116,11 +141,13 @@ export function useLive(signedIn: boolean) {
       clearTimeout(timer);
       const ws = socket;
       socket = null;
+      setLink(null);
       ws?.close();
       setConnected(false);
     }
 
     void connect();
+    const alive = setInterval(() => signal({ type: 'hello' }), 30000);
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'background') close();
       else if (s === 'active' && !socket) {
@@ -131,6 +158,7 @@ export function useLive(signedIn: boolean) {
     });
     return () => {
       open = false;
+      clearInterval(alive);
       sub.remove();
       close();
     };

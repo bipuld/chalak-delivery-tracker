@@ -330,9 +330,13 @@ class CashAdmin(NoAdd, ModelAdmin):
 class CallAdmin(NoAdd, ModelAdmin):
     """Who called whom and for how long. Calls are never recorded, and chats are not shown here."""
 
-    list_display = ["driver", "caller", "answered_by", "video", "state", "created_at", "answered_at", "ended_at"]
+    list_display = ["caller", "kind", "answered_by", "video", "state", "created_at", "answered_at", "ended_at"]
     list_filter = ["state", "video", "company"]
-    list_select_related = ["driver", "caller", "answered_by"]
+    list_select_related = ["room", "caller", "answered_by"]
+
+    @display(description="Between")
+    def kind(self, call):
+        return call.room.get_kind_display()
 
     def has_change_permission(self, request, obj=None):
         return False

@@ -1,9 +1,9 @@
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useMedia } from '@/lib/chat';
+import { fileLink, useMedia, useProgress } from '@/lib/chat';
 import { digits, useT } from '@/lib/i18n';
 import type { ChatMessage } from '@/lib/types';
 import { Icon, IconButton, Text } from './ui';
@@ -11,7 +11,32 @@ import { Icon, IconButton, Text } from './ui';
 const WIDTH = 250;
 
 /** The photo or video inside a message. Tapping opens it large. */
-export function Media({ m }: { m: ChatMessage }) {
+export function Media({ m, tint }: { m: ChatMessage; tint: string }) {
+  return m.media === 'file' ? <File m={m} tint={tint} /> : <Picture m={m} />;
+}
+
+function File({ m, tint }: { m: ChatMessage; tint: string }) {
+  const tr = useT();
+  const part = useProgress((s) => s[m.client_id] ?? 0);
+  const [problem, setProblem] = useState(false);
+  const size = m.media_size > 999999 ? `${(m.media_size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(m.media_size / 1000))} kB`;
+  const save = () => fileLink(m).then((url) => Linking.openURL(url)).catch(() => setProblem(true));
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={`${tr('chat.save')} ${m.media_name}`} disabled={!m.id} onPress={() => void save()}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, width: WIDTH, maxWidth: '100%', padding: 10 }}
+    >
+      <Icon name={m.id ? 'file-download-outline' : 'file-document-outline'} size={34} tint={tint} />
+      <View style={{ flex: 1 }}>
+        <Text weight={600} tint={tint} numberOfLines={2}>{m.media_name || tr('chat.file')}</Text>
+        <Text size="small" tint={tint}>{problem ? tr('chat.gone') : m.local === 'sending' ? digits(`${Math.round(part * 100)}%`) : digits(size)}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function Picture({ m }: { m: ChatMessage }) {
+  const part = useProgress((s) => s[m.client_id] ?? 0);
   const tr = useT();
   const q = useMedia(m);
   const [large, setLarge] = useState(false);
@@ -39,7 +64,10 @@ export function Media({ m }: { m: ChatMessage }) {
           </View>
         )}
         {m.local === 'sending' && (
-          <View style={{ position: 'absolute', inset: 0, backgroundColor: '#00000066', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#FFFFFF" size="large" /></View>
+          <View style={{ position: 'absolute', inset: 0, backgroundColor: '#00000066', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <ActivityIndicator color="#FFFFFF" size="large" />
+            <Text weight={700} tint="#FFFFFF">{digits(`${Math.round(part * 100)}%`)}</Text>
+          </View>
         )}
       </Pressable>
       {large && !!source && <Viewer m={m} source={source} onClose={() => setLarge(false)} />}

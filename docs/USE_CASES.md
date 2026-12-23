@@ -346,20 +346,32 @@ The administrator signs in at `/admin/` and sees every company: people, deliveri
 
 ## 27. Send a message
 
-Driver and office each have one conversation, seen by every dispatcher of the company.
+| Conversation | Who is in it |
+|---|---|
+| Driver and office | That driver and every dispatcher, so anyone on shift can help |
+| Two people | Two drivers, or two dispatchers. Private: nobody else can read it, not even in the control panel |
+| Everyone | All staff of the company |
 
-1. **Driver:** open **Messages** and write. **Dispatcher:** open **Messages** and choose the driver.
-2. Tap the paper clip to send a photo or video: take one, record up to a minute, or choose from the gallery. Words already written go along with it.
-3. Tap a photo or video to open it large.
-4. A message that could not be sent stays in the list. Tap it to try again.
+1. Open **Messages** and choose a person or **Everyone**.
+2. Write, or tap the paper clip for a photo, a video (up to a minute when recorded) or any file. Words already written go along with a photo or video.
+3. Tap a photo or video to open it large, and a file to download it.
+
+| Sign | Meaning |
+|---|---|
+| Clock | On its way |
+| One tick | The server has it |
+| Two ticks | It has arrived on the other phone |
+| Two coloured ticks | It was read |
+
+A message that could not be sent stays in the list. Tap it to try again. The conversation for everyone shows no delivered or read ticks.
 
 ## 28. Call over the internet
 
-1. Tap the phone or camera next to the driver's name (drivers: next to the company's name).
-2. The other side rings for 45 seconds. If a driver calls, every dispatcher rings and the first to answer gets the call.
+1. Open a conversation and tap the phone or camera.
+2. The other side rings for 45 seconds. If a driver calls the office, every dispatcher rings and the first to answer gets the call.
 3. During the call: microphone, camera, switch camera, end.
 
-**Result:** a voice or video call without phone charges. It goes straight between the two and is never recorded. Missed calls appear in the notifications.
+**Result:** a voice or video call without phone charges. It goes straight between the two and is never recorded. The picture is up to HD and gets smaller by itself on a weak network; the voice goes first. After a short loss of connection the call goes on by itself. Missed calls appear in the notifications.
 
 ## 29. Verify who is driving
 

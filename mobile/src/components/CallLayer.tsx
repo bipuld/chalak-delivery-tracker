@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
-import { answer, decline, hangUp, other, useCall } from '@/lib/calls';
+import { answer, decline, hangUp, useCall } from '@/lib/calls';
 import { useSession } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
@@ -20,10 +20,10 @@ export function CallLayer() {
     () =>
       call && setup
         ? {
-            ...setup, name: other(call),
+            ...setup, name: call.name,
             text: {
               connecting: tr('call.connecting'), again: tr('call.again'), failed: tr('call.failed'), denied: tr('call.denied'),
-              insecure: tr('call.insecure'), mic: tr('call.mic'), cam: tr('call.cam'), flip: tr('call.flip'), end: tr('call.end'),
+              insecure: tr('call.insecure'), weak: tr('call.weak'), mic: tr('call.mic'), cam: tr('call.cam'), flip: tr('call.flip'), end: tr('call.end'),
             },
           }
         : null,
@@ -37,15 +37,17 @@ export function CallLayer() {
     : { inset: 0 };
   return (
     <View style={[{ position: 'absolute', zIndex: 60, backgroundColor: color.sign }, place]} accessibilityViewIsModal>
-      {talking && start ? (
-        <CallFrame call={call.id} start={start} onEnd={() => void hangUp()} />
-      ) : (
+      {/* Loaded while it still rings, so the two are connected sooner after answering. */}
+      <View style={talking && start ? { flex: 1 } : { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}>
+        <CallFrame key={call.id} call={call.id} start={start} onEnd={() => void hangUp()} />
+      </View>
+      {!(talking && start) && (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28 }}>
           <Text weight={600} tint={color.signSoft}>
             {talking ? tr('call.connecting') : mine ? tr('call.calling') : tr('call.incoming', { kind: tr(call.video ? 'call.video' : 'call.voice') })}
           </Text>
-          <Avatar name={other(call)} size={120} />
-          <Text weight={800} tint={color.onSign} style={{ fontSize: 34, lineHeight: 44, textAlign: 'center' }}>{other(call)}</Text>
+          <Avatar name={call.name} size={120} />
+          <Text weight={800} tint={color.onSign} style={{ fontSize: 34, lineHeight: 44, textAlign: 'center' }}>{call.name}</Text>
           <Text size="small" tint={color.signSoft} style={{ textAlign: 'center', marginBottom: 28 }}>{tr('call.private')}</Text>
           <View style={{ flexDirection: 'row', gap: 14, width: '100%', maxWidth: 440 }}>
             {mine || talking ? (

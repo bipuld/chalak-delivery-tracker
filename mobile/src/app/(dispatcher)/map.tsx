@@ -81,9 +81,9 @@ function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: ()
       {on && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12 }}>
           <Text size="small" style={{ flex: 1 }}>{tr('map.kmToday', { km: distance(d.distance_m) })}</Text>
-          <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: String(d.driver) } })} />
-          <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(d.driver, false)} />
-          <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(d.driver, true)} />
+          <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `office-${d.driver}` } })} />
+          <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(`office-${d.driver}`, false)} />
+          <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(`office-${d.driver}`, true)} />
         </View>
       )}
     </View>

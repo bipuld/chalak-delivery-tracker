@@ -1,3 +1,4 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -18,11 +19,16 @@ export async function takePhoto(face = false): Promise<string | null | 'denied'>
   return null;
 }
 
-export interface Picked { kind: 'photo' | 'video'; uri: string; width: number; height: number; seconds: number }
-export type Source = 'camera' | 'film' | 'library';
+export interface Picked { kind: 'photo' | 'video' | 'file'; uri: string; width: number; height: number; seconds: number; name?: string; size?: number }
+export type Source = 'camera' | 'film' | 'library' | 'file';
 
 /** A photo or video for a message: null if nothing was chosen. */
 export async function pickMedia(source: Source): Promise<Picked | null | 'denied'> {
+  if (source === 'file') {
+    const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+    const f = r.canceled ? undefined : r.assets[0];
+    return f ? { kind: 'file', uri: f.uri, width: 0, height: 0, seconds: 0, name: f.name, size: f.size ?? 0 } : null;
+  }
   if (source !== 'library' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return 'denied';
   const options: ImagePicker.ImagePickerOptions = {
     mediaTypes: source === 'camera' ? ['images'] : source === 'film' ? ['videos'] : ['images', 'videos'],

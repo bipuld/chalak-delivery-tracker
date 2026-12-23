@@ -5,7 +5,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/lib/api';
-import { useThreads } from '@/lib/chat';
+import { useChats } from '@/lib/chat';
 import { digits, useT, type Key } from '@/lib/i18n';
 import { useUnread } from '@/lib/queries';
 import { useColors, useMode, setMode } from '@/lib/theme';
@@ -38,7 +38,7 @@ export function AppTabs({ tabs }: { tabs: Tab[] }) {
   const font = useFont();
   const wide = useWide();
   const { bottom } = useSafeAreaInsets();
-  const waiting = useThreads().data?.unread ?? 0;
+  const waiting = useChats().data?.unread ?? 0;
   // The tab on screen; it stays the same while another screen lies on top.
   const here = usePathname().slice(1);
   const [shown, setShown] = useState(here);

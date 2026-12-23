@@ -19,9 +19,11 @@ function clear() {
   useCall.setState({ call: null, setup: null });
   void cache.invalidateQueries({ queryKey: ['calls'] });
 }
+/** Another dispatcher calling a driver is not a call for this dispatcher. */
+const fromDriver = (c: Call) => c.chat === `office-${c.caller}`;
 const forMe = (c: Call) => {
   const me = currentUser();
-  return !!me && c.caller !== me.id && (c.driver === me.id || (me.role === 'dispatcher' && c.caller === c.driver));
+  return !!me && c.caller !== me.id && !(me.role === 'dispatcher' && c.chat.startsWith('office-') && !fromDriver(c));
 };
 
 /** Every change of a call arrives here, from the live link or from our own requests. */
@@ -53,22 +55,14 @@ export function onCall(c: Call) {
     return;
   }
   clear();
-  if (c.caller === me && c.state === 'declined') toast(t('call.declined'), other(c));
-  if (c.caller === me && c.state === 'missed') toast(t('call.noAnswer'), other(c));
+  if (c.caller === me && c.state === 'declined') toast(t('call.declined'), c.name);
+  if (c.caller === me && c.state === 'missed') toast(t('call.noAnswer'), c.name);
 }
 
-/** The name to show: the driver for the office, the dispatcher or the office for the driver. */
-export function other(c: Call) {
-  const me = currentUser();
-  if (me?.id !== c.driver) return c.driver_name;
-  if (c.caller !== c.driver) return c.caller_name;
-  return c.answered_by_name || me.company_name;
-}
-
-export async function startCall(driver: number, video: boolean) {
+export async function startCall(chat: string, video: boolean) {
   if (now()) return;
   try {
-    onCall(await api<Call>('/api/calls/', { method: 'POST', body: { driver, video } }));
+    onCall(await api<Call>('/api/calls/', { method: 'POST', body: { chat, video } }));
   } catch (e) {
     toast(t('call.cannot'), e instanceof ApiError && e.status === 409 ? t('call.busy') : t('error.offline'));
   }
@@ -81,7 +75,7 @@ export async function answer() {
     onCall(await api<Call>(`/api/calls/${c.id}/answer/`, { method: 'POST' }));
   } catch {
     clear();
-    toast(t('call.over'), other(c));
+    toast(t('call.over'), c.name);
   }
 }
 export async function decline() {
@@ -94,6 +88,8 @@ export async function hangUp() {
   clear();
   if (c) await api(`/api/calls/${c.id}/end/`, { method: 'POST' }).catch(() => undefined);
 }
+/** A fresh ticket, for a call page that lost its connection to the server. */
+export const newTicket = async (id: string) => (await api<CallSetup>(`/api/calls/${id}/setup/`, { method: 'POST' })).ticket;
 /** For an app that was opened by the notification while it still rings. */
 export async function checkRinging() {
   const calls = await api<Call[]>('/api/calls/').catch(() => []);

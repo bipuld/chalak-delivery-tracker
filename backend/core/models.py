@@ -71,6 +71,7 @@ class User(AbstractUser):
     identity_checked_by = models.ForeignKey(
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
+    last_seen = models.DateTimeField(null=True, editable=False)
     # Codes from an authenticator app, to reset a forgotten password without SMS.
     totp_secret = models.CharField(max_length=32, blank=True, editable=False)
     totp_on = models.BooleanField("authenticator app", default=False)
@@ -285,15 +286,41 @@ class Notification(models.Model):
         indexes = [models.Index(fields=["user", "read_at"])]
 
 
-class Message(models.Model):
-    """Chat between one driver and the office. Every dispatcher sees the same thread."""
+class Room(models.Model):
+    """A conversation. Everyone in a company can reach everyone else:
 
+    office: one driver and every dispatcher; direct: two people with the same
+    role; team: all staff of the company.
+    """
+
+    class Kind(models.TextChoices):
+        OFFICE = "office"
+        DIRECT = "direct"
+        TEAM = "team"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="rooms")
+    kind = models.CharField(max_length=6, choices=Kind)
+    driver = models.ForeignKey(User, on_delete=models.CASCADE, null=True, related_name="+")  # office
+    a = models.ForeignKey(User, on_delete=models.CASCADE, null=True, related_name="+")  # direct, the lower id
+    b = models.ForeignKey(User, on_delete=models.CASCADE, null=True, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["driver"], name="one_office_room"),
+            models.UniqueConstraint(fields=["a", "b"], name="one_direct_room"),
+            models.UniqueConstraint(fields=["company"], condition=models.Q(kind="team"), name="one_team_room"),
+        ]
+
+
+class Message(models.Model):
     id = models.BigAutoField(primary_key=True)
     client_id = models.UUIDField(unique=True, default=uuid.uuid4)  # a retry is not a second message
-    driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="thread")
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="messages")
     sender = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
-    text = models.TextField(max_length=2000, blank=True)  # empty only beside a photo or video
-    media = models.CharField(max_length=5, choices=[("photo", "Photo"), ("video", "Video")], blank=True)
+    text = models.TextField(max_length=2000, blank=True)  # empty only beside a photo, video or file
+    media = models.CharField(max_length=5, choices=[("photo", "Photo"), ("video", "Video"), ("file", "File")], blank=True)
+    media_name = models.CharField(max_length=150, blank=True)
+    media_size = models.PositiveIntegerField(default=0)
     media_width = models.PositiveIntegerField(default=0)
     media_height = models.PositiveIntegerField(default=0)
     media_seconds = models.PositiveIntegerField(default=0)
@@ -301,11 +328,11 @@ class Message(models.Model):
 
     class Meta:
         ordering = ["-id"]
-        indexes = [models.Index(fields=["driver", "-id"])]
+        indexes = [models.Index(fields=["room", "-id"])]
 
 
 class Attachment(models.Model):
-    """The photo or video of a message. Kept in the database, so any host works without file storage."""
+    """The photo, video or file of a message. Kept in the database, so any host works without file storage."""
 
     message = models.OneToOneField(Message, on_delete=models.CASCADE, related_name="attachment")
     content_type = models.CharField(max_length=20)
@@ -313,17 +340,20 @@ class Attachment(models.Model):
     data = models.BinaryField()
 
 
-class ThreadRead(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reads")
-    driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
-    last_id = models.BigIntegerField(default=0)
+class Mark(models.Model):
+    """How far one person has received and read a conversation."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="marks")
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="marks")
+    got_id = models.BigIntegerField(default=0)
+    read_id = models.BigIntegerField(default=0)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["user", "driver"], name="one_read_mark")]
+        constraints = [models.UniqueConstraint(fields=["user", "room"], name="one_mark")]
 
 
 class Call(models.Model):
-    """A voice or video call between a driver and the office. Only its times are kept, never sound or picture."""
+    """A voice or video call between two people. Only its times are kept, never sound or picture."""
 
     class State(models.TextChoices):
         RINGING = "ringing"
@@ -334,7 +364,7 @@ class Call(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="calls")
-    driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="calls")
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="calls")
     caller = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     answered_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     video = models.BooleanField(default=False)
