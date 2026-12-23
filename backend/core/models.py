@@ -335,7 +335,7 @@ class Attachment(models.Model):
     """The photo, video or file of a message. Kept in the database, so any host works without file storage."""
 
     message = models.OneToOneField(Message, on_delete=models.CASCADE, related_name="attachment")
-    content_type = models.CharField(max_length=20)
+    content_type = models.CharField(max_length=60)
     size = models.PositiveIntegerField()
     data = models.BinaryField()
 
