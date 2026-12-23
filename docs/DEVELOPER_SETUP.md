@@ -1,0 +1,236 @@
+# Developer setup
+
+Everything a new developer needs to run, change and test Chalak. For what the system does, see [Use cases](USE_CASES.md).
+
+## 1. What to install
+
+| Tool | Version | Needed for |
+|---|---|---|
+| Git | any recent | Getting the code |
+| Python | 3.12 or newer | Backend |
+| Node.js | 22 or newer | Mobile app |
+| Expo Go, on a phone | latest | Trying the app on a phone (a browser also works) |
+| Docker | optional | Running with PostgreSQL and Redis |
+
+Check them:
+
+```bash
+git --version
+python --version
+node --version
+```
+
+## 2. Get the code
+
+```bash
+git clone https://github.com/bipuld/chalak-delivery-tracker.git
+cd chalak-delivery-tracker
+```
+
+```
+backend/            Django project
+  config/           settings, URLs, ASGI entry point
+  core/             models, rules, API, live updates, tests
+mobile/             Expo app for iOS, Android and web
+  src/app/          screens (the file name is the route)
+  src/components/   shared interface parts and the map
+  src/lib/          API client, offline queue, tracking, translations
+docs/               this guide, use cases, screenshots
+docker-compose.yml  backend with PostgreSQL and Redis
+```
+
+## 3. Run the backend
+
+### Option A: SQLite (quickest)
+
+Windows, in Command Prompt:
+
+```bat
+cd backend
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+set DEBUG=1
+python manage.py migrate
+python manage.py seed
+python manage.py runserver 0.0.0.0:8000
+```
+
+macOS and Linux:
+
+```bash
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+export DEBUG=1
+python manage.py migrate
+python manage.py seed
+python manage.py runserver 0.0.0.0:8000
+```
+
+`DEBUG` lasts only for the current terminal. Set it again in each new one.
+
+### Option B: Docker with PostgreSQL and Redis
+
+Copy `.env.example` to `.env` in the project root, change the two secret values, and keep `DEBUG=1` on your own computer.
+
+```bash
+docker compose up --build
+docker compose exec api python manage.py seed
+```
+
+Run the second command in another terminal, once the first is running. Migrations run by themselves.
+
+### Check it
+
+| Address | What you should see |
+|---|---|
+| <http://localhost:8000/healthz> | `{"ok": true}` |
+| <http://localhost:8000/api/docs/> | Interactive API documentation |
+| <http://localhost:8000/admin/> | Admin site, after `python manage.py createsuperuser` |
+
+## 4. Run the app
+
+In a second terminal, from the project root:
+
+```bash
+cd mobile
+npm install
+npx expo start
+```
+
+- **Browser:** press `w`.
+- **Phone:** connect to the same Wi-Fi as the computer and scan the code.
+- **Simulator:** press `a` for Android or `i` for iOS (macOS only).
+
+The app looks for the backend on port 8000 of the computer running Expo. To use another server, copy `mobile/.env.example` to `mobile/.env`, set `EXPO_PUBLIC_API_URL`, and restart Expo.
+
+## 5. Sign in
+
+The password for every demo account is `demo-chalak-1`.
+
+| Role | Phone number |
+|---|---|
+| Dispatcher | `9800000000` |
+| Drivers | `9800000001`, `9800000002`, `9800000003` |
+
+To see both sides, sign in as the dispatcher in the browser and as a driver on the phone. A private browser window also works as the second person.
+
+To move a vehicle without driving, open a third terminal in `backend`, activate the environment, set `DEBUG=1` and run:
+
+```bash
+python manage.py simulate
+```
+
+## 6. Settings
+
+The backend reads environment variables. Docker Compose reads them from `.env`; `python manage.py` does not, so set them in the terminal.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DEBUG` | `0` | `1` for local development only |
+| `SECRET_KEY` | none | Required when `DEBUG` is off |
+| `DATABASE_URL` | SQLite file | For example `postgres://user:password@localhost:5432/chalak` |
+| `REDIS_URL` | none | Needed when more than one server process runs |
+| `ALLOWED_HOSTS` | none | Server names, separated by commas |
+| `CORS_ALLOWED_ORIGINS` | none | Web addresses allowed to call the API |
+| `CSRF_TRUSTED_ORIGINS` | none | Needed for the admin site behind HTTPS |
+| `NUM_PROXIES` | `0` | Proxies in front of the server, for correct rate limits |
+| `PUSH_ENABLED` | `0` | `1` to send push notifications |
+| `TIME_ZONE` | `Asia/Kathmandu` | Decides where each day starts in reports |
+| `MAP_TILE_URL` | OpenStreetMap | Map tiles for the customer page |
+
+The app reads `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_TILE_URL` from `mobile/.env`. They are built into the app, so never put a secret there.
+
+## 7. API basics
+
+Get a token:
+
+```bash
+curl -X POST http://localhost:8000/api/auth/login/ \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "9800000000", "password": "demo-chalak-1"}'
+```
+
+Send the `access` value with every other request:
+
+```bash
+curl "http://localhost:8000/api/deliveries/?status=open" \
+  -H "Authorization: Bearer ACCESS_TOKEN"
+```
+
+In Windows Command Prompt, write each command on one line and use `\"` inside the JSON, or use `/api/docs/` instead.
+
+| Endpoint | Who | Purpose |
+|---|---|---|
+| `POST /api/auth/register/` | anyone | Create a company and its first dispatcher |
+| `POST /api/auth/login/`, `refresh/`, `logout/` | anyone | Sessions |
+| `GET, PATCH /api/me/` | everyone | Own name and language |
+| `/api/drivers/` | dispatcher | List, add and change drivers |
+| `/api/vehicles/` | dispatcher (drivers can list) | Vehicles |
+| `/api/deliveries/` | dispatcher (drivers see their own) | List, create, change |
+| `POST /api/deliveries/{id}/assign/` | dispatcher | Give to a driver, or `null` to take off |
+| `POST /api/deliveries/{id}/cancel/` | dispatcher | Cancel |
+| `POST /api/sync/` | driver | Everything a driver does, in batches |
+| `GET /api/trips/`, `/api/trips/{id}/points/` | everyone (drivers see their own) | Trips and routes |
+| `GET /api/live/` | dispatcher | Current positions |
+| `POST /api/live/ticket/`, then `/ws/live/?ticket=` | dispatcher | Live updates |
+| `/api/notifications/` | everyone | Own notifications |
+| `GET /api/reports/`, `/api/reports/csv/` | dispatcher | Totals and spreadsheet |
+| `GET /api/track/{token}/` | anyone with the link | Customer tracking |
+
+An access token lasts 30 minutes. A refresh token lasts 30 days and works once; each refresh returns a new pair.
+
+## 8. Change something
+
+| I want to... | Start here |
+|---|---|
+| Change a delivery or trip rule | `backend/core/services.py` |
+| Add a field | `core/models.py`, `core/serializers.py`, then `makemigrations` and `migrate` |
+| Add an endpoint | `core/views.py` and `core/urls.py` |
+| Change notification wording | `core/notify.py` |
+| Add a screen | A new file in `mobile/src/app/`, and `_layout.tsx` to say who may open it |
+| Change or add text | `mobile/src/lib/i18n.ts`, in both languages |
+| Change colours, buttons or fields | `mobile/src/components/ui.tsx` |
+| Change how often positions are recorded | `startUpdates` in `mobile/src/lib/tracking.ts` |
+
+TypeScript reports an error if a text exists in English but not in Nepali.
+
+## 9. Test before you push
+
+```bash
+cd backend
+python manage.py test
+
+cd ../mobile
+npm run typecheck
+npx expo export --platform all
+```
+
+Then work on a branch:
+
+```bash
+git checkout -b my-change
+git add .
+git commit -m "Describe the change"
+git push -u origin my-change
+```
+
+Open a pull request on GitHub.
+
+## 10. Common problems
+
+| Problem | What to do |
+|---|---|
+| `Set SECRET_KEY (or DEBUG=1...)` | Set `DEBUG=1` again in this terminal |
+| `python` is not recognized | Reinstall Python with "Add to PATH" ticked |
+| The app says it cannot reach the server | Same Wi-Fi, backend started with `0.0.0.0:8000`, and Python allowed through the firewall |
+| Expo Go does not support this SDK | Use the browser, or make a development build |
+| Port 8000 is already in use | Stop the other program. The app expects port 8000 unless `EXPO_PUBLIC_API_URL` is set |
+| Too many sign-in attempts | Wait one minute |
+| Start again with clean data (SQLite) | Stop the server, delete `backend/db.sqlite3`, then `migrate` and `seed` |
+| Position stops when the screen is off | Expected in Expo Go. Make a development build |
+| No push notifications | They need a development build, an EAS project and `PUSH_ENABLED=1`. The list in the app still works |
+
+Building for phones and preparing a server are covered in the [README](../README.md).

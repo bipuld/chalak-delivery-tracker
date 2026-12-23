@@ -4,6 +4,11 @@ A full-stack delivery and vehicle tracking system: one React Native app for **iO
 
 Dispatchers assign deliveries and watch drivers move on a live map. Drivers work from their phone, even without internet. Customers follow their parcel from a link.
 
+## Documentation
+
+- **[Developer setup](docs/DEVELOPER_SETUP.md)**: install, run, settings, API, testing and common problems
+- **[Use cases](docs/USE_CASES.md)**: who uses it and how, step by step, with a ten-minute demo
+
 ## Screenshots
 
 | Live map | Driver on duty | Working offline |
