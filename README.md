@@ -2,119 +2,132 @@
 
 [![Tests](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml)
 
-A full-stack delivery and vehicle tracking system: one React Native app for **iOS, Android and the web**, with a **Django REST** backend and live updates over WebSockets.
+Delivery and vehicle tracking for businesses in Nepal: one React Native app for **iOS, Android and the web**, with a **Django REST** backend and live updates over WebSockets.
 
-Dispatchers assign deliveries and watch drivers move on a live map. Drivers work from their phone, even without internet. Customers follow their parcel from a link.
+- **Dispatchers** assign deliveries, watch every vehicle on a live map, and account for every rupee.
+- **Drivers** work from their phone, even without internet.
+- **Customers** follow their parcel from a link, with nothing to install.
+
+<img src="docs/screenshots/map.jpg" width="850" alt="Live map of Narayangadh with a motorbike and a van, their drivers, deliveries and your own position">
+
+## Contents
+
+[Screenshots](#screenshots) · [Features](#features) · [Built with](#built-with) · [Installation](#installation) · [Phone app](#put-it-on-phones) · [How it works](#how-it-works) · [Tests](#tests) · [Limits](#limits) · [Credits](#data-and-credits)
 
 ## Documentation
 
-- **[Developer setup](docs/DEVELOPER_SETUP.md)**: install, run, settings, API, testing and common problems
-- **[Use cases](docs/USE_CASES.md)**: who uses it and how, step by step, with a ten-minute demo
-- **[Deploy to the cloud](docs/DEPLOY.md)**: Render or your own server, with HTTPS
-- **[AI features](docs/AI.md)**: what they do, how they are checked, and their limits
+| Read this | To |
+|---|---|
+| [Use cases](docs/USE_CASES.md) | Learn how the office, drivers and customers use it, step by step, with a ten-minute demo |
+| [Cash](docs/CASH.md) | Understand cash collection and handover, and the rules that close the gaps |
+| [Developer setup](docs/DEVELOPER_SETUP.md) | Install, run, change and test it |
+| [Architecture](docs/ARCHITECTURE.md) | See how the parts fit together: data, live updates, offline work, calls, security |
+| [API](docs/API.md) | Find every endpoint, who may use it, and the live events |
+| [AI features](docs/AI.md) | See what the predictions do, how they are checked, and their limits |
+| [Deploy](docs/DEPLOY.md) | Put it online, on Render or your own server |
+| [Changelog](CHANGELOG.md) | See what was added and when |
 
 ## Screenshots
 
-**For the office, in a browser**
+The people and deliveries are invented demo data.
 
-<img src="docs/screenshots/desktop-overview.png" width="420" alt="Overview"> <img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Dispatch board">
+**The office, in a browser**
 
-<img src="docs/screenshots/desktop-night.png" width="420" alt="Overview at night"> <img src="docs/screenshots/desktop-messages.png" width="420" alt="Messages">
+<img src="docs/screenshots/desktop-overview.png" width="420" alt="Overview with greeting, weather and today's numbers"> <img src="docs/screenshots/desktop-night.png" width="420" alt="The same at night">
 
-**Control panel (Django admin)**
+<img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Dispatch board"> <img src="docs/screenshots/group-call.png" width="420" alt="Group video call beside the dispatch board">
 
-<img src="docs/screenshots/admin-dashboard.png" width="420" alt="Control panel dashboard"> <img src="docs/screenshots/admin-deliveries.png" width="420" alt="Deliveries in the control panel">
+<img src="docs/screenshots/desktop-messages.png" width="420" alt="Messages"> <img src="docs/screenshots/desktop-reports.png" width="420" alt="Reports">
 
-**On the phone**
+**The driver's phone**
 
-<img src="docs/screenshots/driver-on-duty.png" width="200" alt="Driver's day"> <img src="docs/screenshots/driver-night.png" width="200" alt="Driver's day at night"> <img src="docs/screenshots/messages.png" width="200" alt="Messages between drivers"> <img src="docs/screenshots/call.png" width="200" alt="Incoming video call"> <img src="docs/screenshots/proof-of-delivery.png" width="200" alt="Photo proof"> <img src="docs/screenshots/rating.png" width="200" alt="Customer rating"> <img src="docs/screenshots/reports-nepali.png" width="200" alt="Reports in Nepali">
+<img src="docs/screenshots/driver-home.png" width="200" alt="Driver's home by day"> <img src="docs/screenshots/driver-night.png" width="200" alt="Driver's home at night"> <img src="docs/screenshots/message-during-call.png" width="200" alt="A message pops up during a video call"> <img src="docs/screenshots/identity-check.png" width="200" alt="Identity check with both pages of the citizenship">
 
-All names and numbers are invented demo data.
+**Cash, from the door to the office**
+
+<img src="docs/screenshots/cash-at-the-door.png" width="200" alt="Driver writes the cash really received"> <img src="docs/screenshots/cash-give.png" width="200" alt="Driver gives cash to the office"> <img src="docs/screenshots/cash-office.png" width="200" alt="Office counts and confirms"> <img src="docs/screenshots/cash-book.png" width="200" alt="Cash book">
+
+**Working together**
+
+<img src="docs/screenshots/choose-driver.png" width="200" alt="Choosing a driver by photo and name"> <img src="docs/screenshots/profile.png" width="200" alt="Profile with reactions"> <img src="docs/screenshots/reactions.png" width="200" alt="Reactions to messages"> <img src="docs/screenshots/group-call-phone.png" width="200" alt="Group call on a phone">
+
+**Control panel**
+
+<img src="docs/screenshots/admin-dashboard.png" width="420" alt="Control panel dashboard"> <img src="docs/screenshots/admin-cash.png" width="420" alt="Cash ledger in the control panel">
 
 ## Features
 
-**Office (web, iOS, Android)**
-- Overview of today and a list of what needs attention
-- Live map that shows each vehicle as what it is (bicycle, scooter, motorbike, car, auto rickshaw, van, pickup, truck), where it is heading, and who drives it; tilts into 3D
-- "You are here" on every map and the name of the place on the home screen
-- Search for any place in Nepal: all 77 districts and their municipalities in English and Nepali, and streets and shops from OpenStreetMap
-- Deliveries: create, edit, import from CSV, urgent, planned day, assign, cancel
-- Drivers, vehicles, trips and routes
-- Cash without gaps: what each driver collected, gave and still has to give; the office counts and confirms, the driver can object, and every step is a line in a cash book that nobody can change
-- Reports with spreadsheet export
+### Map and places
+- Every vehicle shown as what it is: bicycle, scooter, motorbike, car, auto rickshaw, van, pickup or truck, with the driver's photo and the direction of travel
+- "You are here" on every map, and the name of the place on the home screen
+- Search in all 77 districts and their municipalities, in English and Nepali, plus streets and shops from OpenStreetMap
+- 3D view with hills and buildings, and clear night colours
 
-**Driver (iOS, Android)**
+### Office (web, iOS, Android)
+- Overview of today, and what needs attention now
+- Deliveries: create, edit, import from CSV, mark urgent, plan for a day, assign, cancel, on a board or in a list
+- Drivers chosen by photo and name, with who is on duty and in which vehicle
+- Cash: count, confirm, correct, and see what each driver still has to give
+- Trips with their route, and reports with spreadsheet export
+
+### Driver (iOS, Android)
 - Duty with live GPS, today's stops, best order, directions
-- The cash really paid at the door, with a reason when it differs, which the customer sees too
+- Cash really received at the door, with a reason when it differs
 - Photo proof and the name of who took the parcel
-- Works without internet and sends everything later
+- Works without internet and sends everything later, in order
 
-**Customer (any browser)**
-- Live tracking link with arrival time, call button and star rating
+### Customer (any browser)
+- Live tracking link with arrival time, amount to pay, call button and star rating
 
-**Between all staff**
-- Everyone in a company can write to and call everyone else, and there is one conversation for all
-- Reactions to photos, messages and profile photos
-- Photos, videos and files, ticks for sent, delivered and read, typing, and who is online
-- Voice and HD video calls over the internet, straight between people, one to one or as a group of up to eight
-- Profiles with a photo and a few words, changed by each person and shown everywhere at once
-- Notifications the moment something happens: pop-ups with a photo and a quick reply, also during a call, and on Android with Reply, Answer and Decline while the app waits in the background
-- A call shrinks to a small window, so work goes on beside it
-- Identity check: licence, face photo and citizenship (front and back), national ID or passport, approved by the office
+### Messages and calls
+- Everyone in a company can write to and call everyone else, one to one or all together
+- Photos, videos and files; ticks for sent, delivered and read; typing; who is online
+- Reactions to messages, photos and profile photos
+- Voice and HD video calls, straight between people; group calls of up to eight
+- Pop-ups with photo and quick reply, also during a call, which can shrink to a small window
+- On Android, Reply, Answer and Decline from the notification while the app waits in the background
 
-**Accounts and security**
+### Accounts and trust
 - Sign in with phone number or email
-- Password reset with a code from the office or an authenticator app (SMS optional), change password, accounts rest after ten wrong passwords
-- Unlock the phone app with fingerprint, face or PIN
+- Forgotten password: a code from the office or an authenticator app, or SMS if you set it up
+- Unlock the phone app with fingerprint, face or PIN; accounts rest after ten wrong passwords
+- Profiles with a photo that changes everywhere at once
+- Identity check: face, licence, and both pages of the citizenship, national ID or passport, approved by a person in the office
 - Each company sees only its own data
 
-**Look**
-- Greeting by name, a sky that follows the time of day, and the weather where the work is (from [MET Norway](https://www.met.no/en), CC BY 4.0)
-- Colleagues one tap away, with a ring when they are online
-- Skeletons instead of spinners; what was seen last shows at once
+### Look and language
+- Greeting by name, a sky that follows the time of day, and the local weather
 - Day and night colours, English and Nepali
 
-**Also**
+### Behind the scenes
 - Control panel at `/admin/` with dashboard, filters, search and export
-- Machine learning for arrival times and failure warnings, and AI that reads customer messages
+- Machine learning for arrival times and failure warnings, and AI that reads customer messages (optional)
 
 ## Built with
 
 | Part | Technology |
 |---|---|
-| Mobile app | React Native, Expo, TypeScript, Expo Router, TanStack Query, Zustand, SQLite |
+| App | React Native, Expo, TypeScript, Expo Router, TanStack Query, Zustand, SQLite |
 | Backend | Python, Django, Django REST Framework, Django Channels, JWT, Unfold |
 | Data | PostgreSQL and Redis (SQLite for local development) |
-| AI | Linear models trained in plain Python, Claude API (optional) |
-| Calls | WebRTC, directly between the two people |
+| Calls | WebRTC, directly between people |
 | Maps | MapLibre GL, OpenFreeMap and OpenStreetMap, no API key needed |
-| Deployment | Docker Compose, EAS Build |
+| AI | Linear models trained in plain Python; Claude API (optional) |
+| Deployment | Docker Compose, Render, EAS Build |
+| Checks | GitHub Actions: backend on PostgreSQL and Redis, app, Windows setup, cloud image |
 
 ## Installation
 
-You need [Python](https://www.python.org/downloads/) 3.12 or newer, [Node.js](https://nodejs.org/) 22 or newer, and a phone with Expo Go (or just a browser). Download the project with `git clone` or **Code > Download ZIP**.
+You need [Python](https://www.python.org/downloads/) 3.12 or newer, [Node.js](https://nodejs.org/) 22 or newer, and a phone with Expo Go (or just a browser). Get the project with `git clone` or **Code > Download ZIP**.
 
-### Quick start on Windows
+### Windows, the quick way
 
-Double-click **`setup.bat`** once, then **`start.bat`** whenever you want to run it. **`setup-postgres.bat`** moves it from SQLite to PostgreSQL. In VS Code, open the project folder and press `Ctrl+Shift+B`.
+1. Double-click **`setup.bat`** once. It installs everything and makes demo data.
+2. Double-click **`start.bat`** whenever you want to run it.
 
-To do it by hand, or on macOS and Linux, follow the steps below.
+**`setup-postgres.bat`** moves it from SQLite to PostgreSQL. In VS Code, open the project folder and press `Ctrl+Shift+B` instead of step 2.
 
-### 1. Backend
-
-Windows (Command Prompt):
-
-```bat
-cd backend
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-set DEBUG=1
-python manage.py migrate
-python manage.py seed
-python manage.py train_models
-python manage.py runserver 0.0.0.0:8000
-```
+### By hand: backend
 
 macOS and Linux:
 
@@ -130,11 +143,11 @@ python manage.py train_models
 python manage.py runserver 0.0.0.0:8000
 ```
 
+In Windows Command Prompt, use `python -m venv venv`, `venv\Scripts\activate` and `set DEBUG=1` for lines 2, 3 and 5.
+
 Check it at <http://localhost:8000/healthz>. This uses SQLite and needs nothing else. `seed` adds an example company with three months of invented data.
 
-For PostgreSQL and Redis, copy `.env.example` to `.env`, run `docker compose up --build`, then `docker compose exec api python manage.py seed`.
-
-### 2. App
+### By hand: app
 
 In a second terminal:
 
@@ -144,78 +157,70 @@ npm install
 npx expo start
 ```
 
-Press `w` for the browser, or scan the code with a phone on the same Wi-Fi. The app finds the backend on the same computer by itself. If your Expo Go does not support this SDK version, use the browser or make a development build (below).
+Press `w` for the browser, or scan the code with a phone on the same Wi-Fi. The app finds the backend on the same computer by itself.
 
-### 3. Sign in
+### Sign in
 
 The password for every demo account is `demo-chalak-1`.
 
 | Role | Phone number |
 |---|---|
 | Dispatcher | `9800000000` |
-| Drivers | `9800000001`, `9800000002`, `9800000003` |
+| Drivers | `9800000001` Ramesh, `9800000002` Sita, `9800000003` Prakash |
 
-To watch a vehicle move on the map, open a third terminal in `backend`, activate the environment, set `DEBUG=1` and run `python manage.py simulate`.
+To watch a vehicle move, run `python manage.py simulate` in a third terminal (in `backend`, with the environment active and `DEBUG=1`).
 
-API docs are at `/api/docs/` and the admin site is at `/admin/` (first run `python manage.py createsuperuser`).
+| Address | What |
+|---|---|
+| <http://localhost:8081> | The app in a browser |
+| <http://localhost:8000/api/docs/> | API documentation you can try out |
+| <http://localhost:8000/admin/> | Control panel, after `python manage.py createsuperuser` |
 
-## Put it on phones properly
+Docker, PostgreSQL, settings and common problems are in [Developer setup](docs/DEVELOPER_SETUP.md).
 
-**Without an Expo account:** on GitHub open **Actions > Android test app > Run workflow**. After about 20 minutes the run has an APK to install. Type the address of your computer, such as `192.168.1.5`, on its sign-in screen.
+## Put it on phones
 
-Two things do **not** work in Expo Go: sharing the position with the screen off, and push
-notifications on Android. They need your own build:
+### Test app, without an Expo account
+
+1. On GitHub, open **Actions > Android test app > Run workflow**. It takes about 20 minutes.
+2. Download the APK from the finished run and install it on an Android phone.
+3. On its sign-in screen, type the address of your computer, such as `192.168.1.5`, and tap **Use this server**. Phone and computer must share the same Wi-Fi.
+
+### Your own build
+
+Expo Go cannot share the position with the screen off, or receive push notifications on Android. Your own build can:
 
 ```bash
 cd mobile
-npx eas-cli@latest init                       # creates the project id that push needs
+npx eas-cli@latest init                          # creates the project id that push needs
 npx eas-cli@latest build --profile development   # for testing with `npx expo start`
 npx eas-cli@latest build --profile preview       # an APK you can send to people
 ```
 
 - Change `com.bipul.chalak` in `app.json` before the first store build. It cannot change later.
 - iPhone builds need a paid Apple Developer account.
-- Android push needs Firebase (FCM) credentials: run `npx eas-cli@latest credentials`.
-- For preview and production builds set `EXPO_PUBLIC_API_URL=https://your-server`. Release builds refuse plain `http`.
+- Android push needs Firebase (FCM) credentials: run `npx eas-cli@latest credentials`. Set `PUSH_ENABLED=1` on the server.
+- For preview and production builds, set `EXPO_PUBLIC_API_URL=https://your-server`. Release builds refuse plain `http`.
 - Both stores ask why you use location. Answer: "to show a driver's position to their dispatcher, only while on duty".
 
-## How it fits together
+## How it works
 
+```mermaid
+flowchart LR
+    D["Driver's phone<br>saves every action first"] -->|"/api/sync/"| B["Backend<br>rules in services.py and cash.py"]
+    B --> DB[("PostgreSQL")]
+    B -->|WebSocket| O["Office<br>map, board, cash"]
+    B -->|WebSocket| D
+    B -->|push| P["Notifications"]
+    B -->|tracking link| C["Customer's browser"]
+    D <-.->|"calls go directly"| O
 ```
- Phone (driver)                      Backend                         Phone (dispatcher)
- GPS -> outbox (SQLite) -> POST /api/sync/ -> services.py -> database
-                                          |-> Redis -> WebSocket ----> live map
-                                          |-> Expo push -------------> notification
-                                          |-> /track/<token>/ -------> customer's browser
-```
 
-| Where | What |
-|---|---|
-| `backend/core/services.py` | The rules: who may do what to a delivery or trip |
-| `backend/core/views.py` | API endpoints |
-| `backend/core/live.py` | WebSockets: live updates and call signals |
-| `backend/core/rooms.py` | Who is in a conversation, ticks, who is online |
-| `backend/core/talk.py` | Messages, calls and identity checks |
-| `backend/core/geo.py` | Distance from noisy GPS |
-| `mobile/src/app/` | Screens; the file name is the route |
-| `mobile/src/lib/outbox.ts`, `sync.ts` | Offline queue |
-| `mobile/src/lib/tracking.ts` | Duty and background location |
-| `mobile/src/lib/i18n.ts` | All English and Nepali text |
+- **Offline first.** Every driver action is saved on the phone with its own id and time, then sent in order. Sending it twice changes nothing.
+- **Cash is a ledger.** Lines are only ever added. Money leaves a driver's balance only when the office confirms it.
+- **Privacy.** Positions are recorded only between Start duty and End duty. A customer sees the driver only while their own parcel is on the way.
 
-**Offline.** Every driver action is saved on the phone with its own id and time, then sent in order.
-It is deleted only after the server answers. Sending it twice changes nothing, because the server
-recognises the id. If the dispatcher cancelled a delivery meanwhile, the server refuses the driver's
-update and the app tells them why.
-
-**Distance.** Points are joined in time order. Readings vaguer than 50 m, steps under 10 m (a parked
-phone drifts) and jumps faster than 200 km/h are skipped.
-
-**Privacy.** Positions are recorded only between Start duty and End duty. A customer sees the driver
-only while their own parcel is on the way. `python manage.py purge_locations --days 90` deletes old
-positions; run it daily on a server.
-
-**Security.** Each company sees only its own data. Sign-in is rate limited, refresh tokens work once,
-and a new driver password signs out their phone.
+[Architecture](docs/ARCHITECTURE.md) explains each part, and where to find it in the code.
 
 ## Tests
 
@@ -224,13 +229,18 @@ cd backend && DEBUG=1 python manage.py test
 cd mobile && npm test && npm run typecheck
 ```
 
-## Before real use
+GitHub runs them on every push, together with the Windows setup and the cloud image.
 
-- Follow the checklist in [Deploy to the cloud](docs/DEPLOY.md).
-- The map comes from [OpenFreeMap](https://openfreemap.org), free also for business but without a guarantee. For a guarantee, set `EXPO_PUBLIC_MAP_STYLE` and `MAP_STYLE` to a paid provider. Search for streets and shops uses the public [Photon](https://photon.komoot.io) server, which is for modest use: run your own and set `PLACES_URL` for a busy service.
-- Group calls connect everyone with everyone, so they are for up to eight people.
-- Have a native speaker read the Nepali text.
-- Android phones from some makers stop background apps. Drivers may need to turn off battery saving for Chalak.
+## Limits
+
+- **Closed app:** without your own build and Firebase, messages and calls do not reach a phone whose app is fully closed.
+- **Calls on mobile networks** often need a TURN server, see [Deploy](docs/DEPLOY.md). Group calls connect everyone with everyone, so they are for up to eight people.
+- **Arrival times and best order** use straight-line distances, not roads or traffic.
+- **Maps** come from [OpenFreeMap](https://openfreemap.org), free also for business but without a guarantee. Search for streets uses the public [Photon](https://photon.komoot.io) server, meant for modest use. Both can be replaced in the settings.
+- **Battery saving** on some Android phones stops background apps. Drivers may need to turn it off for Chalak.
+- **Nepali text** should be read by a native speaker before real use.
+
+Before real customers use it, follow the checklist in [Deploy](docs/DEPLOY.md#before-real-customers).
 
 ## Author
 
@@ -238,4 +248,12 @@ cd mobile && npm test && npm run typecheck
 
 ## Data and credits
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), tiles by [OpenFreeMap](https://openfreemap.org) and [OpenMapTiles](https://openmaptiles.org), heights by [Tilezen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Municipalities of Nepal from [nepal-geojson](https://github.com/Acesmndr/nepal-geojson) (MIT), towns from [GeoNames](https://www.geonames.org) (CC BY 4.0). Vehicle signs from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).
+| What | From |
+|---|---|
+| Map data | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) |
+| Map tiles | [OpenFreeMap](https://openfreemap.org) and [OpenMapTiles](https://openmaptiles.org) |
+| Heights | [Tilezen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) |
+| Municipalities | [nepal-geojson](https://github.com/Acesmndr/nepal-geojson) (MIT) |
+| Towns | [GeoNames](https://www.geonames.org) (CC BY 4.0) |
+| Weather | [MET Norway](https://www.met.no/en) (CC BY 4.0) |
+| Vehicle signs | [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0) |

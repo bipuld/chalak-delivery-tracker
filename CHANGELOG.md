@@ -1,0 +1,52 @@
+# Changelog
+
+Newest first. The project began on 23 December 2026.
+
+## Unreleased
+
+**Cash**
+- A cash book for every driver, with lines that are only ever added
+- Drivers declare what they give; the office counts, confirms, corrects or refuses it
+- Drivers can object, and the office has to answer
+- The amount really paid at the door, with a reason when it differs, also on the customer's page and in the spreadsheet
+
+**Map and places**
+- "You are here" on every map, and the name of the place on the home screen
+- Vector map of all Nepal with place search, 3D view, and vehicles shown as what they are
+- Clearer map at night
+
+**People, messages and calls**
+- Reactions to messages, photos and profile photos
+- Group voice and video calls for up to eight people
+- Pop-ups with photo and quick reply, also during a call; a call can shrink to a small window
+- Profiles with photos that everyone sees at once
+- Typing bubble, ticks, who is online, photos, videos and files
+- Everyone in a company can write to and call everyone else
+
+**Accounts**
+- Sign in with phone number or email
+- Identity check with both pages of the citizenship, national ID or passport
+- Password reset without SMS, with a code from the office or an authenticator app
+
+**Look**
+- New design with day and night colours, greeting, weather, colour tiles and skeletons
+- Drivers chosen by photo and name
+
+**Work**
+- Overview, photo proof, ratings, CSV import, control panel
+- Arrival times, failure warnings, best order of stops, and reading customer messages
+
+**Setup**
+- One-click setup for Windows, VS Code tasks, PostgreSQL setup
+- Docker image, Render blueprint, HTTPS and TURN for your own server
+- Android test app built by GitHub, and automatic tests
+
+**Fixed**
+- Call buttons can be seen on a bright picture
+- Signing in at `/admin/login/` leads to the control panel
+- Calls and files on Android phones
+- The bottom bar no longer covers buttons
+
+## First version
+
+- Deliveries, drivers, vehicles, live map, offline work, tracking link, reports, notifications, English and Nepali

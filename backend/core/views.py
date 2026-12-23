@@ -830,7 +830,7 @@ class ReportCsvView(APIView):
         out = csv.writer(response)
         out.writerow(
             ["Number", "Status", "Customer", "Phone", "Address", "Driver", "Cash on delivery (Rs)",
-             "Created", "Closed"]
+             "Cash received (Rs)", "Cash note", "Created", "Closed"]
         )
 
         def local(at):
@@ -840,7 +840,8 @@ class ReportCsvView(APIView):
             out.writerow(
                 map(csv_safe, [
                     d.pk, d.status, d.customer_name, d.customer_phone, d.address,
-                    d.driver.name if d.driver else "", d.cod_amount, local(d.created_at), local(d.closed_at),
+                    d.driver.name if d.driver else "", d.cod_amount,
+                    d.cash_collected, d.cash_note, local(d.created_at), local(d.closed_at),
                 ])
             )
         return response

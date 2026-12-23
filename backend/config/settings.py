@@ -179,6 +179,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {"DeliveryStatusEnum": "core.models.Delivery.Status"},
 }
 
+LOGIN_REDIRECT_URL = "/admin/"  # only the control panel uses these sign-in pages
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = os.environ.get("TIME_ZONE", "Asia/Kathmandu")
 USE_I18N = True

@@ -1,6 +1,8 @@
 # Developer setup
 
-Everything a new developer needs to run, change and test Chalak. For what the system does, see [Use cases](USE_CASES.md).
+Everything a new developer needs to run, change and test Chalak. For what the system does, see [Use cases](USE_CASES.md). For how it is built, see [Architecture](ARCHITECTURE.md).
+
+[Install](#1-what-to-install) · [Code](#2-get-the-code) · [Backend](#3-run-the-backend) · [App](#4-run-the-app) · [Sign in](#5-sign-in) · [Settings](#6-settings) · [API](#7-api) · [Change](#8-change-something) · [Test](#9-test-before-you-push) · [Problems](#10-common-problems)
 
 ## 1. What to install
 
@@ -30,12 +32,17 @@ cd chalak-delivery-tracker
 ```
 backend/            Django project
   config/           settings, URLs, ASGI entry point
-  core/             models, rules, API, live updates, tests
+  core/             models, rules, cash, API, live updates, tests
+    data/           municipalities and towns of Nepal
+    management/     commands: seed, simulate, train_models, purge_...
 mobile/             Expo app for iOS, Android and web
   src/app/          screens (the file name is the route)
   src/components/   shared interface parts and the map
   src/lib/          API client, offline queue, tracking, translations
-docs/               this guide, use cases, screenshots
+  scripts/          the map engine shared by the app and the customer's page
+docs/               guides and screenshots
+.github/workflows/  automatic tests, and the Android test app
+setup.bat, start.bat, setup-postgres.bat   for Windows
 docker-compose.yml  backend with PostgreSQL and Redis
 ```
 
@@ -156,75 +163,40 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 | `MAX_VIDEO_MB` | `50` | Largest video in a message |
 | `STUN_URL` | Google's public server | Helps two phones find each other for a call |
 | `TURN_URL`, `TURN_SECRET` | none | Passes calls on when networks block a direct path. See [Deploy](DEPLOY.md) |
+| `LOGIN_RATE`, `REGISTER_RATE` | `10/min`, `10/hour` | How often one address may try |
+| `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | `1`, `3600` | HTTPS rules, when `DEBUG` is off |
+| `WEB_APP` | `backend/webapp` | Folder with the built web version, served from the same address |
 | `TIME_ZONE` | `Asia/Kathmandu` | Decides where each day starts in reports |
 | `MAP_STYLE`, `MAP_STYLE_DARK` | OpenFreeMap | Vector map for the customer page |
 | `MAP_TILE_URL` | OpenStreetMap | Shown only when the vector map cannot be reached |
 | `PLACES_URL` | Photon | Search for streets and shops. Empty turns it off; Nepal's municipalities are built in |
 
+**Commands**, run in `backend` as `python manage.py NAME`:
+
+| Command | What it does |
+|---|---|
+| `seed` | Example company with three months of invented data. Refuses to run on a server |
+| `simulate` | Moves a demo vehicle |
+| `train_models` | Learns arrival times and failure warnings |
+| `ensure_admin` | Makes the account from `ADMIN_PHONE` and `ADMIN_PASSWORD`, if it is missing |
+| `purge_locations`, `purge_documents`, `purge_media` | Delete old positions, identity photos, and photos and videos. `--days` sets how old |
+
 The app reads `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_MAP_STYLE`, `EXPO_PUBLIC_MAP_STYLE_DARK` and `EXPO_PUBLIC_TILE_URL` from `mobile/.env`. They are built into the app, so never put a secret there. After changing `mobile/scripts/map-engine.js`, run `npm run map`.
 
-## 7. API basics
+## 7. API
 
-Get a token:
+Open <http://localhost:8000/api/docs/> to see every endpoint and try it. [API](API.md) has the overview: signing in, who may use what, live events, limits and errors.
 
-```bash
-curl -X POST http://localhost:8000/api/auth/login/ \
-  -H "Content-Type: application/json" \
-  -d '{"phone": "9800000000", "password": "demo-chalak-1"}'
-```
-
-Send the `access` value with every other request:
-
-```bash
-curl "http://localhost:8000/api/deliveries/?status=open" \
-  -H "Authorization: Bearer ACCESS_TOKEN"
-```
-
-In Windows Command Prompt, write each command on one line and use `\"` inside the JSON, or use `/api/docs/` instead.
-
-| Endpoint | Who | Purpose |
-|---|---|---|
-| `POST /api/auth/register/` | anyone | Create a company and its first dispatcher |
-| `POST /api/auth/login/`, `refresh/`, `logout/` | anyone | Sessions |
-| `POST /api/auth/forgot/`, `reset/`, `change-password/` | anyone, signed in for the last | Passwords |
-| `GET /api/overview/` | dispatcher | Today at a glance |
-| `/api/cash/` | dispatcher (drivers see their own) | Cash held and handovers |
-| `POST /api/deliveries/import/` | dispatcher | Many deliveries from CSV |
-| `GET /api/deliveries/{id}/photo/` | dispatcher, own driver | Photo proof |
-| `POST /api/track/{token}/rate/` | anyone with the link | Stars from the customer |
-| `GET, PATCH /api/me/` | everyone | Own name and language |
-| `/api/drivers/` | dispatcher | List, add and change drivers |
-| `/api/vehicles/` | dispatcher (drivers can list) | Vehicles |
-| `/api/deliveries/` | dispatcher (drivers see their own) | List, create, change |
-| `POST /api/deliveries/{id}/assign/` | dispatcher | Give to a driver, or `null` to take off |
-| `POST /api/deliveries/{id}/cancel/` | dispatcher | Cancel |
-| `POST /api/sync/` | driver | Everything a driver does, in batches |
-| `GET /api/trips/`, `/api/trips/{id}/points/` | everyone (drivers see their own) | Trips and routes |
-| `GET /api/live/` | dispatcher | Current positions |
-| `POST /api/live/ticket/`, then `/ws/live/?ticket=` | everyone | Live updates, messages, notices and ringing |
-| `GET /api/chats/` | everyone | Own conversations, unread counts, who is online |
-| `GET, POST /api/chats/{key}/`, `POST .../read/` | members | Messages. The key is `office-{driver}`, `direct-{person}` or `team` |
-| `POST /api/chats/{key}/media/` | members | Photo (JPEG), video, or any file with `as_file=1`; the body is the file |
-| `GET /api/messages/{id}/media/` | members | A two-hour address for the photo or video |
-| `GET, POST /api/calls/`, `POST /api/calls/{id}/answer/`, `decline/`, `end/`, `setup/` | everyone | Voice and video calls between two people |
-| `GET, PUT, POST /api/identity/` | driver | Own identity documents |
-| `GET, POST, DELETE /api/identity/{driver}/` | dispatcher | Check a driver's documents |
-| `GET, POST, PUT, DELETE /api/auth/authenticator/` | everyone | Authenticator app for password reset |
-| `POST /api/drivers/{id}/reset-code/` | dispatcher | A code for a driver who forgot the password |
-| `GET, PATCH /api/company/` | dispatcher | Company phone and rules |
-| `/api/notifications/` | everyone | Own notifications |
-| `GET /api/reports/`, `/api/reports/csv/` | dispatcher | Totals and spreadsheet |
-| `GET /api/ai/` | dispatcher | Which AI features are on, and how well the models did |
-| `POST /api/ai/read-message/` | dispatcher | Turn a customer's message into form values |
-| `GET /api/track/{token}/` | anyone with the link | Customer tracking |
-
-An access token lasts 30 minutes. A refresh token lasts 30 days and works once; each refresh returns a new pair.
+How the parts work together is in [Architecture](ARCHITECTURE.md).
 
 ## 8. Change something
 
 | I want to... | Start here |
 |---|---|
 | Change a delivery or trip rule | `backend/core/services.py` |
+| Change a cash rule | `backend/core/cash.py`. Read [Cash](CASH.md) first |
+| Change messages, calls or the identity check | `core/talk.py`, `core/rooms.py` |
+| Change the map | `mobile/scripts/map-engine.js`, then `npm run map` |
 | Add a field | `core/models.py`, `core/serializers.py`, then `makemigrations` and `migrate` |
 | Add an endpoint | `core/views.py` and `core/urls.py` |
 | Change what the predictions look at | `core/ml.py`, then `train_models` |
@@ -271,6 +243,10 @@ Open a pull request on GitHub.
 | Expo Go does not support this SDK | Use the browser, or make a development build |
 | Port 8000 is already in use | Stop the other program. The app expects port 8000 unless `EXPO_PUBLIC_API_URL` is set |
 | Too many sign-in attempts | Wait one minute |
+| A red box in the browser says "Console Error" | Close it and press `Ctrl+R`. If it comes back, copy the text into an issue |
+| The new version does not show on the phone | Close Expo Go completely and open it again |
+| The map stays empty | The phone or computer has no internet. Tiles come from OpenFreeMap |
+| "Your location was not found" | Allow location for the app or browser, and switch on GPS |
 | Start again with clean data (SQLite) | Stop the server, delete `backend/db.sqlite3`, then `migrate`, `seed` and `train_models` |
 | Position stops when the screen is off | Expected in Expo Go. Make a development build |
 | Calls say a secure address is needed | Browsers give the microphone only to `https://` and `localhost`. On a phone, use the app (Expo Go), or a server with HTTPS |

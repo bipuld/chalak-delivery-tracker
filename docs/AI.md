@@ -66,9 +66,9 @@ Each company has its own models, learned only from its own data. They are stored
 | Model | Tested on | Result | Simple guess |
 |---|---|---|---|
 | Arrival time | 192 deliveries | 2.4 min average error | 3.9 min |
-| Failure warning | 222 deliveries | 0.74 AUC, 0.306 log loss | 0.5 AUC, 0.355 log loss |
+| Failure warning | 222 deliveries | 0.74 AUC, 0.308 log loss | 0.5 AUC, 0.355 log loss |
 
-In the failure test, 21 deliveries got a warning. 10 of them really failed, out of 25 failures.
+In the failure test, 22 deliveries got a warning. 10 of them really failed, out of 25 failures. The demo data depends on the day it is made, so your figures can differ a little.
 
 **The demo data is invented**, with patterns put there on purpose. These numbers show that the method works, not how well it will do for a real business. Run `train_models` on real deliveries to find out. `GET /api/ai/` shows the current figures.
 

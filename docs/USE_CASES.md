@@ -1,12 +1,14 @@
 # Use cases
 
-What people do with Chalak, step by step. To run it first, see [Developer setup](DEVELOPER_SETUP.md).
+What people do with Chalak, step by step, with the names of the buttons as they appear in the app. To run it first, see [Developer setup](DEVELOPER_SETUP.md).
+
+Short on time? Go to the [ten-minute demo](#try-it-ten-minute-demo).
 
 ## Who it is for
 
 | Business | How it helps |
 |---|---|
-| Courier company | Assign parcels, follow riders, count the cash collected |
+| Courier company | Assign parcels, follow riders, account for every rupee |
 | Online shop with its own riders | Customers get a tracking link instead of calling to ask |
 | Wholesaler or distributor | See which shop deliveries are done and which failed |
 | Water, gas or grocery delivery | Give the day's stops to drivers and see the distance driven |
@@ -15,9 +17,10 @@ What people do with Chalak, step by step. To run it first, see [Developer setup]
 
 | Person | Uses | Can do |
 |---|---|---|
-| **Dispatcher** | App or browser | Everything in their own company |
+| **Dispatcher** (the office) | App or browser | Everything in their own company |
 | **Driver** | Phone app | Their own deliveries, duty and trips |
 | **Customer** | A link in any browser | Follow one delivery |
+| **Administrator** | Control panel at `/admin/` | Look after the whole system |
 
 ## Overview
 
@@ -44,11 +47,18 @@ What people do with Chalak, step by step. To run it first, see [Developer setup]
 | 19 | Know when a parcel arrives | Dispatcher, customer |
 | 20 | Drive the shortest order | Driver |
 | 21 | Prove a delivery with a photo | Driver |
-| 22 | Settle cash | Dispatcher, driver |
+| 22 | Hand over cash | Dispatcher, driver |
 | 23 | Add many deliveries at once | Dispatcher |
 | 24 | Rate a delivery | Customer |
 | 25 | Reset a forgotten password | Dispatcher, driver |
 | 26 | Run the whole system | Administrator |
+| 27 | Send a message | Dispatcher, driver |
+| 28 | Call one person or everyone | Dispatcher, driver |
+| 29 | Verify who is driving | Dispatcher, driver |
+| 30 | Set up your profile | Dispatcher, driver |
+| 31 | React to a message or photo | Dispatcher, driver |
+| 32 | See where you are | Dispatcher, driver |
+| 33 | Sign in with phone or email | Dispatcher, driver |
 
 ## Life of a delivery
 
@@ -92,9 +102,9 @@ stateDiagram-v2
 **Goal:** prepare the team before the first delivery.
 
 1. Open **Team** and tap **Add driver**.
-2. Enter the name, phone number and a first password. Save.
+2. Enter the name, phone number and a first password. An email is optional; the driver can then sign in with either. Save.
 3. Tell the driver their phone number and password.
-4. Tap **Add vehicle**, enter the number plate and choose the type. Save.
+4. Tap **Add vehicle**, enter the number plate and choose the type: bicycle, scooter, motorbike, car, auto rickshaw, van, pickup or truck. The map shows this type. Save.
 
 **Result:** the driver can sign in and choose the vehicle.
 
@@ -104,10 +114,12 @@ stateDiagram-v2
 
 **Goal:** record what must go where.
 
+<img src="screenshots/choose-driver.png" width="220" alt="Choosing a driver by photo and name">
+
 1. Open **Deliveries** and tap **New delivery**.
-2. Enter the customer's name, phone and address.
-3. Optional: tap the map to place a pin, enter the cash to collect, and add a note for the driver.
-4. Choose a driver, or leave **Choose later**.
+2. Enter the customer's name, phone and address. For an earlier customer, tap the suggestion and the rest is filled in.
+3. Optional: search for the place or tap the map to put a pin, enter the cash to collect, choose the day, mark it urgent, and add a note for the driver.
+4. Choose a driver. You see each driver's photo, name, and whether they are on duty and in which vehicle. Or leave **Choose later**.
 5. Save.
 
 **Result:** the delivery is in the open list. If you chose a driver, they are notified.
@@ -133,11 +145,23 @@ stateDiagram-v2
 
 **Goal:** know where everyone is without calling.
 
-1. Open **Map**. Yellow dots are drivers on duty and squares are deliveries.
-2. Tap a driver to see only their stops, the distance of this trip and a **Call** button.
+<img src="screenshots/map.jpg" width="640" alt="Live map">
+
+1. Open **Map**. Each driver on duty is shown by the sign of their vehicle, with their photo, name and an arrow in the direction they drive. Black pins are deliveries. The blue dot is you.
+2. Tap a driver to see only their stops, the place they are at, the distance of this trip and a **Call** button.
 3. Tap **Show all** to return.
 
-**Result:** the dots move by themselves as positions arrive.
+| Button on the map | What it does |
+|---|---|
+| Plus, minus | Zoom |
+| Circle | Show everything |
+| Arrow | Show where I am |
+| Mountain | All of Nepal |
+| Cube | 3D view with hills and buildings |
+
+To find a place, type it in the search box, in English or Nepali.
+
+**Result:** the vehicles move by themselves as positions arrive.
 
 **If something is wrong**
 - "Seen 14:20" means no new position arrived in the last two minutes. The driver may have no signal.
@@ -162,12 +186,16 @@ stateDiagram-v2
 
 **Goal:** deliver, collect the cash and record it.
 
+<img src="screenshots/cash-at-the-door.png" width="220" alt="Finishing a delivery with the cash received">
+
 1. In **Today**, tap a delivery.
 2. Tap **Set off**. From now on the customer's link shows the driver.
 3. Tap **Directions** to open the route in Google Maps, or **Call customer**.
-4. At the door, tap **Mark delivered**. Add who took it and a photo if you like, then tap **Delivered**. If there is cash to collect, the button shows the amount.
+4. At the door, tap **Mark delivered**.
+5. If there is cash to collect, check the amount. If the customer paid another amount, change it and write why.
+6. Add who took the parcel and a photo if you like, then tap **Delivered**.
 
-**Result:** the dispatcher is notified, the cash is added to the report, and the customer's page says "Delivered".
+**Result:** the dispatcher is notified, the cash is in the driver's cash book, and the customer's page says "Delivered" with the amount paid. If the amount was different, the office is told, with the reason.
 
 ## 8. Report a failed delivery
 
@@ -198,13 +226,18 @@ stateDiagram-v2
 
 **Goal:** answer "where is my order?" without a phone call.
 
+<img src="screenshots/track.png" width="260" alt="Customer's page with arrival time, amount and driver">
+
 1. The dispatcher opens the delivery and taps **Send tracking link to customer**.
 2. The customer opens the link. No app or account is needed.
-3. While the parcel is on the way, the page shows the driver's name and position.
+3. While the parcel is on the way, the page shows the driver's name, photo, vehicle and position, and about when it arrives.
+4. If there is cash to pay, it shows the amount to have ready.
 
-**Result:** the page updates every few seconds until the parcel is delivered.
+**Result:** the page updates every ten seconds until the parcel is delivered, in English or Nepali.
 
-**Privacy:** the page never shows phone numbers or the cash amount. The driver's position shows only while this parcel is on the way.
+**Privacy:** the page shows the driver's name, photo and position only while this parcel is on the way. It never shows the driver's phone number, other customers or other deliveries.
+
+**Why it shows the amount:** before delivery the customer sees what to have ready. Afterwards they see what the driver wrote down, and are asked to tell the company if it is wrong.
 
 ## 11. Cancel a delivery
 
@@ -221,11 +254,11 @@ stateDiagram-v2
 
 1. Open **Reports** and choose the last 7, 14 or 30 days.
 2. Read the totals, the chart for each day and the figures for each driver.
-3. Tap **Export as spreadsheet** to get a CSV file for Excel or Google Sheets.
+3. Tap **Export as spreadsheet** to get a CSV file for Excel or Google Sheets. For each delivery it has the cash due, the cash received and the reason if they differ.
 
 **Result:** delivered, failed, cash collected, distance and time on duty, in total or for each driver.
 
-**Example:** at the end of the day, compare Ramesh's "cash collected" with the money he hands in.
+What each driver still has to give is under **Cash**, see [Hand over cash](#22-hand-over-cash).
 
 ## 13. Review a trip
 
@@ -238,22 +271,37 @@ stateDiagram-v2
 
 ## 14. Read notifications
 
-1. Tap the bell. A red dot means there is something new.
-2. Tap a notification to open the delivery.
+1. Tap the bell. The number shows how many are new.
+2. Tap a notification to open what it is about.
 
 | Who | Is told when |
 |---|---|
 | Driver | A delivery is assigned, moved to someone else, or cancelled |
-| Dispatcher | A delivery is delivered or failed, or a driver sent identity documents |
-| Both | A new message or a missed call |
+| Driver | Cash was received, counted differently, not received, or taken back, and what is still to give |
+| Driver | The identity check was accepted or sent back |
+| Dispatcher | A delivery is delivered or failed, or a customer paid another amount |
+| Dispatcher | A driver declared cash, or objects to what was counted |
+| Dispatcher | A driver sent identity documents, or forgot the password |
+| Both | A call was missed |
 
-While the app is open, news appears at once as a card with a sound. In a browser, switch on **Show notifications in this browser** in Settings to see it from other tabs.
+New messages and reactions pop up on the screen and are counted in **Messages**.
+
+| Where the app is | What you see |
+|---|---|
+| Open | A card at the top with sound. Reply to a message right there, or swipe it away. Also during a call |
+| In the background, on Android | A notification with **Reply**, or **Answer** and **Decline**, while Android keeps the app alive |
+| Fully closed | Only with your own app build and Firebase, see [Deploy](DEPLOY.md) |
+| Another browser tab | After switching on **Show notifications in this browser** in Settings |
 
 ## 15. Change language
 
 1. Tap the gear, then **English** or **नेपाली**.
 
+<img src="screenshots/map-night.jpg" width="480" alt="Map at night">
+
 For day or night colours, tap the sun or moon at the top, or choose in Settings.
+
+<img src="screenshots/reports-nepali.png" width="220" alt="Reports in Nepali">
 
 **Result:** the whole app, its numbers and future notifications change at once. The sign-in screen and the customer's page have their own language button.
 
@@ -310,14 +358,28 @@ For day or night colours, tap the sun or moon at the top, or choose in Settings.
 
 **Result:** the dispatcher sees the name and photo. Without internet, the photo waits on the phone.
 
-## 22. Settle cash
+## 22. Hand over cash
 
-**Goal:** know who holds how much, and never argue about it.
+**Goal:** always know who holds how much, and never argue about it.
 
-1. The driver sees **Cash you hold** in **Today**.
-2. The dispatcher opens **Team > Record cash**, taps **Receive cash**, checks the amount and saves.
+| Driver | Office |
+|---|---|
+| <img src="screenshots/cash-give.png" width="220" alt="Driver gives cash"> | <img src="screenshots/cash-office.png" width="220" alt="Office confirms"> |
 
-**Result:** the driver's amount goes down, and the handover is in the history. More than the driver holds is refused.
+1. **Driver:** tap the cash card in **Today**, then **Give cash to the office**. Type the amount and tap **I gave this cash**.
+2. **Dispatcher:** open **Cash**, count the notes and tap **Received**, **Counted another amount** or **Not received**.
+3. Both see **To give**, **Given** and **Remaining** change at once.
+
+**Example:** Sita collected Rs 20,000 and gives Rs 15,000. Once the office confirms, she sees: given 15,000, remaining 5,000.
+
+**If something is wrong**
+- **The driver does not agree:** tap **This is not right** and write why. The office has to answer.
+- **The office made a mistake:** tap **Take back**, write why, and enter it again.
+- More than the driver holds is refused.
+
+**Result:** every step is a line in the **Cash book**, with name and time. Nobody can change or delete a line.
+
+All rules, and the gaps they close, are in [Cash](CASH.md).
 
 ## 23. Add many deliveries at once
 
@@ -329,11 +391,13 @@ For day or night colours, tap the sun or moon at the top, or choose in Settings.
 
 ## 24. Rate a delivery
 
+<img src="screenshots/rating.png" width="220" alt="Customer gives stars">
+
 After delivery, the tracking link asks for one to five stars and a comment. The dispatcher sees them on the delivery, and the average on **Overview**.
 
 ## 25. Reset a forgotten password
 
-1. Tap **Forgot password?** and enter the phone number.
+1. Tap **Forgot password?** and enter your phone number or email.
 2. **Driver:** the office gets a notice. The dispatcher opens **Team**, the driver, **Make a code for this driver**, and tells the driver the code.
 3. **Anyone with an authenticator app** (set up once in Settings): type the code from that app.
 4. Type the code and a new password.
@@ -342,7 +406,9 @@ No SMS service is needed. If one is set up on the server, the code comes by SMS 
 
 ## 26. Run the whole system
 
-The administrator signs in at `/admin/` and sees every company: people, deliveries, trips, cash and notifications, with search, filters and CSV export. Give this access only to people who run the service.
+<img src="screenshots/admin-deliveries.png" width="640" alt="Deliveries in the control panel">
+
+The administrator signs in at `/admin/` and sees every company: people, vehicles, deliveries, trips, calls, cash and notifications, with search, filters and CSV export. The cash ledger can only be read. Give this access only to people who run the service.
 
 ## 27. Send a message
 
@@ -352,7 +418,9 @@ The administrator signs in at `/admin/` and sees every company: people, deliveri
 | Two people | Two drivers, or two dispatchers. Private: nobody else can read it, not even in the control panel |
 | Everyone | All staff of the company |
 
-1. Open **Messages** and choose a person or **Everyone**.
+While someone writes, the others see their photo with a typing bubble.
+
+1. Open **Messages** and choose a person or **Everyone**. Colleagues are also one tap away on the home screen; a green ring means online.
 2. Write, or tap the paper clip for a photo, a video (up to a minute when recorded) or any file. Words already written go along with a photo or video.
 3. Tap a photo or video to open it large, and a file to download it.
 
@@ -365,21 +433,79 @@ The administrator signs in at `/admin/` and sees every company: people, deliveri
 
 A message that could not be sent stays in the list. Tap it to try again. The conversation for everyone shows no delivered or read ticks.
 
-## 28. Call over the internet
+## 28. Call one person or everyone
 
-1. Open a conversation and tap the phone or camera.
+<img src="screenshots/group-call.png" width="640" alt="Group call beside the dispatch board">
+
+**One person**
+
+1. Open a conversation or a profile and tap the phone or camera.
 2. The other side rings for 45 seconds. If a driver calls the office, every dispatcher rings and the first to answer gets the call.
-3. During the call: microphone, camera, switch camera, end.
 
-**Result:** a voice or video call without phone charges. It goes straight between the two and is never recorded. The picture is up to HD and gets smaller by itself on a weak network; the voice goes first. After a short loss of connection the call goes on by itself. Missed calls appear in the notifications.
+**Everyone**
+
+1. Open **Everyone** and tap the phone or camera. All staff are called.
+2. Whoever missed it sees **Join** in the conversation while the call goes on.
+3. Up to eight people can be in. Each can leave on their own; the last one ends the call.
+
+**During a call:** microphone, camera, switch camera, end. The button with two arrows makes the call small, so you can go on working. Messages pop up and can be answered without leaving the call.
+
+**Result:** a voice or video call without phone charges. It goes straight between the people and is never recorded. The picture is up to HD and gets smaller by itself on a weak network; the voice goes first. After a short loss of connection the call goes on by itself. Missed calls appear in the notifications.
 
 ## 29. Verify who is driving
 
-1. **Driver:** Settings, **Identity check**. Take photos of the face, the driving licence and citizenship or national ID, enter the licence's last day, and send.
-2. **Dispatcher:** open **Team** and tap the state next to the driver. Compare the photos, then accept or send back with a reason.
-3. To make this a rule, switch on **Drivers must be verified to start duty** in Settings.
+<img src="screenshots/identity-check.png" width="220" alt="Identity check with front and back page">
 
-**Result:** the driver is told at once. A new photo needs a new check. The check is made by a person: Chalak does not ask any government register. Delete the photos when you no longer need them; the result is kept.
+1. **Driver:** open **Settings > Identity check** and choose the ID.
+
+| ID | Photos needed |
+|---|---|
+| Citizenship | Front page and back page |
+| National ID card | Front and back |
+| Passport | Photo page |
+
+2. Take these, a photo of the face and the driving licence. The vehicle's bluebook is optional.
+3. Enter the licence's last day and tap **Send for checking**.
+4. **Dispatcher:** open **Team** and tap the state next to the driver. Compare the face with the documents, then tap **This is the right person**, or **Send back** with a reason.
+5. To make this a rule, switch on **Drivers must be verified to start duty** in Settings.
+
+**Result:** the driver is told at once, and a blue tick appears on their profile. A new photo needs a new check.
+
+The check is made by a person: Chalak does not ask any government register. Only the driver and their office can open the photos. Delete them when you no longer need them; the result is kept.
+
+## 30. Set up your profile
+
+<img src="screenshots/profile.png" width="220" alt="A driver's profile">
+
+1. Tap your own photo at the top.
+2. Tap **Add photo** or **Take photo**, and write a few words about yourself.
+
+**Result:** everyone in the company sees it at once: in messages, calls, on the map and when a driver is chosen. A customer sees a driver's photo only while that driver brings their parcel.
+
+Tap any colleague's photo to open their profile, write or call.
+
+## 31. React to a message or photo
+
+<img src="screenshots/reactions.png" width="220" alt="Reactions in a conversation">
+
+1. Tap the smile beside a message, or hold the message. For a photo, open it. For a profile photo, open the profile.
+2. Choose ❤️ 😂 😮 😢 👍 or 🙏.
+
+**Result:** everyone in the conversation sees it at once, and the sender is told. Choose another sign to change it, or the same one to take it back.
+
+## 32. See where you are
+
+1. On the home screen, tap **Show where I am** and allow location once. From then on it shows the name of the place, such as "Bharatpur".
+2. On any map, the blue dot is you, and the arrow button takes you there.
+
+**Privacy:** this is only for you. The office sees a driver's position only on duty.
+
+## 33. Sign in with phone or email
+
+1. Type your phone number **or** your email, and your password.
+2. To add an email, open your own profile, or let the office add it in **Team**.
+
+**Which one is better?** The phone number is the main one, because every driver has it. The email is a second way in to the same account, with the same password.
 
 ---
 
@@ -393,12 +519,14 @@ Sign in as dispatcher `9800000000` in a browser and as driver `9800000001` on a 
 4. **Dispatcher:** open the delivery's tracking link to see what the customer sees.
 5. **Driver:** turn on flight mode, tap **Mark delivered** and **Delivered**. The update waits on the phone.
 6. **Driver:** turn flight mode off. The dispatcher sees "Delivered" and gets a notification.
-7. **Dispatcher:** open **Reports**. Rs 500 has been added.
-8. **Driver:** send a message, then call the office.
-9. Switch the language to **नेपाली**.
+7. **Driver:** tap the cash card, **Give cash to the office**, type 300 and tap **I gave this cash**.
+8. **Dispatcher:** open **Cash** and tap **Received Rs 300**. Both see what remains.
+9. **Driver:** send a photo to **Everyone**. The dispatcher reacts with ❤️.
+10. **Driver:** start a video call. The dispatcher answers in the browser.
+11. Tap the moon for night colours, and switch the language to **नेपाली**.
 
 ## Not included yet
 
-- Online payment
+- Online payment, such as eSewa or Khalti
 - Routes and arrival times based on real roads or live traffic
 - Customers booking a delivery themselves

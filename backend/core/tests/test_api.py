@@ -226,6 +226,8 @@ class ReportTests(Base):
         self.assertEqual((row["delivered"], row["cash"]), (1, "500.50"))
         text = self.b.get("/api/reports/csv/").content.decode("utf-8-sig")
         self.assertIn("'=HYPERLINK(1)", text)
+        self.assertIn("Cash received (Rs)", text)
+        self.assertIn(",500.50,500.50,,", text)
         self.assertEqual(client(self.stranger).get("/api/reports/").data["totals"]["delivered"], 0)
         for q in ("?from=nope", "?from=2026-02-31", "?from=2026-05-02&to=2026-05-01"):
             self.assertEqual(self.b.get("/api/reports/" + q).status_code, 400, q)

@@ -59,7 +59,7 @@ Calls go straight from one phone to the other. On many mobile networks that is b
 | `TURN_URL` | `turn:` + your domain + `:3478` |
 | `TURN_SECRET` | Long and random: `openssl rand -hex 32` |
 
-If the server only knows its private address (as on AWS or Google Cloud), add `--external-ip=PUBLIC_IP` to the `turn` command. On Render, use a TURN service that supports a shared secret, or a small separate server. Relayed video uses the server's traffic, about 1 GB an hour for each call.
+If the server only knows its private address (as on AWS or Google Cloud), add `--external-ip=PUBLIC_IP` to the `turn` command. On Render, use a TURN service that supports a shared secret, or a small separate server. Relayed video uses the server's traffic, about 1 GB an hour for each call between two people. In a group call every pair counts, so it can be many times more.
 
 **Update** later with `git pull` and the same command.
 
@@ -91,6 +91,17 @@ npx eas-cli@latest build --platform android --profile preview
 
 The result is an APK to install on Android phones. Do the same with `--environment production` and `--profile production` for the stores. iPhone builds need a paid Apple Developer account.
 
+### Notifications when the app is closed
+
+This needs your own build, not Expo Go:
+
+1. Make a free [Firebase](https://firebase.google.com/) project with an Android app called `com.bipul.chalak`, or your own name for it.
+2. Run `npx eas-cli@latest credentials` in `mobile` and give it the Firebase (FCM V1) key.
+3. Set `PUSH_ENABLED=1` on the server and restart it.
+4. Build again, install, sign in and allow notifications.
+
+Keep the Firebase key out of Git.
+
 ## Before real customers
 
 - [ ] `DEBUG` is `0`. The demo accounts do not exist on a server, because `seed` refuses to run there.
@@ -101,4 +112,6 @@ The result is an APK to install on Android phones. Do the same with `--environme
 - [ ] The database has room. Photos and videos from messages are kept in it; `purge_media` deletes old ones, and `MAX_VIDEO_MB` limits their size.
 - [ ] You have a privacy policy and terms, checked by a lawyer. The app stores names, phone numbers, positions, messages and photos of identity documents.
 - [ ] A call between two phones on different mobile networks works (this needs TURN, above).
-- [ ] A driver has tested a whole day on a real phone.
+- [ ] A driver has tested a whole day on a real phone, with the screen off.
+- [ ] Drivers and dispatchers have practised a cash handover, also one that does not match. See [Cash](CASH.md).
+- [ ] Notifications arrive on a phone whose app is closed.
