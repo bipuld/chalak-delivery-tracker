@@ -1,0 +1,26 @@
+# Render: New > Blueprint, choose this repository. See docs/DEPLOY.md.
+services:
+  - type: web
+    name: chalak
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: chalak-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: NUM_PROXIES
+        value: "1"
+      - key: ADMIN_PHONE
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+databases:
+  - name: chalak-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"

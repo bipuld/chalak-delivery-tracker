@@ -1,10 +1,10 @@
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import TemplateHTMLRenderer
 
-from core.views import healthz, track_page
+from core.views import healthz, track_page, web_app
 
 
 class DocsView(SpectacularSwaggerView):
@@ -19,4 +19,6 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(permission_classes=[AllowAny]), name="schema"),
     path("api/docs/", DocsView.as_view(url_name="schema")),
     path("track/<str:token>/", track_page, name="track-page"),
+    # Everything else belongs to the web app, whose screens have their own addresses.
+    re_path(r"^(?!api/|admin/|static/|track/|ws/)(?P<path>.*)$", web_app),
 ]

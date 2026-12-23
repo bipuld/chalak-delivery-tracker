@@ -1,13 +1,14 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
+import { Image, Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
 import { Map } from '@/components/Map';
-import { Blank, Button, Notice, Section, StatusTag, Text, color, confirm, errorText, styles } from '@/components/ui';
+import { Blank, Button, Notice, Field, Section, Stars, StatusTag, Text, UrgentTag, color, confirm, errorText, styles } from '@/components/ui';
 import { ApiError, api, useSession } from '@/lib/api';
-import { digits, money, t, useT, when, type Key } from '@/lib/i18n';
-import { cache, markDelivery, useDelivery, useDrivers } from '@/lib/queries';
+import { day, digits, money, t, useT, when, type Key } from '@/lib/i18n';
+import { cache, markDelivery, useDelivery, useDrivers, usePhoto } from '@/lib/queries';
+import { takePhoto } from '@/lib/photo';
 import type { Delivery } from '@/lib/types';
 
 const isOpen = (d: Delivery) => ['pending', 'assigned', 'on_the_way'].includes(d.status);
@@ -37,11 +38,16 @@ export default function DeliveryScreen() {
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}>
       <Stack.Screen options={{ title }} />
       <View style={{ gap: 6 }}>
-        <StatusTag status={d.status} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <StatusTag status={d.status} />
+          {d.urgent && isOpen(d) && <UrgentTag />}
+        </View>
         {!!d.eta_minutes && d.status === 'on_the_way' && <Text size="big" weight={600}>{tr('delivery.eta', { n: d.eta_minutes })}</Text>}
         <Text size="title" weight={700} selectable>{d.address}</Text>
         <Text size="big">{d.customer_name}</Text>
         <Text size="big" weight={600}>{cash ? tr('delivery.collect', { amount: money(d.cod_amount) }) : tr('delivery.paid')}</Text>
+        {d.scheduled_for && <Text>{tr('delivery.for', { day: day(`${d.scheduled_for}T12:00:00`) })}</Text>}
+        {!!d.recipient_name && <Text>{tr('delivery.tookIt', { name: d.recipient_name })}</Text>}
         {!!d.notes && <Notice text={d.notes} />}
         {d.risk && isOpen(d) && <Notice tone="bad" text={`${tr('risk.title')} ${tr(`risk.${d.risk.reason}`)}`} />}
         {role === 'dispatcher' && <Text tint={color.soft}>{`${tr('delivery.driver')}: ${d.driver_name ?? tr('common.none')}`}</Text>}
@@ -56,6 +62,13 @@ export default function DeliveryScreen() {
         <Button kind="plain" icon="directions" label={tr('delivery.navigate')} style={{ flex: 1 }} onPress={directions} />
       </View>
       {role === 'driver' ? <DriverActions d={d} /> : <DispatcherActions d={d} />}
+      {d.rating != null && (
+        <View style={{ gap: 4 }}>
+          <Stars n={d.rating} />
+          {!!d.rating_comment && <Text>{d.rating_comment}</Text>}
+        </View>
+      )}
+      {d.has_photo && <Photo id={d.id} />}
       {!!d.events?.length && (
         <Section title={tr('delivery.history')}>
           <View style={{ borderLeftWidth: 2, borderColor: '#AEB7BE', paddingLeft: 16, gap: 14 }}>
@@ -73,18 +86,36 @@ export default function DeliveryScreen() {
   );
 }
 
+function Photo({ id }: { id: number }) {
+  const tr = useT();
+  const q = usePhoto(id, true);
+  return (
+    <Section title={tr('delivery.photoTitle')}>
+      {q.data ? (
+        <Image source={{ uri: q.data }} resizeMode="contain" accessibilityLabel={tr('delivery.photoTitle')} style={{ width: '100%', height: 320, borderRadius: 12, backgroundColor: '#E6EAEC' }} />
+      ) : (
+        <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} />
+      )}
+    </Section>
+  );
+}
+
 const REASONS: Key[] = ['reason.away', 'reason.phone', 'reason.address', 'reason.refused', 'reason.other'];
 
 function DriverActions({ d }: { d: Delivery }) {
   const tr = useT();
   const [asking, setAsking] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [recipient, setRecipient] = useState('');
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
   if (d.status !== 'assigned' && d.status !== 'on_the_way') return null;
 
   async function mark(status: 'on_the_way' | 'delivered' | 'failed', note = '') {
     setBusy(true);
     try {
-      await markDelivery(d, status, note);
+      await markDelivery(d, status, note, recipient.trim(), photo);
       if (status !== 'on_the_way') router.back();
     } finally {
       setBusy(false);
@@ -100,12 +131,29 @@ function DriverActions({ d }: { d: Delivery }) {
       </Section>
     );
   const cash = Number(d.cod_amount) > 0;
+  const deliveredLabel = cash ? tr('delivery.doneCash', { amount: money(d.cod_amount) }) : tr('delivery.done');
+  const snap = async () => {
+    const p = await takePhoto().catch(() => null);
+    setDenied(p === 'denied');
+    if (p && p !== 'denied') setPhoto(p);
+  };
+  if (finishing)
+    return (
+      <Section title={tr('delivery.finish')}>
+        <Field label={tr('delivery.recipient')} hint={tr('delivery.recipientHint')} value={recipient} onChangeText={setRecipient} maxLength={120} />
+        {photo && <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} accessibilityLabel={tr('delivery.photoHave')} style={{ height: 180, borderRadius: 12 }} />}
+        {denied && <Notice tone="bad" text={tr('delivery.photoDenied')} />}
+        <Button kind="plain" icon="camera-outline" label={tr(photo ? 'delivery.photoAgain' : 'delivery.photo')} disabled={busy} onPress={() => void snap()} />
+        <Button icon="check" label={deliveredLabel} busy={busy} onPress={() => void mark('delivered')} />
+        <Button kind="plain" icon="arrow-left" label={tr('common.back')} disabled={busy} onPress={() => setFinishing(false)} />
+      </Section>
+    );
   return (
     <View style={{ gap: 10 }}>
       {d.status === 'assigned' ? (
         <Button kind="gold" icon="truck-fast-outline" label={tr('delivery.start')} busy={busy} onPress={() => void mark('on_the_way')} />
       ) : (
-        <Button icon="check" busy={busy} label={cash ? tr('delivery.doneCash', { amount: money(d.cod_amount) }) : tr('delivery.done')} onPress={() => void mark('delivered')} />
+        <Button icon="check" label={tr('delivery.done')} onPress={() => setFinishing(true)} />
       )}
       <Button kind="danger" label={tr('delivery.fail')} disabled={busy} onPress={() => setAsking(true)} />
     </View>
@@ -127,6 +175,7 @@ function DispatcherActions({ d }: { d: Delivery }) {
       } finally {
         void cache.invalidateQueries({ queryKey: ['deliveries'] });
         void cache.invalidateQueries({ queryKey: ['delivery', d.id] });
+        void cache.invalidateQueries({ queryKey: ['overview'] });
       }
     });
 
@@ -153,6 +202,9 @@ function DispatcherActions({ d }: { d: Delivery }) {
       )}
       {(open || d.status === 'failed') && (
         <Button kind={d.driver && open ? 'plain' : 'main'} icon="account-arrow-right-outline" label={tr(assignLabel)} busy={save.busy} onPress={() => setChoosing(true)} />
+      )}
+      {open && (
+        <Button kind="plain" icon="pencil-outline" label={tr('delivery.edit')} onPress={() => router.push({ pathname: '/delivery/edit', params: { id: String(d.id) } })} />
       )}
       {open && (
         <Button kind="plain" icon="share-variant-outline" label={tr('delivery.share')} onPress={() => void shareLink(d)} />

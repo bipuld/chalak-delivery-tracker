@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from core import geo
 from core.models import (
-    Company, Delivery, DeliveryEvent, LocationPoint, Notification, Trip, User, Vehicle,
+    CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Trip, User, Vehicle,
 )
 
 PASSWORD = "demo-chalak-1"
@@ -53,7 +53,7 @@ class Command(BaseCommand):
             return
         rng = random.Random(7)
         now = timezone.now()
-        company = Company.objects.create(name="Narayani Express")
+        company = Company.objects.create(name="Narayani Express", phone="056500000")
         boss = User.objects.create_user("9800000000", PASSWORD, name="Demo Dispatcher", company=company)
         drivers = [
             User.objects.create_user(
@@ -123,6 +123,20 @@ class Command(BaseCommand):
             )
         for _ in range(3):
             delivery(S.PENDING, None, now - timedelta(minutes=20))
+        # Older cash is handed over, and some customers left stars.
+        for driver in drivers:
+            done = company.deliveries.filter(driver=driver, status=S.DELIVERED)
+            total = sum(d.cod_amount for d in done.filter(closed_at__lt=now - timedelta(days=2)))
+            if total:
+                CashHandover.objects.create(
+                    company=company, driver=driver, amount=total, received_by=boss, created_at=now - timedelta(days=2)
+                )
+            for d in done:
+                if rng.random() < 0.3:
+                    Delivery.objects.filter(pk=d.pk).update(rating=rng.choice([3, 4, 4, 5, 5, 5, 5]))
+        waiting = list(company.deliveries.filter(status__in=(S.PENDING, S.ASSIGNED)))
+        Delivery.objects.filter(pk=waiting[0].pk).update(urgent=True)
+        Delivery.objects.filter(pk=waiting[-1].pk).update(scheduled_for=timezone.localdate() - timedelta(days=1))
         failed = company.deliveries.filter(status=S.FAILED).first()
         if failed:
             Notification.objects.create(

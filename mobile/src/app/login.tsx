@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Field, Notice, Text, color, errorText, styles } from '@/components/ui';
+import { Button, Field, Notice, PasswordField, Text, color, errorText, styles } from '@/components/ui';
 import { ApiError, api, startSession } from '@/lib/api';
 import { setLang, useLang, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
@@ -52,14 +52,19 @@ export default function Login() {
                 label={tr('login.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad"
                 autoComplete="tel" textContentType="username" autoCapitalize="none"
               />
-              <Field
-                label={tr('login.password')} value={password} onChangeText={setPassword} secureTextEntry
+              <PasswordField
+                label={tr('login.password')} value={password} onChangeText={setPassword}
                 autoComplete="current-password" textContentType="password" onSubmitEditing={() => phone && password && go()}
               />
               {!!error && (
-                <Notice tone="bad" text={error instanceof ApiError && error.status === 401 ? tr('login.wrong') : errorText(error)} />
+                <Notice tone="bad" text={loginError(error, tr)} />
               )}
               <Button label={tr('login.go')} onPress={go} busy={busy} disabled={!phone || !password} />
+              <Link href="/forgot" asChild>
+                <Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
+                  <Text weight={600} style={{ textDecorationLine: 'underline' }}>{tr('login.forgot')}</Text>
+                </Pressable>
+              </Link>
               <Link href="/register" asChild>
                 <Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
                   <Text weight={600} style={{ textDecorationLine: 'underline' }}>{tr('login.new')}</Text>
@@ -72,4 +77,10 @@ export default function Login() {
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+}
+
+function loginError(e: unknown, tr: ReturnType<typeof useT>) {
+  if (e instanceof ApiError && e.status === 401) return tr('login.wrong');
+  if (e instanceof ApiError && e.field('detail')?.startsWith('Too many wrong')) return tr('login.locked');
+  return errorText(e);
 }

@@ -4,16 +4,16 @@ from itertools import groupby
 
 from django.conf import settings
 from django.db import connection
-from django.db.models import Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum
+from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce, Now, TruncDate
-from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, inline_serializer
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -21,13 +21,13 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import ai, ml, services
+from . import accounts, ai, importer, ml, services
 from .live import make_ticket
-from .models import Delivery, LocationPoint, Notification, PredictionModel, PushDevice, Trip, User, Vehicle
+from .models import CashHandover, Delivery, LocationPoint, Notification, PredictionModel, Proof, PushDevice, Trip, User, Vehicle
 from .serializers import (
-    DeliveryDetailSerializer, DeliverySerializer, DriverSerializer, NotificationSerializer,
-    PointOp, PointSerializer, RegisterSerializer, StatusOp, SyncOp, SyncSerializer, TripEndOp,
-    TripSerializer, TripStartOp, UserSerializer, VehicleSerializer,
+    CompanySerializer, DeliveryDetailSerializer, DeliverySerializer, DriverSerializer,
+    HandoverSerializer, NotificationSerializer, PointOp, PointSerializer, ProofOp, RegisterSerializer, StatusOp, SyncOp, SyncSerializer, TripEndOp,
+    TripSerializer, TripStartOp, UserSerializer, VehicleSerializer, check_password,
 )
 
 
@@ -61,6 +61,8 @@ def conflict(error):
 
 class LoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
+        if accounts.is_locked(attrs[self.username_field]):
+            raise Throttled(detail="Too many wrong passwords.")
         data = super().validate(attrs)
         return {**data, "user": UserSerializer(self.user).data}
 
@@ -90,6 +92,89 @@ class RegisterView(APIView):
             },
             status=201,
         )
+
+
+def signed_in(user):
+    refresh = RefreshToken.for_user(user)
+    return Response(
+        {"access": str(refresh.access_token), "refresh": str(refresh), "user": UserSerializer(user).data}
+    )
+
+
+class AuthOptionsView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response({"sms_reset": accounts.sms_ready()})
+
+
+class ForgotView(APIView):
+    """Texts a code. The answer is the same whether or not the number has an account."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "code"
+
+    @extend_schema(request=inline_serializer("Forgot", {"phone": serializers.CharField()}), responses={204: None})
+    def post(self, request):
+        phone = serializers.CharField(max_length=16).run_validation(request.data.get("phone"))
+        if not accounts.sms_ready():
+            return Response({"code": "not_set_up"}, status=503)
+        accounts.send_code(phone)
+        return Response(status=204)
+
+
+class ResetView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "login"
+
+    @extend_schema(
+        request=inline_serializer(
+            "Reset",
+            {"phone": serializers.CharField(), "code": serializers.CharField(), "password": serializers.CharField()},
+        ),
+        responses=UserSerializer,
+    )
+    def post(self, request):
+        text = serializers.CharField(max_length=128)
+        phone, code, password = (text.run_validation(request.data.get(k)) for k in ("phone", "code", "password"))
+        check_password(password, phone=phone)  # before the code, so a weak password costs no try
+        entry = accounts.use_code(phone, code)
+        if entry is None:
+            raise ValidationError({"code": ["This code is wrong or too old."]})
+        accounts.set_password(entry.user, password)
+        return signed_in(entry.user)
+
+
+class ChangePasswordView(APIView):
+    throttle_scope = "login"
+
+    @extend_schema(
+        request=inline_serializer("ChangePassword", {"old": serializers.CharField(), "new": serializers.CharField()}),
+        responses=UserSerializer,
+    )
+    def post(self, request):
+        text = serializers.CharField(max_length=128)
+        old, new = (text.run_validation(request.data.get(k)) for k in ("old", "new"))
+        if not request.user.check_password(old):
+            raise ValidationError({"old": ["This is not your current password."]})
+        check_password(new, phone=request.user.phone, name=request.user.name)
+        accounts.set_password(request.user, new)
+        return signed_in(request.user)
+
+
+class CompanyView(APIView):
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(request=CompanySerializer, responses=CompanySerializer)
+    def patch(self, request):
+        serializer = CompanySerializer(request.user.company, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
 
 class MeView(APIView):
@@ -163,7 +248,7 @@ class DeliveryViewSet(
     queryset = Delivery.objects.select_related("driver")
 
     def get_permissions(self):
-        return [IsMember()] if self.action in ("list", "retrieve") else [IsDispatcher()]
+        return [IsMember()] if self.action in ("list", "retrieve", "photo") else [IsDispatcher()]
 
     def get_serializer_class(self):
         return DeliveryDetailSerializer if self.action == "retrieve" else DeliverySerializer
@@ -177,11 +262,15 @@ class DeliveryViewSet(
         if self.action == "list":
             q = self.request.query_params
             if q.get("status") == "open":
-                qs = qs.filter(status__in=Delivery.OPEN)
+                qs = qs.filter(status__in=Delivery.OPEN).order_by(
+                    "-urgent", F("scheduled_for").asc(nulls_last=True), "-created_at"
+                )
             elif q.get("status") == "closed":
                 qs = qs.exclude(status__in=Delivery.OPEN)
             elif q.get("status"):
                 qs = qs.filter(status=q["status"])
+            if q.get("driver", "").isdecimal():
+                qs = qs.filter(driver=q["driver"])
             if q.get("search"):
                 s = q["search"][:80]
                 match = Q(customer_name__icontains=s) | Q(address__icontains=s) | Q(
@@ -238,6 +327,31 @@ class DeliveryViewSet(
         except services.Rejected as e:
             return conflict(e)
         return self._full(delivery.pk)
+
+    @extend_schema(responses={(200, "image/jpeg"): OpenApiTypes.BINARY})
+    @action(detail=True, permission_classes=[IsMember])
+    def photo(self, request, pk=None):
+        proof = Proof.objects.filter(delivery=self.get_object()).first()
+        if proof is None:
+            raise Http404
+        response = HttpResponse(bytes(proof.photo), content_type="image/jpeg")
+        response["Cache-Control"] = "private, max-age=86400"
+        return response
+
+    @extend_schema(
+        request=inline_serializer("Import", {"csv": serializers.CharField(), "check_only": serializers.BooleanField()}),
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(detail=False, methods=["post"], url_path="import")
+    def import_csv(self, request):
+        """All rows or none, so a corrected file can simply be sent again."""
+        text = serializers.CharField(max_length=500_000, trim_whitespace=False).run_validation(request.data.get("csv"))
+        rows, errors = importer.read(text, self.get_serializer_context())
+        if errors:
+            return Response({"errors": errors[:50]}, status=400)
+        if not request.data.get("check_only"):
+            importer.save(rows, request.user)
+        return Response({"count": len(rows)})
 
     @extend_schema(request=None, responses=DeliveryDetailSerializer)
     @action(detail=True, methods=["post"])
@@ -345,7 +459,9 @@ class ReadMessageView(APIView):
 
 # --- Offline sync -----------------------------------------------------------
 
-OP_DATA = {"trip_start": TripStartOp, "trip_end": TripEndOp, "point": PointOp, "status": StatusOp}
+OP_DATA = {
+    "trip_start": TripStartOp, "trip_end": TripEndOp, "point": PointOp, "status": StatusOp, "proof": ProofOp,
+}
 
 
 class SyncView(APIView):
@@ -399,10 +515,12 @@ class SyncView(APIView):
             services.start_trip(driver, op["at"], data["trip"], data["vehicle"])
         elif op["type"] == "trip_end":
             services.end_trip(driver, op["at"], data["trip"])
+        elif op["type"] == "proof":
+            services.add_proof(driver, data["delivery"], data["photo"])
         else:
             services.driver_status(
                 driver, op["id"], op["at"], data["delivery"], data["status"],
-                data["note"], data["lat"], data["lng"],
+                data["note"], data["lat"], data["lng"], data["recipient"],
             )
 
 
@@ -427,6 +545,113 @@ class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def read(self, request):
         self.get_queryset().filter(read_at=None).update(read_at=timezone.now())
         return Response(status=204)
+
+
+# --- Office -----------------------------------------------------------------
+
+
+class OverviewView(APIView):
+    """Today at a glance, and what needs a person."""
+
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        company, today = request.user.company, timezone.localdate()
+        start = timezone.make_aware(datetime.combine(today, time.min))
+        S = Delivery.Status
+        mine = Delivery.objects.filter(company=company)
+        waiting = Q(status__in=(S.PENDING, S.ASSIGNED))
+        late = waiting & Q(scheduled_for__lt=today)
+        unassigned = Q(status=S.PENDING) & (Q(scheduled_for=None) | Q(scheduled_for__lte=today))
+        failed = Q(status=S.FAILED, closed_at__gte=start)
+        counts = mine.aggregate(
+            open=Count("pk", filter=Q(status__in=Delivery.OPEN)),
+            on_the_way=Count("pk", filter=Q(status=S.ON_THE_WAY)),
+            unassigned=Count("pk", filter=unassigned),
+            late=Count("pk", filter=late),
+            delivered_today=Count("pk", filter=Q(status=S.DELIVERED, closed_at__gte=start)),
+            failed_today=Count("pk", filter=failed),
+            stars=Avg("rating", filter=Q(closed_at__gte=start - timedelta(days=30))),
+            ratings=Count("rating", filter=Q(closed_at__gte=start - timedelta(days=30))),
+        )
+        stars = counts.pop("stars")
+        attention = []
+        for reason, query in (("failed", failed), ("late", late), ("unassigned", unassigned)):
+            for d in mine.filter(query).order_by("-urgent", "created_at")[:6]:
+                if all(a["id"] != d.pk for a in attention):
+                    attention.append(
+                        {"id": d.pk, "reason": reason, "urgent": d.urgent, "customer_name": d.customer_name,
+                         "address": d.address}
+                    )
+        held = services.cash_held(company)
+        return Response(
+            {
+                **counts,
+                "rating": round(stars, 1) if stars else None,
+                "on_duty": Trip.objects.filter(company=company, ended_at=None).count(),
+                "cash_held": f"{sum(held.values()) if held else 0:.2f}",
+                "attention": attention[:10],
+            }
+        )
+
+
+class CashView(APIView):
+    permission_classes = [IsMember]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        held = services.cash_held(request.user.company)
+        history = CashHandover.objects.filter(company=request.user.company).select_related("driver", "received_by")
+        if not is_dispatcher(request.user):
+            return Response(
+                {"held": f"{held.get(request.user.pk, 0):.2f}",
+                 "history": HandoverSerializer(history.filter(driver=request.user)[:20], many=True).data}
+            )
+        drivers = request.user.company.users.filter(role=User.Role.DRIVER).order_by("name")
+        return Response(
+            {
+                "drivers": [
+                    {"id": d.pk, "name": d.name, "held": f"{held.get(d.pk, 0):.2f}"}
+                    for d in drivers if d.is_active or held.get(d.pk)
+                ],
+                "history": HandoverSerializer(history[:30], many=True).data,
+            }
+        )
+
+    @extend_schema(request=HandoverSerializer, responses={201: HandoverSerializer})
+    def post(self, request):
+        if not is_dispatcher(request.user):
+            raise PermissionDenied
+        serializer = HandoverSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if data["driver"].company_id != request.user.company_id or data["driver"].role != User.Role.DRIVER:
+            raise ValidationError({"driver": ["Choose one of your drivers."]})
+        try:
+            entry = services.hand_over(data["driver"], data["amount"], request.user, data.get("note", ""))
+        except services.Rejected:
+            raise ValidationError({"amount": ["The driver does not hold this much cash."]})
+        return Response(HandoverSerializer(entry).data, status=201)
+
+
+class CustomerView(APIView):
+    """Earlier customers, to fill in the form again."""
+
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(parameters=[OpenApiParameter("search", str)], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        s = request.query_params.get("search", "").strip()[:60]
+        if len(s) < 2:
+            return Response([])
+        found = {}
+        rows = Delivery.objects.filter(company=request.user.company).filter(
+            Q(customer_name__icontains=s) | Q(customer_phone__icontains=s)
+        )
+        for d in rows.values("customer_name", "customer_phone", "address", "lat", "lng")[:200]:
+            found.setdefault(d["customer_phone"], d)
+        return Response(list(found.values())[:6])
 
 
 # --- Reports ----------------------------------------------------------------
@@ -572,6 +797,7 @@ def public_state(delivery):
     """Only what the customer needs. The driver shows on the map only while on the way."""
     state = {
         "number": delivery.pk, "status": delivery.status, "company": delivery.company.name,
+        "company_phone": delivery.company.phone, "scheduled_for": delivery.scheduled_for, "rating": delivery.rating,
         "driver": None, "position": None, "destination": None, "eta_minutes": None,
         "closed_at": delivery.closed_at,
     }
@@ -600,6 +826,41 @@ class PublicTrackView(APIView):
             Delivery.objects.select_related("company", "driver"), tracking_token=token
         )
         return Response(public_state(delivery))
+
+
+class RateView(APIView):
+    """The customer's stars, once, after the parcel has arrived."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "public"
+
+    @extend_schema(
+        request=inline_serializer("Rating", {"stars": serializers.IntegerField(), "comment": serializers.CharField()}),
+        responses={204: None},
+    )
+    def post(self, request, token):
+        stars = serializers.IntegerField(min_value=1, max_value=5).run_validation(request.data.get("stars"))
+        comment = serializers.CharField(max_length=500, allow_blank=True).run_validation(request.data.get("comment", ""))
+        saved = Delivery.objects.filter(
+            tracking_token=token, status=Delivery.Status.DELIVERED, rating=None
+        ).update(rating=stars, rating_comment=comment)
+        if not saved:
+            raise ValidationError({"stars": ["This delivery cannot be rated."]})
+        return Response(status=204)
+
+
+def web_app(request, path=""):
+    """The browser version of the app, when it has been built into this server."""
+    page = settings.WEB_APP / "index.html"
+    if not page.is_file():
+        if path:
+            raise Http404
+        return redirect("/api/docs/")
+    response = HttpResponse(page.read_bytes(), content_type="text/html; charset=utf-8")
+    response["Cache-Control"] = "no-cache"
+    response["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 
 def track_page(request, token):

@@ -46,6 +46,8 @@
           "isAndroidForegroundServiceEnabled": true
         }
       ],
+      ["expo-image-picker", { "cameraPermission": "Chalak takes a photo of the delivered parcel as proof.", "microphonePermission": false, "photosPermission": false }],
+      ["expo-local-authentication", { "faceIDPermission": "Chalak can use Face ID to unlock the app." }],
       ["expo-notifications", { "icon": "./assets/android-icon-monochrome.png", "color": "#F0A202", "defaultChannel": "deliveries" }]
     ]
   }

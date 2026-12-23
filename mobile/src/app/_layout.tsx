@@ -6,12 +6,13 @@ import { Mukta_700Bold } from '@expo-google-fonts/mukta/700Bold';
 import NetInfo from '@react-native-community/netinfo';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
-import { SplashScreen, Stack } from 'expo-router';
+import { SplashScreen, Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
-import { color } from '@/components/ui';
+import { LockScreen } from '@/components/LockScreen';
+import { IconButton, color } from '@/components/ui';
 import { loadSession, useSession } from '@/lib/api';
 import { setLang, useT } from '@/lib/i18n';
 import { listenForTaps, registerPush } from '@/lib/push';
@@ -68,23 +69,32 @@ export default function Root() {
   if (!loaded) return null;
   const role = user?.role;
   return (
-    <PersistQueryClientProvider client={cache} persistOptions={{ persister, maxAge: 7 * 24 * 3600 * 1000, buster: String(id ?? '') }}>
+    <PersistQueryClientProvider client={cache} persistOptions={{
+        persister, maxAge: 7 * 24 * 3600 * 1000, buster: `2-${id ?? ''}`,
+        dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && q.meta?.keep !== false },
+      }}>
       <StatusBar style="dark" />
       <Stack
-        screenOptions={{
+        screenOptions={({ navigation }) => ({
+          // Opened straight from an address, there is nothing to go back to.
+          ...(navigation.canGoBack() ? {} : { headerLeft: () => <IconButton icon="home-outline" label={tr('nav.overview')} onPress={() => router.replace('/')} /> }),
           headerTitleStyle: { fontFamily: 'Mukta600', fontSize: 19 }, headerTintColor: color.ink,
           headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false,
           contentStyle: { backgroundColor: color.paper },
-        }}
+        })}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
+          <Stack.Screen name="forgot" options={{ title: tr('forgot.title') }} />
           <Stack.Screen name="register" options={{ title: tr('register.title') }} />
         </Stack.Protected>
         <Stack.Protected guard={role === 'dispatcher'}>
           <Stack.Screen name="(dispatcher)" options={{ headerShown: false, title: tr('common.back') }} />
           <Stack.Screen name="delivery/new" options={{ title: tr('delivery.new') }} />
+          <Stack.Screen name="delivery/edit" options={{ title: tr('delivery.edit') }} />
+          <Stack.Screen name="delivery/import" options={{ title: tr('import.title') }} />
+          <Stack.Screen name="cash" options={{ title: tr('cash.title') }} />
           <Stack.Screen name="driver-form" options={{ title: tr('team.editDriver') }} />
           <Stack.Screen name="vehicle-form" options={{ title: tr('team.editVehicle') }} />
         </Stack.Protected>
@@ -98,6 +108,7 @@ export default function Root() {
           <Stack.Screen name="settings" options={{ title: tr('nav.settings') }} />
         </Stack.Protected>
       </Stack>
+      <LockScreen />
     </PersistQueryClientProvider>
   );
 }

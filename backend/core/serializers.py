@@ -1,3 +1,6 @@
+import base64
+import binascii
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -5,7 +8,7 @@ from rest_framework import serializers
 
 from . import ml
 from .models import (
-    LAT, LNG, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Trip, User, Vehicle,
+    LAT, LNG, CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Proof, Trip, User, Vehicle,
 )
 from .notify import render
 
@@ -19,10 +22,11 @@ def check_password(password, **who):
 
 class UserSerializer(serializers.ModelSerializer):
     company_name = serializers.CharField(source="company.name", read_only=True, default="")
+    company_phone = serializers.CharField(source="company.phone", read_only=True, default="")
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "role", "language", "company_name"]
+        fields = ["id", "name", "phone", "role", "language", "company_name", "company_phone"]
         read_only_fields = ["phone", "role"]
 
 
@@ -106,9 +110,9 @@ class DeliverySerializer(serializers.ModelSerializer):
         fields = [
             "id", "status", "driver", "driver_name", "customer_name", "customer_phone",
             "address", "lat", "lng", "notes", "cod_amount", "created_at", "closed_at",
-            "tracking_url",
+            "tracking_url", "urgent", "scheduled_for", "recipient_name", "rating", "rating_comment",
         ]
-        read_only_fields = ["status", "closed_at"]
+        read_only_fields = ["status", "closed_at", "recipient_name", "rating", "rating_comment"]
 
     def get_tracking_url(self, d) -> str:
         return self.context["request"].build_absolute_uri(f"/track/{d.tracking_token}/")
@@ -137,12 +141,16 @@ class DeliveryDetailSerializer(DeliverySerializer):
     events = EventSerializer(many=True, read_only=True)
     eta_minutes = serializers.SerializerMethodField()
     risk = serializers.SerializerMethodField()
+    has_photo = serializers.SerializerMethodField()
 
     class Meta(DeliverySerializer.Meta):
-        fields = [*DeliverySerializer.Meta.fields, "events", "eta_minutes", "risk"]
+        fields = [*DeliverySerializer.Meta.fields, "events", "eta_minutes", "risk", "has_photo"]
 
     def _for_dispatcher(self):
         return self.context["request"].user.role == User.Role.DISPATCHER
+
+    def get_has_photo(self, d) -> bool:
+        return Proof.objects.filter(delivery=d).exists()
 
     def get_eta_minutes(self, d) -> int | None:
         return ml.predict_eta(d) if self._for_dispatcher() else None
@@ -208,16 +216,50 @@ class StatusOp(serializers.Serializer):
         [Delivery.Status.ON_THE_WAY, Delivery.Status.DELIVERED, Delivery.Status.FAILED]
     )
     note = serializers.CharField(max_length=255, allow_blank=True, default="")
+    recipient = serializers.CharField(max_length=120, allow_blank=True, default="")
     lat = serializers.FloatField(min_value=-90, max_value=90, allow_null=True, default=None)
     lng = serializers.FloatField(min_value=-180, max_value=180, allow_null=True, default=None)
 
 
+class ProofOp(serializers.Serializer):
+    delivery = serializers.IntegerField()
+    photo = serializers.CharField(max_length=900_000)
+
+    def validate_photo(self, text):
+        try:
+            data = base64.b64decode(text, validate=True)
+        except (binascii.Error, ValueError):
+            raise serializers.ValidationError("Not base64.")
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise serializers.ValidationError("Not a JPEG.")
+        return data
+
+
 class SyncOp(serializers.Serializer):
     id = serializers.UUIDField()
-    type = serializers.ChoiceField(["trip_start", "trip_end", "point", "status"])
+    type = serializers.ChoiceField(["trip_start", "trip_end", "point", "status", "proof"])
     at = serializers.DateTimeField()
     data = serializers.DictField()
 
 
 class SyncSerializer(serializers.Serializer):
     ops = serializers.ListField(child=serializers.DictField(), max_length=500)
+
+
+# --- Account, cash and import ------------------------------------------------
+
+
+class CompanySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Company
+        fields = ["name", "phone"]
+
+
+class HandoverSerializer(serializers.ModelSerializer):
+    driver_name = serializers.CharField(source="driver.name", read_only=True)
+    received_by_name = serializers.CharField(source="received_by.name", read_only=True, default="")
+
+    class Meta:
+        model = CashHandover
+        fields = ["id", "driver", "driver_name", "amount", "note", "received_by_name", "created_at"]
+        read_only_fields = ["created_at"]

@@ -1,13 +1,15 @@
 """The rules of the business. Views and the sync endpoint both go through here."""
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from . import geo
 from .live import broadcast
-from .models import Delivery, DeliveryEvent, LocationPoint, Trip, User, Vehicle
+from .models import CashHandover, Delivery, DeliveryEvent, LocationPoint, Proof, Trip, User, Vehicle
 from .notify import notify
 
 S = Delivery.Status
@@ -106,7 +108,7 @@ def cancel(delivery_id, actor):
 
 
 @transaction.atomic
-def driver_status(driver, op_id, at, delivery_id, status, note="", lat=None, lng=None):
+def driver_status(driver, op_id, at, delivery_id, status, note="", lat=None, lng=None, recipient=""):
     seen = DeliveryEvent.objects.filter(op_id=op_id).first()
     if seen:
         if seen.actor_id != driver.pk:
@@ -126,7 +128,9 @@ def driver_status(driver, op_id, at, delivery_id, status, note="", lat=None, lng
     at = sane_time(at)
     delivery.status = status
     delivery.closed_at = at if status in (S.DELIVERED, S.FAILED) else None
-    delivery.save(update_fields=["status", "closed_at"])
+    if status == S.DELIVERED:
+        delivery.recipient_name = recipient.strip()
+    delivery.save(update_fields=["status", "closed_at", "recipient_name"])
     _log(delivery, driver, note=note.strip(), op_id=op_id, at=at, lat=lat, lng=lng)
     if status in (S.DELIVERED, S.FAILED):
         notify(
@@ -134,6 +138,37 @@ def driver_status(driver, op_id, at, delivery_id, status, note="", lat=None, lng
             driver=driver.name, reason=note.strip(),
         )
     announce(delivery)
+
+
+@transaction.atomic
+def add_proof(driver, delivery_id, photo):
+    delivery = Delivery.objects.filter(pk=delivery_id, driver=driver, status=S.DELIVERED).first()
+    if delivery is None:
+        raise Rejected("not_yours")
+    Proof.objects.get_or_create(delivery=delivery, defaults={"photo": photo})  # first photo stands
+    announce(delivery)
+
+
+def cash_held(company):
+    """{driver id: rupees collected at doors and not handed over yet}"""
+    held = {
+        r["driver"]: r["total"]
+        for r in Delivery.objects.filter(company=company, status=S.DELIVERED, driver__isnull=False)
+        .order_by().values("driver").annotate(total=Sum("cod_amount"))
+    }
+    for r in CashHandover.objects.filter(company=company).order_by().values("driver").annotate(total=Sum("amount")):
+        held[r["driver"]] = held.get(r["driver"], Decimal(0)) - r["total"]
+    return held
+
+
+@transaction.atomic
+def hand_over(driver, amount, actor, note=""):
+    User.objects.select_for_update().get(pk=driver.pk)  # one handover at a time
+    if amount > cash_held(driver.company).get(driver.pk, Decimal(0)):
+        raise Rejected("more_than_held")
+    return CashHandover.objects.create(
+        company=driver.company, driver=driver, amount=amount, received_by=actor, note=note
+    )
 
 
 @transaction.atomic

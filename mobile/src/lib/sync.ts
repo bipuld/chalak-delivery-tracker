@@ -21,12 +21,19 @@ export async function countWaiting() {
   useSync.setState({ waiting: user?.role === 'driver' ? await countOps(user.id) : 0 });
 }
 
+/** Photos are big, so a batch also ends at about a megabyte. */
+function fitting(ops: Op[]) {
+  let size = 0;
+  const end = ops.findIndex((o, i) => (size += o.type === 'proof' ? String(o.data.photo).length : 200) > 1_000_000 && i > 0);
+  return end < 0 ? ops : ops.slice(0, end);
+}
+
 async function sendAll() {
   await loadSession();
   const user = currentUser();
   if (user?.role !== 'driver') return;
   for (;;) {
-    const ops = await firstOps(user.id, BATCH);
+    const ops = fitting(await firstOps(user.id, BATCH));
     if (!ops.length) break;
     lastSend = Date.now();
     const { results } = await api<{ results: Result[] }>('/api/sync/', { method: 'POST', body: { ops } });

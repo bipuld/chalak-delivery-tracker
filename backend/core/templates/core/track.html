@@ -21,6 +21,16 @@
   li.now { border-color:var(--gold); color:var(--ink); font-weight:600; }
   .dot { width:22px; height:22px; border-radius:50%; background:var(--gold); border:4px solid var(--ink); }
   .pin { width:18px; height:18px; background:var(--ink); border:3px solid #fff; border-radius:4px; }
+  form { margin:24px 0; padding:20px; background:#fff; border:1px solid var(--line); border-radius:12px; }
+  h2 { font-size:20px; margin:0 0 8px; }
+  #stars { display:flex; gap:4px; margin-bottom:12px; }
+  #stars button { border:0; padding:0; width:48px; height:48px; font-size:36px; line-height:1; color:#aeb7be; }
+  #stars button.on { color:#c07f00; }
+  label span { display:block; font-size:15px; font-weight:600; }
+  textarea { width:100%; font:inherit; padding:10px 12px; border:1px solid #aeb7be; border-radius:8px; margin:4px 0 14px; }
+  .main { background:var(--ink); color:#fff; border:0; width:100%; min-height:50px; font-weight:600; }
+  .main:disabled { opacity:.5; }
+  #call { display:flex; align-items:center; justify-content:center; min-height:50px; margin-top:20px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:#fff; font-weight:600; text-decoration:none; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -30,6 +40,14 @@
   <h1 id="title" aria-live="polite"></h1>
   <p id="detail"></p>
   <div id="map" hidden></div>
+  <form id="rate" hidden>
+    <h2></h2>
+    <div id="stars" role="radiogroup"></div>
+    <label><span></span><textarea id="comment" maxlength="500" rows="2"></textarea></label>
+    <button class="main" disabled></button>
+  </form>
+  <p id="thanks" role="status"></p>
+  <a id="call" hidden></a>
   <ol id="steps"><li></li><li></li><li></li></ol>
 </main>
 {{ token|json_script:"token" }}{{ tiles|json_script:"tiles" }}
@@ -45,7 +63,7 @@ const T = {
     delivered:["Delivered","Delivered on {time}."],
     failed:["We could not deliver this time","{company} will contact you about the next step."],
     cancelled:["This delivery was cancelled","Contact {company} if you did not expect this."],
-    eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
+    day:"Planned for {day}.", rate:"How did it go?", star:"{n} of 5 stars", comment:"Comment, if you like", send:"Send", thanks:"Thank you for your stars.", call:"Call {company}", eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
   ne: { other:"English", steps:["तयारी हुँदै","बाटोमा","डेलिभरी भयो"],
     pending:["तपाईंको डेलिभरी दर्ता भयो","चाँडै चालकमार्फत पठाउनेछौं।"],
     assigned:["तपाईंको डेलिभरी पठाउन तयार छ","चालकको आजको सूचीमा छ।"],
@@ -53,7 +71,7 @@ const T = {
     delivered:["डेलिभरी भयो","{time} मा डेलिभरी भयो।"],
     failed:["यस पटक डेलिभरी हुन सकेन","{company} ले तपाईंलाई सम्पर्क गर्नेछ।"],
     cancelled:["यो डेलिभरी रद्द भयो","थाहा नभएको भए {company} लाई सम्पर्क गर्नुहोस्।"],
-    eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
+    day:"{day} का लागि।", rate:"सेवा कस्तो लाग्यो?", star:"५ मध्ये {n} तारा", comment:"चाहनुभए प्रतिक्रिया लेख्नुहोस्", send:"पठाउनुहोस्", thanks:"ताराका लागि धन्यवाद।", call:"{company} लाई फोन", eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
 };
 let lang = navigator.language.startsWith("ne") ? "ne" : "en", state, offline = false, map, car, home;
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
@@ -68,6 +86,7 @@ function draw() {
   $("company").textContent = `${state.company}  #${state.number}`;
   $("title").textContent = title;
   let line = fill(detail, { driver: state.driver, company: state.company, time: when(state.closed_at) });
+  if (state.scheduled_for && ["pending","assigned"].includes(state.status)) line += " " + fill(t.day, { day: new Intl.DateTimeFormat(lang === "ne" ? "ne-NP" : "en-GB", { dateStyle:"full" }).format(new Date(state.scheduled_for + "T12:00:00")) });
   if (state.eta_minutes) line += " " + fill(t.eta, { n: state.eta_minutes });
   if (state.position) line += " " + fill(t.seen, { time: when(state.position.at) });
   $("detail").textContent = offline ? t.offline : line;
@@ -75,7 +94,35 @@ function draw() {
   $("steps").hidden = at === undefined;
   [...$("steps").children].forEach((li, i) => { li.textContent = t.steps[i]; li.className = i < at ? "done" : i === at ? "now" : ""; });
   drawMap();
+  drawRating(t);
+  $("call").hidden = !state.company_phone;
+  $("call").href = "tel:" + state.company_phone;
+  $("call").textContent = fill(t.call, { company: state.company });
 }
+let stars = 0;
+function drawRating(t) {
+  const form = $("rate");
+  form.hidden = state.status !== "delivered" || state.rating != null;
+  $("thanks").textContent = state.status === "delivered" && state.rating != null ? t.thanks : "";
+  form.querySelector("h2").textContent = t.rate;
+  form.querySelector("label span").textContent = t.comment;
+  form.querySelector(".main").textContent = t.send;
+  form.querySelector(".main").disabled = !stars;
+  $("stars").replaceChildren(...[1,2,3,4,5].map(n => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "★"; b.className = n <= stars ? "on" : "";
+    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", n === stars); b.setAttribute("aria-label", fill(t.star, { n }));
+    b.onclick = () => { stars = n; drawRating(T[lang]); $("stars").children[n - 1].focus(); };
+    return b;
+  }));
+}
+$("rate").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const r = await fetch(`/api/track/${encodeURIComponent(token)}/rate/`, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ stars, comment: $("comment").value }) });
+    if (r.ok) { state.rating = stars; draw(); }
+  } catch { offline = true; draw(); }
+};
 function drawMap() {
   const p = state.position;
   $("map").hidden = !p;

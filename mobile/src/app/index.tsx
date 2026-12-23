@@ -9,7 +9,7 @@ export default function Index() {
   useEffect(() => {
     // Signing in changes which screens exist. Wait one tick, or the router
     // ignores a move to a screen it has not added yet.
-    const timer = setTimeout(() => router.replace(!role ? '/login' : role === 'driver' ? '/today' : '/map'), 0);
+    const timer = setTimeout(() => router.replace(!role ? '/login' : role === 'driver' ? '/today' : '/overview'), 0);
     return () => clearTimeout(timer);
   }, [role]);
   return null;

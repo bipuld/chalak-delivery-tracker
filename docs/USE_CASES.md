@@ -43,6 +43,12 @@ What people do with Chalak, step by step. To run it first, see [Developer setup]
 | 18 | Avoid a wasted trip | Dispatcher |
 | 19 | Know when a parcel arrives | Dispatcher, customer |
 | 20 | Drive the shortest order | Driver |
+| 21 | Prove a delivery with a photo | Driver |
+| 22 | Settle cash | Dispatcher, driver |
+| 23 | Add many deliveries at once | Dispatcher |
+| 24 | Rate a delivery | Customer |
+| 25 | Reset a forgotten password | Dispatcher, driver |
+| 26 | Run the whole system | Administrator |
 
 ## Life of a delivery
 
@@ -159,7 +165,7 @@ stateDiagram-v2
 1. In **Today**, tap a delivery.
 2. Tap **Set off**. From now on the customer's link shows the driver.
 3. Tap **Directions** to open the route in Google Maps, or **Call customer**.
-4. At the door, tap **Delivered**. If there is cash to collect, the button shows the amount.
+4. At the door, tap **Mark delivered**. Add who took it and a photo if you like, then tap **Delivered**. If there is cash to collect, the button shows the amount.
 
 **Result:** the dispatcher is notified, the cash is added to the report, and the customer's page says "Delivered".
 
@@ -292,6 +298,45 @@ stateDiagram-v2
 
 **Result:** less distance and fuel. This works without internet. How these features work and their limits are in [AI features](AI.md).
 
+## 21. Prove a delivery with a photo
+
+1. On the last step of a delivery, type who took the parcel and tap **Take a photo**.
+2. Tap **Delivered**.
+
+**Result:** the dispatcher sees the name and photo. Without internet, the photo waits on the phone.
+
+## 22. Settle cash
+
+**Goal:** know who holds how much, and never argue about it.
+
+1. The driver sees **Cash you hold** in **Today**.
+2. The dispatcher opens **Team > Record cash**, taps **Receive cash**, checks the amount and saves.
+
+**Result:** the driver's amount goes down, and the handover is in the history. More than the driver holds is refused.
+
+## 23. Add many deliveries at once
+
+1. Save a spreadsheet as CSV with the columns name, phone and address. Cash, notes, date and urgent are optional.
+2. Open **Deliveries > Import a list** and choose the file.
+3. Check the number and tap **Add**.
+
+**If something is wrong:** the app lists the rows to fix. Nothing is added until every row is right.
+
+## 24. Rate a delivery
+
+After delivery, the tracking link asks for one to five stars and a comment. The dispatcher sees them on the delivery, and the average on **Overview**.
+
+## 25. Reset a forgotten password
+
+1. Tap **Forgot password?** and enter the phone number.
+2. Type the code from the SMS and a new password.
+
+**Needs:** an SMS service on the server. Without one, a dispatcher sets a new password for a driver in **Team**, and an administrator does it for a dispatcher in the control panel.
+
+## 26. Run the whole system
+
+The administrator signs in at `/admin/` and sees every company: people, deliveries, trips, cash and notifications, with search, filters and CSV export. Give this access only to people who run the service.
+
 ---
 
 ## Try it: ten-minute demo
@@ -302,15 +347,13 @@ Sign in as dispatcher `9800000000` in a browser and as driver `9800000001` on a 
 2. **Driver:** choose a vehicle and tap **Start duty**. The dot appears on the dispatcher's map.
 3. **Driver:** open the delivery and tap **Set off**.
 4. **Dispatcher:** open the delivery's tracking link to see what the customer sees.
-5. **Driver:** turn on flight mode and tap **Delivered**. The update waits on the phone.
+5. **Driver:** turn on flight mode, tap **Mark delivered** and **Delivered**. The update waits on the phone.
 6. **Driver:** turn flight mode off. The dispatcher sees "Delivered" and gets a notification.
 7. **Dispatcher:** open **Reports**. Rs 500 has been added.
 8. Switch the language to **नेपाली**.
 
 ## Not included yet
 
-- "Forgot password" by SMS
-- Photo or signature as proof of delivery
 - Online payment
 - Routes and arrival times based on real roads or live traffic
-- Editing a delivery inside the app (the API supports it)
+- Customers booking a delivery themselves

@@ -6,12 +6,12 @@ import {
 } from '@tanstack/react-query';
 import { AppState, Platform } from 'react-native';
 
-import { ApiError, api, clearSession, currentUser, refreshToken } from './api';
+import { ApiError, api, clearSession, currentUser, refreshToken, request } from './api';
 import { statusOps } from './outbox';
 import { unregisterPush } from './push';
 import { flush, queue, useSync } from './sync';
 import { endDuty, useDuty } from './tracking';
-import type { Delivery, Driver, LiveDriver, Notice, Page, Point, Report, Status, Trip, Vehicle } from './types';
+import type { Cash, Customer, Delivery, Driver, LiveDriver, MyCash, Notice, Overview, Page, Point, Report, Status, Trip, Vehicle } from './types';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -47,6 +47,31 @@ export const useReport = (from: string, to: string) =>
     queryKey: ['report', from, to], placeholderData: keepPreviousData,
     queryFn: () => api<Report>(`/api/reports/?from=${from}&to=${to}`),
   });
+export const useOverview = () =>
+  useQuery({ queryKey: ['overview'], refetchInterval: 60000, queryFn: () => api<Overview>('/api/overview/') });
+export const useCash = () => useQuery({ queryKey: ['cash'], queryFn: () => api<Cash>('/api/cash/') });
+export const useMyCash = () => useQuery({ queryKey: ['cash', 'mine'], queryFn: () => api<MyCash>('/api/cash/') });
+export const useCustomers = (search: string) =>
+  useQuery({
+    queryKey: ['customers', search], enabled: search.length >= 3, meta: { keep: false },
+    queryFn: () => api<Customer[]>(`/api/customers/?search=${encodeURIComponent(search)}`),
+  });
+export const useSmsReset = () =>
+  useQuery({ queryKey: ['options'], queryFn: () => api<{ sms_reset: boolean }>('/api/auth/options/', { auth: false }) });
+/** The photo needs a signed-in request, so it is fetched here and shown as a data address. */
+export const usePhoto = (id: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ['photo', id], enabled, staleTime: Infinity, gcTime: 300000, meta: { keep: false },
+    queryFn: async () => {
+      const blob = await (await request(`/api/deliveries/${id}/photo/`)).blob();
+      return new Promise<string>((done, failed) => {
+        const reader = new FileReader();
+        reader.onload = () => done(String(reader.result));
+        reader.onerror = () => failed(new ApiError(0));
+        reader.readAsDataURL(blob);
+      });
+    },
+  });
 /** Whether this server can read customer messages. */
 export const useAI = () =>
   useQuery({ queryKey: ['ai'], staleTime: DAY, queryFn: () => api<{ read_message: boolean }>('/api/ai/') });
@@ -69,8 +94,11 @@ function usePages<T>(key: unknown[], path: string) {
   });
   return { ...q, rows: q.data?.pages.flatMap((p) => p.results) ?? [], count: q.data?.pages[0]?.count ?? 0 };
 }
-export const useDeliveries = (status: string, search: string) =>
-  usePages<Delivery>(['deliveries', status, search], `/api/deliveries/?status=${status}&search=${encodeURIComponent(search)}`);
+export const useDeliveries = (status: string, search: string, driver: number | null = null) =>
+  usePages<Delivery>(
+    ['deliveries', status, search, driver],
+    `/api/deliveries/?status=${status}&search=${encodeURIComponent(search)}&driver=${driver ?? ''}`,
+  );
 export const useTrips = () => usePages<Trip>(['trips'], '/api/trips/');
 export const useNotices = () => usePages<Notice>(['notices', 'all'], '/api/notifications/');
 
@@ -107,7 +135,7 @@ export const useDelivery = (id: number) =>
   });
 
 /** Works without a signal: shown at once, sent when possible. */
-export async function markDelivery(d: Delivery, status: Status, note = '') {
+export async function markDelivery(d: Delivery, status: Status, note = '', recipient = '', photo?: string | null) {
   const at = new Date();
   await cache.cancelQueries({ queryKey: ['mine'] });
   await cache.cancelQueries({ queryKey: ['delivery', d.id] });
@@ -115,8 +143,10 @@ export async function markDelivery(d: Delivery, status: Status, note = '') {
   cache.setQueryData<Delivery>(['delivery', d.id], next);
   cache.setQueryData<Delivery[]>(['mine'], (all) => all?.map((x) => (x.id === d.id ? next : x)));
   const here = useDuty.getState().duty?.last;
-  await queue('status', { delivery: d.id, status, note, lat: here?.lat ?? null, lng: here?.lng ?? null }, at);
+  await queue('status', { delivery: d.id, status, note, recipient, lat: here?.lat ?? null, lng: here?.lng ?? null }, at);
+  if (photo) await queue('proof', { delivery: d.id, photo }, at);
   void cache.invalidateQueries({ queryKey: ['mine'] });
+  void cache.invalidateQueries({ queryKey: ['cash'] });
   void cache.invalidateQueries({ queryKey: ['delivery', d.id] });
 }
 

@@ -3,7 +3,7 @@ export type Lang = 'en' | 'ne';
 export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
 export type VehicleKind = 'bike' | 'scooter' | 'van' | 'pickup' | 'truck';
 
-export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string }
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string }
 export interface Driver { id: number; name: string; phone: string; language: Lang; is_active: boolean }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
 export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
@@ -12,6 +12,8 @@ export interface Delivery {
   customer_name: string; customer_phone: string; address: string;
   lat: number | null; lng: number | null; notes: string; cod_amount: string;
   created_at: string; closed_at: string | null; tracking_url: string;
+  urgent: boolean; scheduled_for: string | null; recipient_name: string; rating: number | null; rating_comment: string;
+  has_photo?: boolean;
   events?: DeliveryEvent[];
   eta_minutes?: number | null;
   risk?: { reason: 'missed_before' | 'known_customer' | 'cash' | 'no_pin' } | null;
@@ -35,5 +37,14 @@ export interface Report {
   days: { day: string; delivered: number; failed: number }[];
   drivers: { id: number; name: string; delivered: number; failed: number; cash: string; distance_m: number; minutes: number }[];
 }
-export type OpType = 'trip_start' | 'trip_end' | 'point' | 'status';
+export type OpType = 'trip_start' | 'trip_end' | 'point' | 'status' | 'proof';
 export interface Op { id: string; type: OpType; at: string; data: Record<string, unknown> }
+export interface Overview {
+  open: number; on_the_way: number; unassigned: number; late: number; delivered_today: number; failed_today: number;
+  on_duty: number; cash_held: string; rating: number | null; ratings: number;
+  attention: { id: number; reason: 'failed' | 'late' | 'unassigned'; urgent: boolean; customer_name: string; address: string }[];
+}
+export interface Handover { id: number; driver: number; driver_name: string; amount: string; note: string; received_by_name: string; created_at: string }
+export interface Cash { drivers: { id: number; name: string; held: string }[]; history: Handover[] }
+export interface MyCash { held: string; history: Handover[] }
+export interface Customer { customer_name: string; customer_phone: string; address: string; lat: number | null; lng: number | null }

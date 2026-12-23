@@ -1,0 +1,88 @@
+# Put Chalak on the cloud
+
+One Docker image holds everything: the web app, the API, live updates and the control panel. After it is online, one address does it all:
+
+| Address | What |
+|---|---|
+| `https://your-address/` | The app in a browser |
+| `https://your-address/admin/` | The control panel |
+| `https://your-address/track/...` | Pages for customers |
+| `https://your-address/api/docs/` | API documentation |
+
+Pick **one** of these two ways.
+
+## A. Render (easiest)
+
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. Choose **New > Blueprint** and this repository. Render reads `render.yaml` and proposes a web service and a PostgreSQL database.
+3. Type `ADMIN_PHONE` and a strong `ADMIN_PASSWORD`. They become your control panel account.
+4. Approve, and wait for the first build.
+
+The free plans are for trying it out. They sleep when nobody uses them and free databases have limits, so check [Render's current plans](https://render.com/pricing) and move to paid ones before real customers depend on it.
+
+One server process needs no Redis. If you run more than one, add a Redis-compatible service and set `REDIS_URL`.
+
+## B. Your own server (VPS)
+
+You need a Linux server with [Docker](https://docs.docker.com/engine/install/), and a domain name whose DNS `A` record points to it. Open ports 80 and 443.
+
+```bash
+git clone https://github.com/bipuld/chalak-delivery-tracker.git
+cd chalak-delivery-tracker
+cp .env.example .env
+nano .env
+```
+
+In `.env` set:
+
+| Name | Value |
+|---|---|
+| `POSTGRES_PASSWORD` | Long and random: `openssl rand -hex 24` |
+| `SECRET_KEY` | Long and random: `openssl rand -hex 32` |
+| `DEBUG` | `0` |
+| `DOMAIN` | Your domain, such as `chalak.example.com` |
+| `ADMIN_PHONE`, `ADMIN_PASSWORD` | Your control panel account |
+
+Start it. The HTTPS certificate is made automatically.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+**Update** later with `git pull` and the same command.
+
+**Back up** every day, and copy the file to another place:
+
+```bash
+docker compose exec -T db pg_dump -U chalak -Fc chalak > chalak-$(date +%F).dump
+```
+
+**Every day or week**, for example with cron:
+
+```bash
+docker compose exec -T api python manage.py purge_locations --days 90
+docker compose exec -T api python manage.py train_models
+```
+
+## The phone app
+
+The phone app needs the address of your server when it is built:
+
+```bash
+cd mobile
+npx eas-cli@latest init
+npx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://your-address --environment preview --visibility plaintext
+npx eas-cli@latest build --platform android --profile preview
+```
+
+The result is an APK to install on Android phones. Do the same with `--environment production` and `--profile production` for the stores. iPhone builds need a paid Apple Developer account.
+
+## Before real customers
+
+- [ ] `DEBUG` is `0`. The demo accounts do not exist on a server, because `seed` refuses to run there.
+- [ ] The control panel password is strong, and only people you trust have one. It shows **every** company.
+- [ ] Backups run, and you have restored one to check.
+- [ ] `SPARROW_SMS_TOKEN` and `SPARROW_SMS_FROM` are set, if people should reset passwords by SMS.
+- [ ] A map tile provider is set (`MAP_TILE_URL`, `EXPO_PUBLIC_TILE_URL`). OpenStreetMap's free tiles are for light use.
+- [ ] You have a privacy policy. The app stores names, phone numbers, photos and positions.
+- [ ] A driver has tested a whole day on a real phone.

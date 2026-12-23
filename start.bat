@@ -3,6 +3,7 @@ rem Opens the backend and the app, each in its own window. Close a window to sto
 rem   start.bat           both
 rem   start.bat backend   only the backend, in this window
 rem   start.bat app       only the app, in this window
+rem   start.bat admin     makes an account for the control panel at /admin/
 rem   start.bat drive     moves a demo vehicle on the map
 setlocal
 cd /d "%~dp0"
@@ -15,6 +16,7 @@ if not exist "%~dp0mobile\node_modules" goto not_ready
 if "%~1"=="backend" goto backend
 if "%~1"=="app" goto app
 if "%~1"=="drive" goto drive
+if "%~1"=="admin" goto admin
 
 start "Chalak backend" cmd /k call "%~f0" backend
 start "Chalak app" cmd /k call "%~f0" app
@@ -38,6 +40,11 @@ exit /b
 :drive
 cd backend
 "%PY%" manage.py simulate
+exit /b
+
+:admin
+cd backend
+"%PY%" manage.py createsuperuser
 exit /b
 
 :not_ready

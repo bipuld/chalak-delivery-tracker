@@ -70,6 +70,16 @@ jobs:
       - run: type setup.log
         shell: cmd
         if: always()
+      - name: Move to PostgreSQL
+        shell: pwsh
+        env:
+          PGPASSWORD: root
+        run: |
+          Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
+          cmd /c setup-postgres.bat
+          $code = $LASTEXITCODE
+          Get-Content setup.log
+          if ($code -or -not (Select-String "Database: postgresql" setup.log)) { throw "PostgreSQL setup failed" }
       - name: Start and check both parts
         shell: pwsh
         run: |
@@ -83,3 +93,20 @@ jobs:
             if (-not $ok) { throw "$url did not answer" }
             "$url answered"
           }
+
+  cloud-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          printf 'POSTGRES_PASSWORD=test\nSECRET_KEY=%s\nDEBUG=0\nALLOWED_HOSTS=localhost\nADMIN_PHONE=9800000099\nADMIN_PASSWORD=quiet-forest-42\n' "$(openssl rand -hex 32)" > .env
+          docker compose up -d --build
+          for i in $(seq 40); do curl -sf localhost:8000/healthz && break; sleep 3; done
+          docker compose logs api | tail -20
+          H="X-Forwarded-Proto: https"
+          curl -sf -H "$H" localhost:8000/ | grep -q "<title>"
+          curl -sf -H "$H" localhost:8000/deliveries | grep -q "<title>"
+          curl -sf -H "$H" localhost:8000/admin/login/ | grep -q "Chalak"
+          curl -sf -H "$H" localhost:8000$(curl -s -H "$H" localhost:8000/ | grep -o '/_expo/[^"]*\.js' | head -1) > /dev/null
+          docker compose exec -T api python manage.py check --deploy
+      - run: DOMAIN=example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet

@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useT, type Key } from '@/lib/i18n';
+import { useWide } from '@/lib/wide';
 import { useUnread } from '@/lib/queries';
 import { Icon, IconButton, color, type IconName } from './ui';
 
@@ -22,6 +23,7 @@ export function HeaderButtons() {
 export function AppTabs({ tabs }: { tabs: { name: string; title: Key; icon: IconName }[] }) {
   const tr = useT();
   const { bottom } = useSafeAreaInsets();
+  const wide = useWide();
   const options: ComponentProps<typeof Tabs>['screenOptions'] = {
     headerRight: () => <HeaderButtons />,
     headerTitleAlign: 'left',
@@ -31,7 +33,15 @@ export function AppTabs({ tabs }: { tabs: { name: string; title: Key; icon: Icon
     tabBarActiveTintColor: color.ink,
     tabBarInactiveTintColor: color.soft,
     tabBarLabelStyle: { fontFamily: 'Mukta600', fontSize: 12, lineHeight: 18 },
-    tabBarStyle: { height: 60 + bottom, paddingTop: 4 },
+    ...(wide
+      ? {
+          tabBarPosition: 'left' as const, tabBarVariant: 'material' as const, tabBarLabelPosition: 'beside-icon' as const,
+          tabBarStyle: { width: 236, backgroundColor: color.ink, paddingTop: 20, borderRightWidth: 0 },
+          tabBarLabelStyle: { fontFamily: 'Mukta600', fontSize: 16, lineHeight: 24 },
+          tabBarActiveTintColor: color.ink, tabBarInactiveTintColor: '#C9D0D5', tabBarActiveBackgroundColor: color.gold,
+          tabBarItemStyle: { marginVertical: 2 },
+        }
+      : { tabBarStyle: { height: 60 + bottom, paddingTop: 4 } }),
   };
   return (
     <Tabs screenOptions={options}>

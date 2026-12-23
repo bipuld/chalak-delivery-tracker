@@ -71,8 +71,9 @@ export function useLive() {
       } else if (m.type === 'trip') {
         void cache.invalidateQueries({ queryKey: ['live'] });
         void cache.invalidateQueries({ queryKey: ['trips'] });
+        void cache.invalidateQueries({ queryKey: ['overview'] });
       } else {
-        for (const key of ['deliveries', 'delivery', 'notices', 'report'])
+        for (const key of ['deliveries', 'delivery', 'notices', 'report', 'overview', 'cash'])
           void cache.invalidateQueries({ queryKey: [key] });
       }
     }

@@ -4,6 +4,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { TripRow } from '@/components/TripRow';
 import { Blank, Button, Icon, Plate, Section, Text, color, styles, vehicleIcon } from '@/components/ui';
 import { useT } from '@/lib/i18n';
+import { useWide } from '@/lib/wide';
 import { useDrivers, useTrips, useVehicles } from '@/lib/queries';
 
 export default function Team() {
@@ -11,11 +12,12 @@ export default function Team() {
   const drivers = useDrivers();
   const vehicles = useVehicles();
   const trips = useTrips();
+  const wide = useWide();
   const box = { backgroundColor: color.white, borderRadius: 12, overflow: 'hidden' as const };
 
   return (
     <ScrollView
-      contentContainerStyle={styles.page}
+      contentContainerStyle={wide ? styles.widePage : styles.page}
       refreshControl={
         <RefreshControl
           refreshing={drivers.isRefetching || vehicles.isRefetching}
@@ -23,6 +25,8 @@ export default function Team() {
         />
       }
     >
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 28 }}>
+      <View style={{ flex: wide ? 1 : undefined }}>
       <Section title={tr('team.drivers')}>
         <View style={box}>
           {drivers.data?.length ? (
@@ -39,9 +43,12 @@ export default function Team() {
             <Blank loading={drivers.isPending} error={drivers.error} onRetry={drivers.refetch} text={tr('team.noDrivers')} />
           )}
         </View>
+        <Button kind="plain" icon="cash-multiple" label={tr('home.cashLink')} onPress={() => router.push('/cash')} />
         <Button kind="plain" icon="account-plus-outline" label={tr('team.addDriver')} onPress={() => router.push('/driver-form')} />
       </Section>
 
+      </View>
+      <View style={{ flex: wide ? 1 : undefined }}>
       <Section title={tr('team.vehicles')}>
         <View style={box}>
           {vehicles.data?.length ? (
@@ -60,6 +67,8 @@ export default function Team() {
         <Button kind="plain" icon="plus" label={tr('team.addVehicle')} onPress={() => router.push('/vehicle-form')} />
       </Section>
 
+      </View>
+      </View>
       <Section title={tr('trips.title')}>
         <View style={box}>
           {trips.rows.length ? (

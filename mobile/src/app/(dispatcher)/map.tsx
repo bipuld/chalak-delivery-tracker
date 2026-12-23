@@ -9,10 +9,12 @@ import { useDeliveries, useLiveDrivers } from '@/lib/queries';
 import type { LiveDriver } from '@/lib/types';
 import { router } from 'expo-router';
 import { useConnected } from '@/lib/live';
+import { useWide } from '@/lib/wide';
 
 export default function LiveMap() {
   const tr = useT();
   const connected = useConnected();
+  const wide = useWide();
   const live = useLiveDrivers(connected);
   const open = useDeliveries('open', '');
   const [chosen, setChosen] = useState<number | null>(null);
@@ -37,7 +39,7 @@ export default function LiveMap() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, flexDirection: wide ? 'row-reverse' : 'column' }}>
       <View style={{ flex: 1 }}>
         <Map
           label={tr('nav.map')} markers={markers}
@@ -50,7 +52,7 @@ export default function LiveMap() {
           <View style={{ position: 'absolute', top: 10, left: 12, right: 12 }}><Notice text={tr('map.reconnecting')} /></View>
         )}
       </View>
-      <View style={{ maxHeight: '46%', backgroundColor: color.white }}>
+      <View style={[{ backgroundColor: color.white }, wide ? { width: 340 } : { maxHeight: '46%' }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, minHeight: 52 }}>
           <Text size="big" weight={600}>{tr('map.onDuty', { n: drivers?.length ?? 0 })}</Text>
           {chosen != null && (

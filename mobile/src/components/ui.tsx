@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Switch, Text as RNText, TextInput, View,
   type TextInputProps, type TextProps, type ViewStyle,
@@ -29,7 +29,7 @@ export function Text({
 }
 
 export function Icon({ name, size = 22, tint = color.ink }: { name: IconName; size?: number; tint?: string }) {
-  return <MaterialCommunityIcons name={name} size={size} color={tint} />;
+  return <MaterialCommunityIcons name={name} size={size} color={tint} aria-hidden accessibilityElementsHidden importantForAccessibility="no" />;
 }
 
 export function Button({
@@ -81,6 +81,37 @@ export function Field({ label, hint, error, style, ...rest }: TextInputProps & {
         style={[styles.input, rest.multiline && styles.multiline, !!error && { borderColor: color.red }, style]}
       />
       {(error || hint) && <Text size="small" tint={error ? color.red : color.soft}>{error || hint}</Text>}
+    </View>
+  );
+}
+
+export function PasswordField(props: TextInputProps & { label: string; hint?: string; error?: string }) {
+  const tr = useT();
+  const [shown, setShown] = useState(false);
+  return (
+    <View>
+      <Field {...props} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false} style={{ paddingRight: 52 }} />
+      <View style={{ position: 'absolute', right: 3, top: 27 }}>
+        <IconButton icon={shown ? 'eye-off-outline' : 'eye-outline'} label={tr(shown ? 'login.hide' : 'login.show')} onPress={() => setShown(!shown)} />
+      </View>
+    </View>
+  );
+}
+
+export function UrgentTag() {
+  const tr = useT();
+  return (
+    <View style={{ backgroundColor: color.red, borderRadius: 4, paddingHorizontal: 7 }}>
+      <Text size="small" weight={700} tint={color.white}>{tr('delivery.urgent')}</Text>
+    </View>
+  );
+}
+
+export function Stars({ n }: { n: number }) {
+  const tr = useT();
+  return (
+    <View style={{ flexDirection: 'row' }} accessible accessibilityLabel={tr('delivery.stars', { n })}>
+      {[1, 2, 3, 4, 5].map((i) => <Icon key={i} name={i <= Math.round(n) ? 'star' : 'star-outline'} size={20} tint="#C07F00" />)}
     </View>
   );
 }
@@ -207,6 +238,8 @@ export function confirm(question: string, yes: Key, then: () => void) {
 
 export const styles = StyleSheet.create({
   page: { padding: 20, paddingBottom: 48, gap: 24, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  widePage: { padding: 28, paddingBottom: 56, gap: 28, width: '100%', maxWidth: 1180, alignSelf: 'center' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 12, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: '#B9C1C7' },
   button: { minHeight: 52, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

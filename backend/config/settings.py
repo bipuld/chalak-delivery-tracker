@@ -10,6 +10,22 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def load_env_file(path):
+    """backend/.env, for your own computer. Real environment variables win."""
+    if not path.is_file() or "test" in sys.argv:
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        name, sep, value = line.partition("=")
+        if sep and not name.lstrip().startswith("#"):
+            os.environ.setdefault(name.strip(), value.strip().strip('"'))
+
+
+load_env_file(BASE_DIR / ".env")
+# On Windows, lets the database driver find the libraries that came with PostgreSQL.
+if os.environ.get("POSTGRES_BIN"):
+    os.environ["PATH"] = os.environ["POSTGRES_BIN"] + os.pathsep + os.environ.get("PATH", "")
+
+
 def env_bool(name, default=False):
     return os.environ.get(name, str(default)).lower() in {"1", "true", "yes", "on"}
 
@@ -27,12 +43,19 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "*" if DEBUG else "")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+# Render tells the server its own name.
+if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+    CSRF_TRUSTED_ORIGINS.append("https://" + os.environ["RENDER_EXTERNAL_HOSTNAME"])
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 
 INSTALLED_APPS = [
     "daphne",
+    "core",  # before unfold, so our dashboard replaces its start page
+    "unfold",
+    "unfold.contrib.filters",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -44,7 +67,6 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "channels",
-    "core",
 ]
 
 MIDDLEWARE = [
@@ -94,7 +116,8 @@ if REDIS_URL:
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {"hosts": [REDIS_URL]},
+            # Waiting for a message takes up to 5 seconds, so the timeout must be longer.
+            "CONFIG": {"hosts": [{"address": REDIS_URL, "socket_timeout": 20}]},
         }
     }
     CACHES = {
@@ -107,6 +130,7 @@ else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 AUTH_USER_MODEL = "core.User"
+AUTHENTICATION_BACKENDS = ["core.accounts.LockingBackend"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
      "OPTIONS": {"user_attributes": ("phone", "name")}},
@@ -128,6 +152,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": os.environ.get("LOGIN_RATE", "10/min"),
         "register": os.environ.get("REGISTER_RATE", "10/hour"),
+        "code": "5/hour",
         "public": "60/min",
         "ai": "20/min",
     },
@@ -159,11 +184,19 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# The browser version of the app (`npm run build:web`), served from the same address.
+WEB_APP = Path(os.environ.get("WEB_APP", BASE_DIR / "webapp"))
+if WEB_APP.is_dir():
+    WHITENOISE_ROOT = WEB_APP
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Push goes out through Expo's push service. Off by default so tests and local
 # runs never call the network.
 PUSH_ENABLED = env_bool("PUSH_ENABLED", False)
+# Text messages for password reset (sparrowsms.com). With DEBUG they are printed instead.
+SPARROW_SMS_TOKEN = os.environ.get("SPARROW_SMS_TOKEN", "")
+SPARROW_SMS_FROM = os.environ.get("SPARROW_SMS_FROM", "")
+
 # Reading customer messages with a language model. Switched off without a key.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.environ.get("AI_MODEL", "claude-haiku-5-5")
@@ -171,10 +204,29 @@ MAP_TILE_URL = os.environ.get("MAP_TILE_URL", "https://tile.openstreetmap.org/{z
 
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]  # health checks come from inside, without HTTPS
     SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "3600"))
+
+UNFOLD = {
+    "SITE_TITLE": "Chalak",
+    "SITE_HEADER": "Chalak",
+    "SITE_SUBHEADER": "Control panel",
+    "SITE_SYMBOL": "local_shipping",
+    "SITE_URL": "/",
+    "SHOW_HISTORY": True,
+    "DASHBOARD_CALLBACK": "core.admin.dashboard",
+    "COLORS": {
+        "primary": {
+            "50": "#fdf6e3", "100": "#fbeabd", "200": "#f8dc8f", "300": "#f5cb5a", "400": "#f2b62b",
+            "500": "#f0a202", "600": "#c07f00", "700": "#8f5d00", "800": "#6b4600", "900": "#4a3000",
+            "950": "#2b1c00",
+        }
+    },
+    "SIDEBAR": {"show_search": True, "navigation": "core.admin.navigation"},
+}
 
 if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # speed only

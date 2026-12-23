@@ -10,39 +10,59 @@ Dispatchers assign deliveries and watch drivers move on a live map. Drivers work
 
 - **[Developer setup](docs/DEVELOPER_SETUP.md)**: install, run, settings, API, testing and common problems
 - **[Use cases](docs/USE_CASES.md)**: who uses it and how, step by step, with a ten-minute demo
+- **[Deploy to the cloud](docs/DEPLOY.md)**: Render or your own server, with HTTPS
 - **[AI features](docs/AI.md)**: what they do, how they are checked, and their limits
 
 ## Screenshots
 
-| Live map | Driver on duty | Working offline |
-|---|---|---|
-| <img src="docs/screenshots/dispatcher-map.png" width="220" alt="Dispatcher's live map"> | <img src="docs/screenshots/driver-on-duty.png" width="220" alt="Driver on duty"> | <img src="docs/screenshots/offline.png" width="220" alt="Updates saved while offline"> |
+**For the office, in a browser**
 
-| Reports | Nepali | Customer link |
-|---|---|---|
-| <img src="docs/screenshots/reports.png" width="220" alt="Reports"> | <img src="docs/screenshots/reports-nepali.png" width="220" alt="Reports in Nepali"> | <img src="docs/screenshots/customer-tracking.png" width="220" alt="Customer tracking page"> |
+<img src="docs/screenshots/desktop-overview.png" width="420" alt="Overview"> <img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Deliveries">
 
-Map backgrounds are blank in these screenshots because they were taken without access to the map tile server.
+**Control panel (Django admin)**
+
+<img src="docs/screenshots/admin-dashboard.png" width="420" alt="Control panel dashboard"> <img src="docs/screenshots/admin-deliveries.png" width="420" alt="Deliveries in the control panel">
+
+**On the phone**
+
+<img src="docs/screenshots/driver-on-duty.png" width="200" alt="Driver's day"> <img src="docs/screenshots/proof-of-delivery.png" width="200" alt="Photo proof"> <img src="docs/screenshots/rating.png" width="200" alt="Customer rating"> <img src="docs/screenshots/reports-nepali.png" width="200" alt="Reports in Nepali">
+
+All names and numbers are invented demo data.
 
 ## Features
 
-- **Dispatcher**: live map, create and assign deliveries, manage drivers and vehicles, reports, spreadsheet export
-- **Driver**: start and end duty, today's deliveries, directions, mark delivered or failed, trip history
-- **Customer**: a tracking link that opens in any browser, no app needed
-- **Offline first**: actions are stored on the phone and sent, in order, when the signal returns
-- **Notifications** in the app, with push notifications through Expo
-- **Machine learning**: predicts arrival times and warns about deliveries likely to fail, using the company's own history
-- **Best order of stops**, worked out on the phone without internet
-- **Generative AI**: paste a customer's message to fill in the delivery form
-- **English and Nepali**, switchable at any time
-- **Separate companies**: each one sees only its own data
+**Office (web, iOS, Android)**
+- Overview of today and a list of what needs attention
+- Live map of drivers and stops
+- Deliveries: create, edit, import from CSV, urgent, planned day, assign, cancel
+- Drivers, vehicles, trips and routes
+- Cash: what each driver holds, and handovers
+- Reports with spreadsheet export
+
+**Driver (iOS, Android)**
+- Duty with live GPS, today's stops, best order, directions
+- Photo proof and the name of who took the parcel
+- Works without internet and sends everything later
+
+**Customer (any browser)**
+- Live tracking link with arrival time, call button and star rating
+
+**Accounts and security**
+- Password reset by SMS, change password, accounts rest after ten wrong passwords
+- Unlock the phone app with fingerprint, face or PIN
+- Each company sees only its own data
+
+**Also**
+- Control panel at `/admin/` with dashboard, filters, search and export
+- Machine learning for arrival times and failure warnings, and AI that reads customer messages
+- English and Nepali
 
 ## Built with
 
 | Part | Technology |
 |---|---|
 | Mobile app | React Native, Expo, TypeScript, Expo Router, TanStack Query, Zustand, SQLite |
-| Backend | Python, Django, Django REST Framework, Django Channels, JWT |
+| Backend | Python, Django, Django REST Framework, Django Channels, JWT, Unfold |
 | Data | PostgreSQL and Redis (SQLite for local development) |
 | AI | Linear models trained in plain Python, Claude API (optional) |
 | Maps | Leaflet and OpenStreetMap, no API key needed |
@@ -54,7 +74,7 @@ You need [Python](https://www.python.org/downloads/) 3.12 or newer, [Node.js](ht
 
 ### Quick start on Windows
 
-Double-click **`setup.bat`** once, then **`start.bat`** whenever you want to run it. In VS Code, open the project folder and press `Ctrl+Shift+B`.
+Double-click **`setup.bat`** once, then **`start.bat`** whenever you want to run it. **`setup-postgres.bat`** moves it from SQLite to PostgreSQL. In VS Code, open the project folder and press `Ctrl+Shift+B`.
 
 To do it by hand, or on macOS and Linux, follow the steps below.
 
@@ -180,10 +200,9 @@ cd mobile && npm test && npm run typecheck
 
 ## Before real use
 
-- Set `DEBUG=0`, a random `SECRET_KEY`, `ALLOWED_HOSTS` and HTTPS (Caddy or nginx in front, passing `X-Forwarded-Proto` and WebSockets).
+- Follow the checklist in [Deploy to the cloud](docs/DEPLOY.md).
 - OpenStreetMap's public tiles are for light use. For a busy app, set `EXPO_PUBLIC_TILE_URL` and `MAP_TILE_URL` to a tile provider.
 - Have a native speaker read the Nepali text.
-- There is no "forgot password" yet. A dispatcher can reset a driver; reset a dispatcher in `/admin/`.
 - Android phones from some makers stop background apps. Drivers may need to turn off battery saving for Chalak.
 
 ## Author

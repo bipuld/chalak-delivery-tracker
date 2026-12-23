@@ -1,0 +1,19 @@
+# On a server: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Caddy gets and renews the HTTPS certificate for DOMAIN by itself.
+services:
+  api:
+    ports: !reset []
+    environment:
+      DEBUG: "0"
+      ALLOWED_HOSTS: ${DOMAIN:?Set DOMAIN in .env}
+      CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+      NUM_PROXIES: "1"
+  caddy:
+    image: caddy:2-alpine
+    command: caddy reverse-proxy --from ${DOMAIN} --to api:8000
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+    depends_on: [api]
+    restart: unless-stopped
+volumes:
+  caddy:

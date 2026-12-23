@@ -7,6 +7,7 @@ import { request } from '@/lib/api';
 import { shareCsv } from '@/lib/exportCsv';
 import { digits, distance, isoDay, money, useLang, useT } from '@/lib/i18n';
 import { useReport } from '@/lib/queries';
+import { useWide } from '@/lib/wide';
 import type { Report } from '@/lib/types';
 
 export default function Reports() {
@@ -16,6 +17,7 @@ export default function Reports() {
   const to = isoDay();
   const { data, isPending, error, refetch } = useReport(from, to);
   const save = useSave();
+  const wide = useWide();
 
   const exportCsv = () =>
     save.run(async () => {
@@ -25,7 +27,7 @@ export default function Reports() {
     });
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView contentContainerStyle={wide ? styles.widePage : styles.page}>
       <Choice value={days} onChange={setDays} options={[7, 14, 30].map((n) => ({ value: n, label: tr('report.days', { n }) }))} />
       {!data ? (
         <Blank loading={isPending} error={error} onRetry={refetch} />
@@ -68,7 +70,7 @@ export default function Reports() {
 
 function Total({ label, value }: { label: string; value: string }) {
   return (
-    <View style={{ width: '50%', paddingRight: 12 }}>
+    <View style={{ width: useWide() ? '25%' : '50%', paddingRight: 12 }}>
       <Text size="title" weight={700}>{value}</Text>
       <Text size="small" tint={color.soft}>{label}</Text>
     </View>

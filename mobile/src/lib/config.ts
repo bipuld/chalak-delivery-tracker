@@ -2,6 +2,8 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 function devServer() {
+  // A built web app is served by the backend itself, from the same address.
+  if (Platform.OS === 'web' && !__DEV__ && globalThis.location) return globalThis.location.origin;
   // The computer running Metro is also where the backend runs in development.
   const host =
     Platform.OS === 'web' ? globalThis.location?.hostname : Constants.expoConfig?.hostUri?.split(':')[0];

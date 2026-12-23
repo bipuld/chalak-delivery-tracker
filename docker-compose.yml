@@ -13,7 +13,7 @@ services:
   redis:
     image: redis:8-alpine
   api:
-    build: ./backend
+    build: .
     ports: ["8000:8000"]
     environment:
       DATABASE_URL: postgres://chalak:${POSTGRES_PASSWORD}@db:5432/chalak
@@ -26,6 +26,10 @@ services:
       NUM_PROXIES: ${NUM_PROXIES:-0}
       PUSH_ENABLED: ${PUSH_ENABLED:-0}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SPARROW_SMS_TOKEN: ${SPARROW_SMS_TOKEN:-}
+      SPARROW_SMS_FROM: ${SPARROW_SMS_FROM:-}
+      ADMIN_PHONE: ${ADMIN_PHONE:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }

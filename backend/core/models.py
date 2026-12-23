@@ -1,5 +1,6 @@
 import secrets
 import uuid
+from decimal import Decimal
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
@@ -20,6 +21,8 @@ class Company(models.Model):
     """One business. Every other record belongs to exactly one company."""
 
     name = models.CharField(max_length=120)
+    # Shown to customers on the tracking page.
+    phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -64,6 +67,11 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.name} ({self.phone})"
+
+    def get_full_name(self):
+        return self.name
+
+    get_short_name = get_full_name
 
 
 class Vehicle(models.Model):
@@ -115,6 +123,13 @@ class Delivery(models.Model):
     cod_amount = models.DecimalField(
         max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)]
     )
+    urgent = models.BooleanField(default=False)
+    scheduled_for = models.DateField(null=True, blank=True)
+    recipient_name = models.CharField(max_length=120, blank=True)  # who took the parcel
+    rating = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    rating_comment = models.CharField(max_length=500, blank=True)
     tracking_token = models.CharField(
         max_length=32, unique=True, default=tracking_token, editable=False
     )
@@ -151,6 +166,42 @@ class DeliveryEvent(models.Model):
         ordering = ["occurred_at", "id"]
 
 
+class Proof(models.Model):
+    """A photo from the door. Kept in the database, so any host works without file storage."""
+
+    delivery = models.OneToOneField(Delivery, on_delete=models.CASCADE, related_name="proof")
+    photo = models.BinaryField()  # JPEG, made small on the phone
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Photo for #{self.delivery_id}"
+
+
+class CashHandover(models.Model):
+    """Cash a driver gave to the office. What they still hold is collected minus handed over."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="handovers")
+    driver = models.ForeignKey(User, on_delete=models.PROTECT, related_name="handovers")
+    amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    note = models.CharField(max_length=255, blank=True)
+    received_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.driver.name}: {self.amount}"
+
+
+class ResetCode(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reset_codes")
+    code_hash = models.CharField(max_length=128)
+    tries = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class Trip(models.Model):
     """One stretch of duty. Location is only ever recorded inside a trip."""
 
@@ -161,6 +212,9 @@ class Trip(models.Model):
     started_at = models.DateTimeField()
     ended_at = models.DateTimeField(null=True, blank=True)
     distance_m = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.driver.name}, {timezone.localtime(self.started_at):%d %b %H:%M}"
 
     class Meta:
         ordering = ["-started_at"]

@@ -77,6 +77,10 @@ python manage.py runserver 0.0.0.0:8000
 
 `DEBUG` lasts only for the current terminal. Set it again in each new one.
 
+### PostgreSQL on Windows
+
+Run `setup-postgres.bat`. It installs PostgreSQL if needed, makes a database and account for Chalak, and writes the connection to `backend/.env`. Your SQLite data is not copied; the demo data is made again. Remove the `DATABASE_URL` line to go back.
+
 ### Option B: Docker with PostgreSQL and Redis
 
 Copy `.env.example` to `.env` in the project root, change the two secret values, and keep `DEBUG=1` on your own computer.
@@ -132,7 +136,7 @@ python manage.py simulate
 
 ## 6. Settings
 
-The backend reads environment variables. Docker Compose reads them from `.env`; `python manage.py` does not, so set them in the terminal.
+The backend reads environment variables. Docker Compose reads them from `.env` in the project folder, and `python manage.py` from `backend/.env`. Real environment variables win.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -147,6 +151,8 @@ The backend reads environment variables. Docker Compose reads them from `.env`; 
 | `PUSH_ENABLED` | `0` | `1` to send push notifications |
 | `ANTHROPIC_API_KEY` | none | Switches on reading customer messages. See [AI features](AI.md) |
 | `AI_MODEL` | `claude-haiku-5-5` | Model that reads the messages |
+| `SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM` | none | Password reset codes by SMS. With `DEBUG=1` the code is printed in the backend window instead |
+| `ADMIN_PHONE`, `ADMIN_PASSWORD` | none | First control panel account, in Docker |
 | `TIME_ZONE` | `Asia/Kathmandu` | Decides where each day starts in reports |
 | `MAP_TILE_URL` | OpenStreetMap | Map tiles for the customer page |
 
@@ -175,6 +181,12 @@ In Windows Command Prompt, write each command on one line and use `\"` inside th
 |---|---|---|
 | `POST /api/auth/register/` | anyone | Create a company and its first dispatcher |
 | `POST /api/auth/login/`, `refresh/`, `logout/` | anyone | Sessions |
+| `POST /api/auth/forgot/`, `reset/`, `change-password/` | anyone, signed in for the last | Passwords |
+| `GET /api/overview/` | dispatcher | Today at a glance |
+| `/api/cash/` | dispatcher (drivers see their own) | Cash held and handovers |
+| `POST /api/deliveries/import/` | dispatcher | Many deliveries from CSV |
+| `GET /api/deliveries/{id}/photo/` | dispatcher, own driver | Photo proof |
+| `POST /api/track/{token}/rate/` | anyone with the link | Stars from the customer |
 | `GET, PATCH /api/me/` | everyone | Own name and language |
 | `/api/drivers/` | dispatcher | List, add and change drivers |
 | `/api/vehicles/` | dispatcher (drivers can list) | Vehicles |
@@ -201,6 +213,7 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 | Add a field | `core/models.py`, `core/serializers.py`, then `makemigrations` and `migrate` |
 | Add an endpoint | `core/views.py` and `core/urls.py` |
 | Change what the predictions look at | `core/ml.py`, then `train_models` |
+| Change the control panel | `core/admin.py` |
 | Change notification wording | `core/notify.py` |
 | Add a screen | A new file in `mobile/src/app/`, and `_layout.tsx` to say who may open it |
 | Change or add text | `mobile/src/lib/i18n.ts`, in both languages |

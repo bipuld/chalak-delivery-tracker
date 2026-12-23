@@ -4,8 +4,8 @@ import { FlatList, Linking, Platform, Pressable, RefreshControl, View } from 're
 import { DeliveryRow } from '@/components/DeliveryRow';
 import { Blank, Button, Notice, Plate, Text, color, confirm } from '@/components/ui';
 import { useSession } from '@/lib/api';
-import { digits, distance, useT, type Key } from '@/lib/i18n';
-import { useMyDeliveries, useVehicles } from '@/lib/queries';
+import { digits, distance, money, useT, type Key } from '@/lib/i18n';
+import { useMyCash, useMyDeliveries, useVehicles } from '@/lib/queries';
 import { bestOrder, routeLength } from '@/lib/route';
 import { useSync } from '@/lib/sync';
 import { endDuty, startDuty, useDuty } from '@/lib/tracking';
@@ -17,7 +17,8 @@ export default function Today() {
   const tr = useT();
   const mine = useMyDeliveries();
   const { waiting, problems } = useSync();
-  const list = [...(mine.data ?? [])].sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || a.id - b.id);
+  const held = useMyCash().data?.held;
+  const list = [...(mine.data ?? [])].sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || Number(b.urgent) - Number(a.urgent) || a.id - b.id);
   const [plan, setPlan] = useState<Plan | null>(null);
   if (plan) list.sort((a, b) => place(plan, a) - place(plan, b));
   const canPlan = list.filter((d) => d.lat != null && order[d.status] != null).length > 1;
@@ -41,6 +42,15 @@ export default function Today() {
               />
             )}
             {waiting > 5 && <Notice text={tr('duty.waiting', { n: waiting })} />}
+            {Number(held) > 0 && (
+              <View style={{ backgroundColor: color.white, borderRadius: 12, padding: 14 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <Text weight={600} style={{ flex: 1 }}>{tr('cash.mine')}</Text>
+                  <Text size="big" weight={700}>{money(held!)}</Text>
+                </View>
+                <Text size="small" tint={color.soft}>{tr('cash.mineHint')}</Text>
+              </View>
+            )}
             <Text size="big" weight={600} accessibilityRole="header">{tr('duty.list')}</Text>
             {plan && (
               <Notice

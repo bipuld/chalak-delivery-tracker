@@ -1,0 +1,191 @@
+import base64
+import re
+import tempfile
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from unittest import mock
+
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from core import accounts
+from core.models import Delivery, Proof, User
+
+from .test_api import PW, Base, client
+
+JPEG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"x" * 50).decode()
+NEW = "brave-mountain-77"
+
+
+@override_settings(DEBUG=True)
+class PasswordTests(Base):
+    def forgot(self, phone="9822222222"):
+        with mock.patch.object(accounts, "send_sms") as sms:
+            self.assertEqual(client().post("/api/auth/forgot/", {"phone": phone}, format="json").status_code, 204)
+        return re.search(r"\d{6}", sms.call_args.args[1]).group() if sms.called else None
+
+    def reset(self, code, password=NEW, phone="9822222222"):
+        return client().post("/api/auth/reset/", {"phone": phone, "code": code, "password": password}, format="json")
+
+    def test_reset_by_sms(self):
+        self.assertIsNone(self.forgot("9800000000"))  # no such account, same answer
+        code = self.forgot()
+        self.assertEqual(self.reset(code, "123").status_code, 400)
+        wrong = "000000" if code != "000000" else "111111"
+        self.assertEqual(self.reset(wrong).status_code, 400)
+        r = self.reset(code)
+        self.assertEqual((r.status_code, r.data["user"]["name"]), (200, "Dri"))
+        self.driver.refresh_from_db()
+        self.assertTrue(self.driver.check_password(NEW))
+        self.assertEqual(self.reset(code).status_code, 400)  # once only
+
+    def test_code_limits(self):
+        code = self.forgot()
+        wrong = "000000" if code != "000000" else "111111"
+        for _ in range(5):
+            self.reset(wrong)
+        cache.clear()
+        self.assertEqual(self.reset(code).status_code, 400)
+        self.forgot(), self.forgot()
+        cache.clear()
+        self.assertIsNone(self.forgot())  # three an hour
+        self.driver.reset_codes.update(created_at=timezone.now() - timedelta(minutes=11))
+        self.assertIsNone(accounts.use_code("9822222222", code))
+
+    def test_change_password_signs_out_others(self):
+        login = lambda pw: client().post("/api/auth/login/", {"phone": "9822222222", "password": pw}, format="json")
+        old, c = client(), client()
+        old.credentials(HTTP_AUTHORIZATION=f"Bearer {login(PW).data['access']}")
+        c.credentials(HTTP_AUTHORIZATION=f"Bearer {login(PW).data['access']}")
+        self.assertEqual(c.post("/api/auth/change-password/", {"old": "x", "new": NEW}, format="json").status_code, 400)
+        r = c.post("/api/auth/change-password/", {"old": PW, "new": NEW}, format="json")
+        c.credentials(HTTP_AUTHORIZATION=f"Bearer {r.data['access']}")
+        self.assertEqual((c.get("/api/me/").status_code, old.get("/api/me/").status_code), (200, 401))
+
+    def test_account_rests_after_ten_wrong_passwords(self):
+        for _ in range(10):
+            self.assertFalse(self.client.login(username="9822222222", password="no"))
+        self.assertFalse(self.client.login(username="9822222222", password=PW))
+        r = client().post("/api/auth/login/", {"phone": "9822222222", "password": PW}, format="json")
+        self.assertEqual(r.status_code, 429)
+        self.assertTrue(self.client.login(username="9811111111", password=PW))
+
+    def test_no_sms_service_on_a_server(self):
+        with override_settings(DEBUG=False):
+            self.assertFalse(client().get("/api/auth/options/").data["sms_reset"])
+            self.assertEqual(client().post("/api/auth/forgot/", {"phone": "9822222222"}, format="json").status_code, 503)
+
+
+class DeliveryFeatureTests(Base):
+    def deliver(self, **kw):
+        pk = self.new_delivery(driver=self.driver.pk, **kw)
+        self.assertEqual(self.sync(self.op("status", delivery=pk, status="delivered", recipient="Guard")), ["ok"])
+        return pk
+
+    def test_photo_and_recipient(self):
+        pk = self.new_delivery(driver=self.driver.pk)
+        self.assertEqual(self.sync(self.op("proof", delivery=pk, photo=JPEG)), ["not_yours"])
+        ops = [self.op("status", delivery=pk, status="delivered", recipient="Guard"), self.op("proof", delivery=pk, photo=JPEG)]
+        self.assertEqual(self.sync(*ops) + self.sync(*ops), ["ok"] * 4)
+        self.assertEqual(self.sync(self.op("proof", delivery=pk, photo=base64.b64encode(b"<svg>").decode())), ["invalid"])
+        self.assertEqual(self.sync(self.op("proof", delivery=pk, photo=JPEG), who=self.driver2), ["not_yours"])
+        d = self.b.get(f"/api/deliveries/{pk}/").data
+        self.assertEqual((d["has_photo"], d["recipient_name"]), (True, "Guard"))
+        r = self.b.get(f"/api/deliveries/{pk}/photo/")
+        self.assertEqual((r["Content-Type"], r.content[:3]), ("image/jpeg", b"\xff\xd8\xff"))
+        self.assertEqual(client(self.stranger).get(f"/api/deliveries/{pk}/photo/").status_code, 404)
+        self.assertEqual(client(self.driver2).get(f"/api/deliveries/{pk}/photo/").status_code, 404)
+
+    def test_cash_handover(self):
+        self.deliver(cod_amount="500")
+        self.assertEqual(self.d.get("/api/cash/").data["held"], "500.00")
+        give = lambda amount, who=None, driver=None: (who or self.b).post("/api/cash/", {"driver": driver or self.driver.pk, "amount": amount}, format="json")
+        self.assertEqual(give("600").status_code, 400)
+        self.assertEqual(give("-5").status_code, 400)
+        self.assertEqual(give("300", who=self.d).status_code, 403)
+        self.assertEqual(give("1", driver=self.their_driver.pk).status_code, 400)
+        self.assertEqual(give("300").status_code, 201)
+        row = next(d for d in self.b.get("/api/cash/").data["drivers"] if d["id"] == self.driver.pk)
+        self.assertEqual(row["held"], "200.00")
+        self.assertEqual(self.b.get("/api/overview/").data["cash_held"], "200.00")
+
+    def test_rating_once_and_only_after_delivery(self):
+        pk = self.new_delivery(driver=self.driver.pk)
+        url = f"/api/track/{Delivery.objects.get(pk=pk).tracking_token}/rate/"
+        rate = lambda stars: client().post(url, {"stars": stars, "comment": "Good"}, format="json").status_code
+        self.assertEqual(rate(5), 400)
+        self.sync(self.op("status", delivery=pk, status="delivered"))
+        self.assertEqual([rate(6), rate(4), rate(1)], [400, 204, 400])
+        self.assertEqual(self.b.get(f"/api/deliveries/{pk}/").data["rating"], 4)
+
+    def test_overview_order_and_customers(self):
+        today = timezone.localdate()
+        a = self.new_delivery(customer_name="Plain")
+        b = self.new_delivery(customer_name="Hurry", urgent=True)
+        late = self.new_delivery(driver=self.driver.pk, scheduled_for=str(today - timedelta(days=1)))
+        self.new_delivery(customer_name="Next week", scheduled_for=str(today + timedelta(days=7)))
+        o = self.b.get("/api/overview/").data
+        self.assertEqual((o["open"], o["unassigned"], o["late"]), (4, 2, 1))
+        self.assertEqual([(x["id"], x["reason"]) for x in o["attention"]], [(late, "late"), (b, "unassigned"), (a, "unassigned")])
+        self.assertEqual(self.b.get("/api/deliveries/?status=open").data["results"][0]["id"], b)
+        self.assertEqual([c["customer_name"] for c in self.b.get("/api/customers/?search=hur").data], ["Hurry"])
+        self.assertEqual(client(self.stranger).get("/api/customers/?search=hur").data, [])
+        self.assertEqual(self.d.get("/api/overview/").status_code, 403)
+
+    def test_import(self):
+        send = lambda text, **kw: self.b.post("/api/deliveries/import/", {"csv": text, **kw}, format="json")
+        good = "\ufeffName,Phone,Address,Cash,Urgent\nMaya,98-0000 0001,Chowk,\"1,500\",yes\n\nHari,9800000002,Tole,,\n"
+        self.assertEqual(send(good, check_only=True).data, {"count": 2})
+        self.assertFalse(Delivery.objects.exists())
+        self.assertEqual(send(good).data, {"count": 2})
+        d = Delivery.objects.get(customer_name="Maya")
+        self.assertEqual((d.customer_phone, d.cod_amount, d.urgent, d.company), ("9800000001", Decimal(1500), True, self.co))
+        r = send("name,phone,address\nA,12,x\nB,9800000003,y\n")
+        self.assertEqual((r.status_code, r.data["errors"][0]["row"]), (400, 2))
+        self.assertEqual(Delivery.objects.count(), 2)
+        self.assertIn("Missing", send("name\nA\n").data["errors"][0]["message"])
+
+    def test_web_app_is_served_beside_the_api(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "index.html").write_text("<title>app</title>")
+            with override_settings(WEB_APP=Path(folder)):
+                self.assertContains(self.client.get("/deliveries"), "app")
+                self.assertContains(self.client.get("/delivery/5"), "app")
+                self.assertEqual(self.client.get("/api/nothing/").status_code, 404)
+
+
+class AdminTests(Base):
+    def test_every_page_opens_and_actions_work(self):
+        with override_settings(DEBUG=True):
+            call_command("seed", verbosity=0, stdout=mock.MagicMock())
+        root = User.objects.create_superuser("9899999999", PW, name="Root")
+        self.client.force_login(root)
+        self.assertContains(self.client.get("/admin/"), "Last 14 days")
+        d = Delivery.objects.filter(status="delivered").first()
+        Proof.objects.create(delivery=d, photo=b"\xff\xd8\xff")
+        from django.contrib import admin as site
+        for model in site.site._registry:
+            if model._meta.app_label != "core":
+                continue
+            page = f"admin:core_{model._meta.model_name}"
+            self.assertEqual(self.client.get(reverse(f"{page}_changelist")).status_code, 200, page)
+            obj = d if model is Delivery else model.objects.first()
+            if obj:
+                self.assertEqual(self.client.get(reverse(f"{page}_change", args=[obj.pk])).status_code, 200, page)
+        self.assertEqual(self.client.get(reverse("admin:core_user_add")).status_code, 200)
+        open_one = Delivery.objects.filter(status="assigned").first()
+        url = reverse("admin:core_delivery_changelist")
+        self.client.post(url, {"action": "cancel_selected", "_selected_action": [open_one.pk]})
+        open_one.refresh_from_db()
+        self.assertEqual(open_one.status, "cancelled")
+        self.assertTrue(open_one.driver.notifications.filter(kind="cancelled", delivery=open_one).exists())
+        r = self.client.post(url, {"action": "export_csv", "_selected_action": [d.pk]})
+        self.assertIn(str(d.pk), r.content.decode("utf-8-sig"))
+
+    def test_only_staff(self):
+        self.client.force_login(self.boss)
+        self.assertEqual(self.client.get("/admin/").status_code, 302)
