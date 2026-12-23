@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -10,6 +11,27 @@ function devServer() {
   return `http://${host ?? 'localhost'}:8000`;
 }
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || devServer()).replace(/\/+$/, '');
+const FIXED = process.env.EXPO_PUBLIC_API_URL;
+/** A test build has no server built in: the person types the address once, on the sign-in screen. */
+export const canChooseServer = Platform.OS !== 'web' && !__DEV__ && !FIXED;
+export let API_URL = (FIXED || devServer()).replace(/\/+$/, '');
+
+export async function loadServer() {
+  if (canChooseServer) API_URL = (await AsyncStorage.getItem('server')) || API_URL;
+}
+/** Accepts 192.168.1.5 as well as a full address. False if no Chalak server answers there. */
+export async function chooseServer(typed: string) {
+  let url = typed.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//.test(url)) url = /^[\d.]+(:\d+)?$/.test(url) ? `http://${url}${url.includes(':') ? '' : ':8000'}` : `https://${url}`;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 8000);
+  const ok = await fetch(`${url}/healthz`, { signal: stop.signal }).then((r) => r.json()).then((r) => r.ok === true).catch(() => false);
+  clearTimeout(timer);
+  if (ok) {
+    API_URL = url;
+    await AsyncStorage.setItem('server', url);
+  }
+  return ok;
+}
 export const TILE_URL =
   process.env.EXPO_PUBLIC_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';

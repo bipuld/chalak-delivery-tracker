@@ -8,6 +8,7 @@ import { drop, markRead, open, say, typing, useMessages, useTyping } from '@/lib
 import { clock, day, useT, when } from '@/lib/i18n';
 import { pickMedia, type Source } from '@/lib/photo';
 import { useColors } from '@/lib/theme';
+import { toast } from '@/lib/toasts';
 import type { ChatInfo, ChatMessage } from '@/lib/types';
 import { Media } from './Media';
 import { Avatar, Blank, Button, Icon, IconButton, Notice, Text, confirm, useFont } from './ui';
@@ -86,7 +87,10 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
   // What is written becomes the words under the photo or video.
   const attach = async (source: Source) => {
     setChoosing(false);
-    const file = await pickMedia(source).catch(() => null);
+    const file = await pickMedia(source).catch(() => {
+      toast(tr('chat.cannotOpen'), tr('chat.cannotOpenHint'));
+      return null;
+    });
     setDenied(file === 'denied');
     if (!file || file === 'denied') return;
     setText('');

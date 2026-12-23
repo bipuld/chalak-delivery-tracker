@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Field, Notice, PasswordField, Text, errorText, useStyles } from '@/components/ui';
 import { ApiError, api, startSession } from '@/lib/api';
+import { API_URL, canChooseServer, chooseServer } from '@/lib/config';
 import { setLang, useLang, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
 import { useColors } from '@/lib/theme';
@@ -69,6 +70,7 @@ export default function Login() {
                 <Notice tone="bad" text={loginError(error, tr)} />
               )}
               <Button label={tr('login.go')} onPress={go} busy={busy} disabled={!phone || !password} />
+              {canChooseServer && <Server />}
               <Link href="/forgot" asChild>
                 <Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
                   <Text weight={600} style={{ textDecorationLine: 'underline' }}>{tr('login.forgot')}</Text>
@@ -92,4 +94,23 @@ function loginError(e: unknown, tr: ReturnType<typeof useT>) {
   if (e instanceof ApiError && e.status === 401) return tr('login.wrong');
   if (e instanceof ApiError && e.field('detail')?.startsWith('Too many wrong')) return tr('login.locked');
   return errorText(e);
+}
+
+/** Only in a test build: which computer or server to use. */
+function Server() {
+  const tr = useT();
+  const [url, setUrl] = useState(API_URL.includes('localhost') ? '' : API_URL);
+  const [state, setState] = useState<'' | 'busy' | 'ok' | 'bad'>('');
+  const save = async () => {
+    setState('busy');
+    setState((await chooseServer(url)) ? 'ok' : 'bad');
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <Field label={tr('server.label')} hint={tr('server.hint')} value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+      {state === 'ok' && <Notice text={tr('server.ok')} />}
+      {state === 'bad' && <Notice tone="bad" text={tr('server.bad')} />}
+      <Button kind="plain" label={tr('server.use')} busy={state === 'busy'} disabled={!url.trim()} onPress={() => void save()} />
+    </View>
+  );
 }

@@ -5,6 +5,7 @@ import { answer, decline, hangUp, useCall } from '@/lib/calls';
 import { useSession } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
+import { toast } from '@/lib/toasts';
 import { useWide } from '@/lib/wide';
 import { CallFrame } from './CallFrame';
 import { Avatar, Button, Text } from './ui';
@@ -39,7 +40,13 @@ export function CallLayer() {
     <View style={[{ position: 'absolute', zIndex: 60, backgroundColor: color.sign }, place]} accessibilityViewIsModal>
       {/* Loaded while it still rings, so the two are connected sooner after answering. */}
       <View style={talking && start ? { flex: 1 } : { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}>
-        <CallFrame key={call.id} call={call.id} start={start} onEnd={() => void hangUp()} />
+        <CallFrame
+          key={call.id} call={call.id} video={call.video} start={start} onEnd={() => void hangUp()}
+          onDenied={() => {
+            toast(tr('call.cannot'), tr('call.denied'));
+            void hangUp();
+          }}
+        />
       </View>
       {!(talking && start) && (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28 }}>

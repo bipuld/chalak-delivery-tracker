@@ -11,6 +11,7 @@ from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
+from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.db.models import Q
@@ -168,7 +169,7 @@ class CallConsumer(AsyncJsonWebsocketConsumer):
         if user is None or not await database_sync_to_async(self.may_join)(user, call_id):
             await self.close(code=4401)
             return
-        self.group = f"call_{call_id}"
+        self.group, self.name = f"call_{call_id}", user.name
         await self.channel_layer.group_add(self.group, self.channel_name)
         await self.accept()
         await self.relay({"kind": "hello"})
@@ -191,6 +192,8 @@ class CallConsumer(AsyncJsonWebsocketConsumer):
     async def receive_json(self, content, **kwargs):
         if isinstance(content, dict) and content.get("kind") in ("hello", "offer", "answer", "ice"):
             await self.relay(content)
+        elif settings.DEBUG and isinstance(content, dict) and content.get("kind") == "log":
+            print(f"  Call: {self.name} {str(content.get('what'))[:80]!r}", flush=True)
 
     async def relay(self, message):
         await self.channel_layer.group_send(

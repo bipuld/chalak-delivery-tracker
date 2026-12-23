@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState} from 'react';
 import { Linking, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
@@ -7,9 +7,9 @@ import { MAP_PAGE, toScript, type MapMessage, type MapProps } from './mapPage';
 import { useColors } from '@/lib/theme';
 
 // The base address gives map tiles a referrer, which OpenStreetMap asks for.
-const source = { html: MAP_PAGE, baseUrl: API_URL };
 
 export function Map({ markers, path, fitKey, onMarker, onPress, label }: MapProps) {
+  const [source] = useState(() => ({ html: MAP_PAGE, baseUrl: API_URL }));
   const { dark, map } = useColors();
   const view = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);

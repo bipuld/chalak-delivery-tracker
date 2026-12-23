@@ -19,7 +19,7 @@ async function media(video) {
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   if (video) {
     try { return await navigator.mediaDevices.getUserMedia({ audio, video: CAMERA() }); }
-    catch (e) { if (e.name === "NotAllowedError") throw e; } // no camera: go on with voice
+    catch { /* no camera, or not allowed: go on with voice */ }
   }
   return navigator.mediaDevices.getUserMedia({ audio });
 }
@@ -42,6 +42,7 @@ async function start(setup) {
   pc.onicecandidate = e => e.candidate && send({ kind: "ice", candidate: e.candidate });
   pc.onnegotiationneeded = offer;
   pc.onconnectionstatechange = () => {
+    note(pc.connectionState);
     if (pc.connectionState === "connected") { quality(); started ??= Date.now(); clearInterval(timer); timer = setInterval(tick, 1000); tick(); report("connected"); }
     if (pc.connectionState === "disconnected") { clearInterval(timer); state(text.again); }
     if (pc.connectionState === "failed") { clearInterval(timer); state(text.failed); if (!polite) pc.restartIce(); }
@@ -56,11 +57,14 @@ function join(ticket) {
   const mine = ws;
   ws.onclose = () => { if (ws === mine) lost(); };
   // Whoever joins second starts things off: the caller with an offer, the other side with a hello.
-  ws.onopen = () => offer();
+  ws.onopen = () => { note(`joined with ${stream.getTracks().map(t => t.kind).join(" and ")}`); offer(); };
   ws.onmessage = e => signal(JSON.parse(e.data));
 }
 const signal = m => { waiting.push(m); drain(); };
 const lost = () => { if (!closed) setTimeout(() => closed || report("ticket"), 1500); };
+
+// Goes to the server's own log during development, so a failed call can be understood. Never sound, picture or words.
+const note = what => send({ kind: "log", what });
 
 // Voice first: it gets through even when the picture has to wait.
 function quality() {
@@ -124,8 +128,9 @@ function buttons() {
 }
 $("mic").onclick = () => { const [a] = stream ? stream.getAudioTracks() : []; if (a) { a.enabled = !a.enabled; buttons(); } };
 async function newCamera() {
-  const v = (await navigator.mediaDevices.getUserMedia({ video: CAMERA() })).getVideoTracks()[0];
+  // Phones open one camera at a time, so the old one is let go first.
   stream.getVideoTracks().forEach(t => { t.stop(); stream.removeTrack(t); });
+  const v = (await navigator.mediaDevices.getUserMedia({ video: CAMERA() })).getVideoTracks()[0];
   stream.addTrack(v);
   const slot = pc.getTransceivers().find(t => t.receiver.track.kind === "video");
   v.contentHint = "motion";
@@ -138,7 +143,7 @@ $("cam").onclick = async () => {
   const [v] = stream.getVideoTracks();
   if (v) { v.enabled = !v.enabled; buttons(); } else await newCamera().catch(() => {});
 };
-$("flip").onclick = async () => { facing = facing === "user" ? "environment" : "user"; await newCamera().catch(() => { facing = "user"; }); };
+$("flip").onclick = async () => { facing = facing === "user" ? "environment" : "user"; try { await newCamera(); } catch { facing = facing === "user" ? "environment" : "user"; await newCamera().catch(buttons); } };
 function stop() {
   closed = true; clearInterval(timer);
   stream && stream.getTracks().forEach(t => t.stop());
@@ -155,5 +160,5 @@ window.addEventListener("message", e => {
 });
 // Another network, such as from Wi-Fi to mobile data: find a new path at once.
 window.addEventListener("online", () => pc && offer());
-Object.assign(window, { chalakStart: start, chalakOpen: () => pc && offer(), chalakSignal: signal, chalakLost: lost, chalakTicket: join });
+Object.assign(window, { chalakStart: start, chalakOpen: () => { if (pc) { note(`joined with ${stream.getTracks().map(t => t.kind).join(" and ")}`); offer(); } }, chalakSignal: signal, chalakLost: lost, chalakTicket: join });
 report("ready");

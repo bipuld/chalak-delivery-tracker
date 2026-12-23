@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { API_URL } from './config';
+import { API_URL, loadServer } from './config';
 import { sendFile } from './sendFile';
 import { deleteSecret, getSecret, setSecret } from './secure';
 import type { User } from './types';
@@ -18,6 +18,7 @@ let loading: Promise<void> | null = null;
 export function loadSession() {
   loading ??= (async () => {
     try {
+      await loadServer();
       const [t, u] = await Promise.all([getSecret('tokens'), getSecret('user')]);
       if (t && u) {
         tokens = JSON.parse(t);

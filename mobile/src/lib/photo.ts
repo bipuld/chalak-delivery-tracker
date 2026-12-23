@@ -1,6 +1,9 @@
+import { randomUUID } from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
+import { cacheDirectory, copyAsync } from 'expo-file-system/legacy';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 const LIMIT = 850_000; // base64 characters the server accepts, with a margin
 
@@ -25,9 +28,17 @@ export type Source = 'camera' | 'film' | 'library' | 'file';
 /** A photo or video for a message: null if nothing was chosen. */
 export async function pickMedia(source: Source): Promise<Picked | null | 'denied'> {
   if (source === 'file') {
-    const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+    const android = Platform.OS === 'android';
+    const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: !android });
     const f = r.canceled ? undefined : r.assets[0];
-    return f ? { kind: 'file', uri: f.uri, width: 0, height: 0, seconds: 0, name: f.name, size: f.size ?? 0 } : null;
+    if (!f) return null;
+    let uri = f.uri;
+    if (android) {
+      // The picker's own copy lies where the app may not read it inside Expo Go, so this makes one.
+      uri = `${cacheDirectory}${randomUUID()}`;
+      await copyAsync({ from: f.uri, to: uri });
+    }
+    return { kind: 'file', uri, width: 0, height: 0, seconds: 0, name: f.name, size: f.size ?? 0 };
   }
   if (source !== 'library' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return 'denied';
   const options: ImagePicker.ImagePickerOptions = {

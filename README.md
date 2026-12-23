@@ -149,6 +149,8 @@ API docs are at `/api/docs/` and the admin site is at `/admin/` (first run `pyth
 
 ## Put it on phones properly
 
+**Without an Expo account:** on GitHub open **Actions > Android test app > Run workflow**. After about 20 minutes the run has an APK to install. Type the address of your computer, such as `192.168.1.5`, on its sign-in screen.
+
 Two things do **not** work in Expo Go: sharing the position with the screen off, and push
 notifications on Android. They need your own build:
 
