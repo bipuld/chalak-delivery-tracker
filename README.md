@@ -36,14 +36,16 @@ All names and numbers are invented demo data.
 **Office (web, iOS, Android)**
 - Overview of today and a list of what needs attention
 - Live map that shows each vehicle as what it is (bicycle, scooter, motorbike, car, auto rickshaw, van, pickup, truck), where it is heading, and who drives it; tilts into 3D
+- "You are here" on every map and the name of the place on the home screen
 - Search for any place in Nepal: all 77 districts and their municipalities in English and Nepali, and streets and shops from OpenStreetMap
 - Deliveries: create, edit, import from CSV, urgent, planned day, assign, cancel
 - Drivers, vehicles, trips and routes
-- Cash: what each driver holds, and handovers
+- Cash without gaps: what each driver collected, gave and still has to give; the office counts and confirms, the driver can object, and every step is a line in a cash book that nobody can change
 - Reports with spreadsheet export
 
 **Driver (iOS, Android)**
 - Duty with live GPS, today's stops, best order, directions
+- The cash really paid at the door, with a reason when it differs, which the customer sees too
 - Photo proof and the name of who took the parcel
 - Works without internet and sends everything later
 

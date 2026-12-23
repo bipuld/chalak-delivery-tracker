@@ -2,6 +2,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native';
 
+import { goBack } from '@/lib/back';
 import { useSave } from '@/components/Form';
 import { DriverPick } from '@/components/DriverPick';
 import { driving, useMinute } from '@/components/FleetMap';
@@ -54,7 +55,8 @@ export default function DeliveryScreen() {
         {!!d.eta_minutes && d.status === 'on_the_way' && <Text size="big" weight={600}>{tr('delivery.eta', { n: d.eta_minutes })}</Text>}
         <Text size="title" weight={700} selectable>{d.address}</Text>
         <Text size="big">{d.customer_name}</Text>
-        <Text size="big" weight={600}>{cash ? tr('delivery.collect', { amount: money(d.cod_amount) }) : tr('delivery.paid')}</Text>
+        <Text size="big" weight={600}>{d.status === 'delivered' && d.cash_collected != null && cash ? tr('delivery.got', { amount: money(d.cash_collected), due: money(d.cod_amount) }) : cash ? tr('delivery.collect', { amount: money(d.cod_amount) }) : tr('delivery.paid')}</Text>
+        {!!d.cash_note && <Text>{d.cash_note}</Text>}
         {d.scheduled_for && <Text>{tr('delivery.for', { day: day(`${d.scheduled_for}T12:00:00`) })}</Text>}
         {!!d.recipient_name && <Text>{tr('delivery.tookIt', { name: d.recipient_name })}</Text>}
         {!!d.notes && <Notice text={d.notes} />}
@@ -151,15 +153,21 @@ function DriverActions({ d }: { d: Delivery }) {
   const [finishing, setFinishing] = useState(false);
   const [recipient, setRecipient] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
+  const [paid, setPaid] = useState(d.cod_amount.replace(/\.00$/, ''));
+  const [why, setWhy] = useState('');
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
   if (d.status !== 'assigned' && d.status !== 'on_the_way') return null;
+  const cash = Number(d.cod_amount) > 0;
+  const got = Number(paid.replace(/[,\s]/g, '') || NaN);
+  const full = got === Number(d.cod_amount);
+  const settled = !cash || (Number.isFinite(got) && got >= 0 && (full || !!why.trim()));
 
   async function mark(status: 'on_the_way' | 'delivered' | 'failed', note = '') {
     setBusy(true);
     try {
-      await markDelivery(d, status, note, recipient.trim(), photo);
-      if (status !== 'on_the_way') router.back();
+      await markDelivery(d, status, note, recipient.trim(), photo, status === 'delivered' && cash ? { cash: got.toFixed(2), cash_note: full ? '' : why.trim() } : undefined);
+      if (status !== 'on_the_way') goBack();
     } finally {
       setBusy(false);
       setAsking(false);
@@ -173,8 +181,7 @@ function DriverActions({ d }: { d: Delivery }) {
         <Button kind="plain" icon="arrow-left" label={tr('common.back')} onPress={() => setAsking(false)} />
       </Section>
     );
-  const cash = Number(d.cod_amount) > 0;
-  const deliveredLabel = cash ? tr('delivery.doneCash', { amount: money(d.cod_amount) }) : tr('delivery.done');
+  const deliveredLabel = cash ? tr('delivery.doneCash', { amount: money(Number.isFinite(got) ? got : 0) }) : tr('delivery.done');
   const snap = async () => {
     const p = await takePhoto().catch(() => null);
     setDenied(p === 'denied');
@@ -183,11 +190,17 @@ function DriverActions({ d }: { d: Delivery }) {
   if (finishing)
     return (
       <Section title={tr('delivery.finish')}>
+        {cash && (
+          <View style={{ gap: 10 }}>
+            <Field label={tr('delivery.paidHow', { amount: money(d.cod_amount) })} value={paid} onChangeText={setPaid} keyboardType="decimal-pad" style={{ fontSize: 24, minHeight: 62 }} />
+            {!full && <Field label={tr('delivery.paidWhy')} value={why} onChangeText={setWhy} maxLength={255} />}
+          </View>
+        )}
         <Field label={tr('delivery.recipient')} hint={tr('delivery.recipientHint')} value={recipient} onChangeText={setRecipient} maxLength={120} />
         {photo && <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} accessibilityLabel={tr('delivery.photoHave')} style={{ height: 180, borderRadius: 12 }} />}
         {denied && <Notice tone="bad" text={tr('delivery.photoDenied')} />}
         <Button kind="plain" icon="camera-outline" label={tr(photo ? 'delivery.photoAgain' : 'delivery.photo')} disabled={busy} onPress={() => void snap()} />
-        <Button icon="check" label={deliveredLabel} busy={busy} onPress={() => void mark('delivered')} />
+        <Button icon="check" label={deliveredLabel} busy={busy} disabled={!settled} onPress={() => void mark('delivered')} />
         <Button kind="plain" icon="arrow-left" label={tr('common.back')} disabled={busy} onPress={() => setFinishing(false)} />
       </Section>
     );

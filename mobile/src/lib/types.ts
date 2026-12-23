@@ -13,6 +13,7 @@ export interface Delivery {
   lat: number | null; lng: number | null; notes: string; cod_amount: string;
   created_at: string; closed_at: string | null; tracking_url: string;
   urgent: boolean; scheduled_for: string | null; recipient_name: string; rating: number | null; rating_comment: string;
+  cash_collected?: string | null; cash_note?: string;
   has_photo?: boolean;
   events?: DeliveryEvent[];
   eta_minutes?: number | null;
@@ -44,9 +45,22 @@ export interface Overview {
   on_duty: number; cash_held: string; rating: number | null; ratings: number;
   attention: { id: number; reason: 'failed' | 'late' | 'unassigned'; urgent: boolean; customer_name: string; address: string }[];
 }
-export interface Handover { id: number; driver: number; driver_name: string; amount: string; note: string; received_by_name: string; created_at: string }
-export interface Cash { drivers: { id: number; name: string; held: string }[]; history: Handover[] }
-export interface MyCash { held: string; history: Handover[] }
+export interface Handover {
+  id: number; driver: number; driver_name: string; amount: string; declared: string | null; note: string; reason: string; objection: string;
+  status: 'waiting' | 'confirmed' | 'rejected' | 'withdrawn' | 'void'; received_by_name: string; created_at: string; answered_at: string | null;
+}
+/** `collected` and `given` count since the driver last owed nothing. `free`: what is left to give apart from what waits for the office. */
+export interface CashPerson { id: number; name: string; active: boolean; held: string; collected: string; given: string; waiting: string; free: string }
+export interface CashLine {
+  id: number; kind: 'collected' | 'handed_over' | 'correction'; amount: string; left: string; note: string; created_at: string;
+  delivery: number | null; customer: string; by: string;
+}
+export interface Cash {
+  total: string; drivers: CashPerson[]; waiting: Handover[]; objections: Handover[]; history: Handover[];
+  today: { id: number; name: string; amount: string }[];
+}
+export interface MyCash extends CashPerson { history: Handover[] }
+export interface CashBook extends CashPerson { rows: CashLine[] }
 export interface Customer { customer_name: string; customer_phone: string; address: string; lat: number | null; lng: number | null }
 export type IdType = 'citizenship' | 'national_id' | 'passport';
 export type IdentityState = 'none' | 'pending' | 'verified' | 'rejected';

@@ -2,6 +2,7 @@
 places, streets and shops come from OpenStreetMap through Photon."""
 import json
 import logging
+import math
 import re
 import unicodedata
 import urllib.parse
@@ -13,6 +14,7 @@ from django.conf import settings
 from django.core.cache import cache
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -90,3 +92,50 @@ class PlacesView(APIView):
         if len(q) >= 3:
             rows += [p for p in outside(q) if not any(abs(p["lat"] - r["lat"]) + abs(p["lng"] - r["lng"]) < 0.02 and p["name"] == r["name"] for r in rows)]
         return Response(rows[: LIMIT + 4])
+
+
+def nearest(lat, lng):
+    """The local level whose middle is closest, from the list that comes with this server."""
+    scale = math.cos(math.radians(lat))
+    best = min(known(), key=lambda k: (k[2]["lat"] - lat) ** 2 + ((k[2]["lng"] - lng) * scale) ** 2)[2]
+    far = math.hypot(best["lat"] - lat, (best["lng"] - lng) * scale) * 111
+    return best if far < 40 else None
+
+
+def name_at(lat, lng):
+    """The place in words. The position leaves this server only to about a hundred metres."""
+    lat, lng = round(lat, 3), round(lng, 3)
+    key = f"place-at:{lat}:{lng}"
+    found = cache.get(key)
+    if found is not None:
+        return found
+    town = nearest(lat, lng)
+    found = {"name": town["name"], "name_ne": town["name_ne"], "area": town["area"]} if town else {}
+    keep = 24 * 3600
+    if settings.PLACES_URL:
+        try:
+            url = settings.PLACES_URL.rstrip("/").removesuffix("/api") + f"/reverse?lat={lat}&lon={lng}&lang=en"
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=4) as r:
+                p = (json.load(r)["features"] or [{}])[0].get("properties", {})
+            near = p.get("street") or p.get("locality") or p.get("district") or p.get("name")
+            area = p.get("city") or p.get("county") or found.get("name", "")
+            if near:
+                found = {"name": near, "name_ne": "", "area": "" if area == near else area}
+        except Exception as e:
+            log.warning("No place name: %s", type(e).__name__)
+            keep = 300
+    cache.set(key, found, keep)
+    return found
+
+
+class PlaceAtView(APIView):
+    """Where a position is, in words."""
+
+    permission_classes = [IsMember]
+    throttle_scope = "places"
+
+    @extend_schema(parameters=[OpenApiParameter("lat", float), OpenApiParameter("lng", float)], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        lat = serializers.FloatField(min_value=-90, max_value=90).run_validation(request.query_params.get("lat"))
+        lng = serializers.FloatField(min_value=-180, max_value=180).run_validation(request.query_params.get("lng"))
+        return Response(name_at(lat, lng))

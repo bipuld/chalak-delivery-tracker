@@ -8,7 +8,7 @@ from rest_framework import serializers
 
 from . import ml
 from .models import (
-    LAT, LNG, CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Proof, Trip, User, Vehicle,
+    LAT, LNG, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Proof, Trip, User, Vehicle,
 )
 from .notify import render
 
@@ -129,8 +129,9 @@ class DeliverySerializer(serializers.ModelSerializer):
             "id", "status", "driver", "driver_name", "customer_name", "customer_phone",
             "address", "lat", "lng", "notes", "cod_amount", "created_at", "closed_at",
             "tracking_url", "urgent", "scheduled_for", "recipient_name", "rating", "rating_comment",
+            "cash_collected", "cash_note",
         ]
-        read_only_fields = ["status", "closed_at", "recipient_name", "rating", "rating_comment"]
+        read_only_fields = ["status", "closed_at", "recipient_name", "rating", "rating_comment", "cash_collected", "cash_note"]
 
     def get_tracking_url(self, d) -> str:
         return self.context["request"].build_absolute_uri(f"/track/{d.tracking_token}/")
@@ -235,6 +236,9 @@ class StatusOp(serializers.Serializer):
     )
     note = serializers.CharField(max_length=255, allow_blank=True, default="")
     recipient = serializers.CharField(max_length=120, allow_blank=True, default="")
+    # What was really paid at the door. Apps from before this was asked send nothing: then it is the full price.
+    cash = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, allow_null=True, default=None)
+    cash_note = serializers.CharField(max_length=255, allow_blank=True, default="")
     lat = serializers.FloatField(min_value=-90, max_value=90, allow_null=True, default=None)
     lng = serializers.FloatField(min_value=-180, max_value=180, allow_null=True, default=None)
 
@@ -278,11 +282,3 @@ class CompanySerializer(serializers.ModelSerializer):
         fields = ["name", "phone", "require_verification"]
 
 
-class HandoverSerializer(serializers.ModelSerializer):
-    driver_name = serializers.CharField(source="driver.name", read_only=True)
-    received_by_name = serializers.CharField(source="received_by.name", read_only=True, default="")
-
-    class Meta:
-        model = CashHandover
-        fields = ["id", "driver", "driver_name", "amount", "note", "received_by_name", "created_at"]
-        read_only_fields = ["created_at"]

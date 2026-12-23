@@ -171,6 +171,9 @@ class Delivery(models.Model):
     cod_amount = models.DecimalField(
         max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)]
     )
+    # What the customer really paid, as the driver recorded it at the door.
+    cash_collected = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    cash_note = models.CharField(max_length=255, blank=True)
     urgent = models.BooleanField(default=False)
     scheduled_for = models.DateField(null=True, blank=True)
     recipient_name = models.CharField(max_length=120, blank=True)  # who took the parcel
@@ -226,17 +229,61 @@ class Proof(models.Model):
 
 
 class CashHandover(models.Model):
-    """Cash a driver gave to the office. What they still hold is collected minus handed over."""
+    """Cash a driver gives to the office. It counts only once the office has confirmed it."""
 
+    class Status(models.TextChoices):
+        WAITING = "waiting"
+        CONFIRMED = "confirmed"
+        REJECTED = "rejected"
+        WITHDRAWN = "withdrawn"
+        VOID = "void"
+
+    op_id = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="handovers")
     driver = models.ForeignKey(User, on_delete=models.PROTECT, related_name="handovers")
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    declared = models.DecimalField(max_digits=10, decimal_places=2, null=True)  # what the driver said, if the office counted less
+    status = models.CharField(max_length=9, choices=Status, default=Status.CONFIRMED)
     note = models.CharField(max_length=255, blank=True)
+    reason = models.CharField(max_length=255, blank=True)  # why it was refused, changed or taken back
+    objection = models.CharField(max_length=255, blank=True)  # the driver says this is not right
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
     received_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now)
+    answered_at = models.DateTimeField(null=True)
 
     class Meta:
         ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.driver.name}: {self.amount}"
+
+
+class CashEntry(models.Model):
+    """One line of a driver's cash. Lines are added, never changed: a mistake gets a line that puts it right."""
+
+    class Kind(models.TextChoices):
+        COLLECTED = "collected"
+        HANDED_OVER = "handed_over"
+        CORRECTION = "correction"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="cash_entries")
+    driver = models.ForeignKey(User, on_delete=models.PROTECT, related_name="cash_entries")
+    kind = models.CharField(max_length=11, choices=Kind)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)  # plus: the driver holds more; minus: less
+    delivery = models.ForeignKey(Delivery, on_delete=models.SET_NULL, null=True, related_name="+")
+    handover = models.ForeignKey(CashHandover, on_delete=models.PROTECT, null=True, related_name="entries")
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    note = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name_plural = "cash entries"
+        indexes = [models.Index(fields=["driver", "-id"])]
+        constraints = [
+            models.UniqueConstraint(fields=["delivery"], name="one_collection_per_delivery"),
+        ]
 
     def __str__(self):
         return f"{self.driver.name}: {self.amount}"
@@ -301,6 +348,15 @@ class Notification(models.Model):
         IDENTITY_OK = "identity_ok"
         IDENTITY_NO = "identity_no"
         RESET_ASK = "reset_ask"
+        CASH_GIVEN = "cash_given"
+        CASH_GOT = "cash_got"
+        CASH_OK = "cash_ok"
+        CASH_DIFF = "cash_diff"
+        CASH_NO = "cash_no"
+        CASH_VOID = "cash_void"
+        CASH_WRONG = "cash_wrong"
+        CASH_SETTLED = "cash_settled"
+        CASH_SHORT = "cash_short"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     kind = models.CharField(max_length=12, choices=Kind)

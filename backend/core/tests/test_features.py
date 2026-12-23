@@ -1,5 +1,6 @@
 import base64
 import json
+import uuid
 import re
 import tempfile
 import time
@@ -181,12 +182,63 @@ class DeliveryFeatureTests(Base):
         give = lambda amount, who=None, driver=None: (who or self.b).post("/api/cash/", {"driver": driver or self.driver.pk, "amount": amount}, format="json")
         self.assertEqual(give("600").status_code, 400)
         self.assertEqual(give("-5").status_code, 400)
-        self.assertEqual(give("300", who=self.d).status_code, 403)
+        self.assertEqual(give("300", who=self.d, driver=self.driver2.pk).status_code, 403)
         self.assertEqual(give("1", driver=self.their_driver.pk).status_code, 400)
         self.assertEqual(give("300").status_code, 201)
         row = next(d for d in self.b.get("/api/cash/").data["drivers"] if d["id"] == self.driver.pk)
         self.assertEqual(row["held"], "200.00")
         self.assertEqual(self.b.get("/api/overview/").data["cash_held"], "200.00")
+
+    def test_both_sides_agree_on_every_rupee(self):
+        self.deliver(cod_amount="20000")
+        send = lambda c, path, **body: c.post(f"/api/cash/{path}", body, format="json")
+        mine = lambda: {k: self.d.get("/api/cash/").data[k] for k in ("held", "waiting", "free", "given")}
+        op = str(uuid.uuid4())
+        first = send(self.d, "", amount="15000", op_id=op)
+        self.assertEqual((first.status_code, first.data["status"]), (201, "waiting"))
+        self.assertEqual(send(self.d, "", amount="15000", op_id=op).data["id"], first.data["id"])  # a second tap
+        self.assertEqual(mine(), {"held": "20000.00", "waiting": "15000.00", "free": "5000.00", "given": "0.00"})  # not given until received
+        self.assertEqual(send(self.d, "", amount="5001").status_code, 400)
+        self.assertEqual(send(self.b, "", driver=self.driver.pk, amount="6000").status_code, 400)
+        pk = first.data["id"]
+        for who, act in ((self.d, "confirm"), (self.d, "void"), (self.b, "withdraw"), (self.b, "object")):
+            self.assertEqual(send(who, f"{pk}/{act}/", reason="x").status_code, 403)
+        for who in (self.driver2, self.stranger):
+            self.assertEqual(send(client(who), f"{pk}/withdraw/").status_code, 404)
+        self.assertEqual(send(self.b, f"{pk}/confirm/", amount="20001").status_code, 400)
+        done = send(self.b, f"{pk}/confirm/", amount="14500")  # the office counted less
+        self.assertEqual((done.data["amount"], done.data["declared"]), ("14500.00", "15000.00"))
+        self.assertEqual(send(self.b, f"{pk}/confirm/").status_code, 409)  # only once
+        self.assertEqual(mine(), {"held": "5500.00", "waiting": "0.00", "free": "5500.00", "given": "14500.00"})
+        self.assertEqual(self.driver.notifications.first().params["left"], "5,500")
+        self.assertEqual(send(self.d, f"{pk}/object/").status_code, 400)  # needs a reason
+        send(self.d, f"{pk}/object/", reason="I gave 15000")
+        self.assertEqual(len(self.b.get("/api/cash/").data["objections"]), 1)
+        self.assertEqual(send(self.b, f"{pk}/void/").status_code, 400)
+        send(self.b, f"{pk}/void/", reason="Counted again")
+        self.assertEqual(mine()["held"], "20000.00")
+        self.assertEqual(send(self.b, "", driver=self.driver.pk, amount="15000").status_code, 201)
+        self.assertEqual(mine()["held"], "5000.00")
+        rows = self.b.get("/api/cash/ledger/", {"driver": self.driver.pk}).data["rows"]
+        self.assertEqual([r["left"] for r in rows], ["5000.00", "20000.00", "5500.00", "20000.00"])
+        self.assertEqual(client(self.stranger).get("/api/cash/ledger/", {"driver": self.driver.pk}).status_code, 404)
+        self.assertEqual(client(self.driver2).get("/api/cash/ledger/", {"driver": self.driver.pk}).data["rows"], [])  # only their own
+
+    def test_paying_less_at_the_door_and_later_changes(self):
+        pk = self.new_delivery(driver=self.driver.pk, cod_amount="700")
+        self.assertEqual(self.sync(self.op("status", delivery=pk, status="on_the_way"), self.op("status", delivery=pk, status="delivered", cash="500", cash_note="No change")), ["ok", "ok"])
+        self.assertEqual(self.d.get("/api/cash/").data["held"], "500.00")
+        self.assertIn("cash_short", self.boss.notifications.values_list("kind", flat=True))
+        Delivery.objects.filter(pk=pk).update(cod_amount=0, driver=None)  # whatever happens to the delivery later
+        self.assertEqual(self.d.get("/api/cash/").data["held"], "500.00")
+        token = Delivery.objects.get(pk=pk).tracking_token
+        self.assertEqual(client().get(f"/api/track/{token}/").data["paid"], "500.00")
+
+    def test_where_a_position_is(self):
+        with mock.patch("urllib.request.urlopen", side_effect=OSError):
+            self.assertEqual(self.d.get("/api/places/at/", {"lat": 27.71, "lng": 85.32}).data["name"], "Kathmandu")
+            self.assertEqual(self.d.get("/api/places/at/", {"lat": 0, "lng": 0}).data, {})
+            self.assertEqual(self.d.get("/api/places/at/", {"lat": "x", "lng": 0}).status_code, 400)
 
     def test_rating_once_and_only_after_delivery(self):
         pk = self.new_delivery(driver=self.driver.pk)

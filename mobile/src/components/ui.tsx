@@ -135,7 +135,7 @@ export function Field({ label, bare, hint, error, style, ...rest }: TextInputPro
         style={[
           {
             minHeight: 54, borderWidth: 2, borderRadius: 18, backgroundColor: color.card, paddingHorizontal: 17, color: color.text,
-            borderColor: error ? color.red : focused ? color.main : color.card, fontFamily: font(400), fontSize: 17,
+            borderColor: error ? color.red : focused ? color.main : color.line, fontFamily: font(400), fontSize: 17,
           },
           rest.multiline && { minHeight: 90, paddingTop: 13, textAlignVertical: 'top' as const },
           { outlineWidth: 0 }, style,

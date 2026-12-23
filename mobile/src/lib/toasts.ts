@@ -8,7 +8,7 @@ import { play } from './sounds';
 export interface Toast {
   id: number; title: string; body: string; go?: () => void;
   /** Who it is from, for the photo, and the conversation to answer in. */
-  person?: number | null; chat?: string; icon?: 'message' | 'package' | 'phone' | 'shield';
+  person?: number | null; chat?: string; icon?: 'message' | 'package' | 'phone' | 'shield' | 'cash';
   photo?: string; data?: PhoneNotice['data'];
 }
 let next = 1;

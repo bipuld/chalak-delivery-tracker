@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from core import geo
 from core.models import (
-    CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Message, Notification, Room, Trip, User, Vehicle,
+    CashEntry, CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Message, Notification, Room, Trip, User, Vehicle,
 )
 
 PASSWORD = "demo-chalak-1"
@@ -149,9 +149,19 @@ class Command(BaseCommand):
         for driver in drivers:
             done = company.deliveries.filter(driver=driver, status=S.DELIVERED)
             total = sum(d.cod_amount for d in done.filter(closed_at__lt=now - timedelta(days=2)))
+            old = now - timedelta(days=2)
+            for d in done.order_by("closed_at"):
+                Delivery.objects.filter(pk=d.pk).update(cash_collected=d.cod_amount)
+                if d.cod_amount:
+                    CashEntry.objects.create(
+                        company=company, driver=driver, kind="collected", amount=d.cod_amount, delivery=d, actor=driver, created_at=d.closed_at
+                    )
             if total:
-                CashHandover.objects.create(
-                    company=company, driver=driver, amount=total, received_by=boss, created_at=now - timedelta(days=2)
+                h = CashHandover.objects.create(
+                    company=company, driver=driver, amount=total, declared=total, received_by=boss, created_by=boss, created_at=old, answered_at=old
+                )
+                CashEntry.objects.create(
+                    company=company, driver=driver, kind="handed_over", amount=-total, handover=h, actor=boss, created_at=old
                 )
             for d in done:
                 if rng.random() < 0.3:

@@ -3,17 +3,18 @@ import { Linking, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { API_URL } from '@/lib/config';
-import { mapPage, toScript, type MapMessage, type MapProps } from './mapPage';
+import { mapPage, useOnMap, toScript, type MapMessage, type MapProps } from './mapPage';
 import { useT } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
 
 // The base address gives map tiles a referrer, which map services ask for.
 
-export function Map({ markers, path, fitKey, view: place, controls, follow, onMarker, onPress, label }: MapProps) {
+export function Map({ markers: given, path, fitKey, view: wish, controls, follow, onMarker, onPress, label }: MapProps) {
   const [source] = useState(() => ({ html: mapPage(), baseUrl: API_URL }));
   const { dark, map } = useColors();
   const tr = useT();
-  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.nepal'), deep: tr('map.deep'), none: tr('map.none') };
+  const { markers, view: place, onLocate } = useOnMap(given, wish);
+  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.nepal'), here: tr('here.show'), deep: tr('map.deep'), none: tr('map.none') };
   const view = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
   const state = toScript({ markers, path, fitKey, view: place, controls, follow, dark, text });
@@ -30,7 +31,8 @@ export function Map({ markers, path, fitKey, view: place, controls, follow, onMa
         onMessage={(e) => {
           const m: MapMessage = JSON.parse(e.nativeEvent.data);
           if (m.type === 'ready') setReady(true);
-          else if (m.type === 'marker') onMarker?.(m.id);
+          else if (m.type === 'locate') onLocate();
+          else if (m.type === 'marker') m.id !== 'you' && onMarker?.(m.id);
           else onPress?.(m.lat, m.lng);
         }}
         onShouldStartLoadWithRequest={({ url }) => {

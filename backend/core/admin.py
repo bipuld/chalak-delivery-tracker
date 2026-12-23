@@ -19,7 +19,7 @@ from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationFo
 
 from . import services
 from .models import (
-    Call, CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Notification, PredictionModel, Proof,
+    Call, CashEntry, CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Notification, PredictionModel, Proof,
     PushDevice, Trip, User, Vehicle,
 )
 from .views import csv_safe
@@ -45,7 +45,7 @@ def navigation(request):
             "title": "Work", "separator": True,
             "items": [
                 item("Deliveries", "package_2", "delivery"), item("Trips", "route", "trip"),
-                item("Cash handovers", "payments", "cashhandover"), item("Calls", "call", "call"),
+                item("Cash handovers", "payments", "cashhandover"), item("Cash ledger", "receipt_long", "cashentry"), item("Calls", "call", "call"),
             ],
         },
         {
@@ -73,7 +73,7 @@ def dashboard(request, context):
         open=Count("pk", filter=Q(status__in=Delivery.OPEN)),
         delivered=Count("pk", filter=Q(status=S.DELIVERED, closed_at__gte=start)),
         failed=Count("pk", filter=Q(status=S.FAILED, closed_at__gte=start)),
-        cash=Sum("cod_amount", filter=Q(status=S.DELIVERED, closed_at__gte=start)),
+        cash=Sum("cash_collected", filter=Q(status=S.DELIVERED, closed_at__gte=start)),
     )
     first = start - timedelta(days=13)
     by_day = {
@@ -319,11 +319,32 @@ class TripAdmin(NoAdd, ModelAdmin):
 class CashAdmin(NoAdd, ModelAdmin):
     """Handovers are recorded in the app, which checks the amount against what the driver holds."""
 
-    list_display = ["driver", "amount", "company", "received_by", "note", "created_at"]
+    list_display = ["driver", "amount", "status", "company", "received_by", "objection", "created_at"]
     list_filter = ["company", ("created_at", RangeDateTimeFilter)]
     list_filter_submit = True
     search_fields = ["driver__name", "note"]
-    readonly_fields = ["company", "driver", "amount", "received_by", "created_at"]
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(CashEntry)
+class CashEntryAdmin(NoAdd, ModelAdmin):
+    """The ledger. Nobody changes a line, not even here."""
+
+    list_display = ["created_at", "driver", "kind", "amount", "delivery", "actor", "note"]
+    list_filter = ["kind", "company", ("created_at", RangeDateTimeFilter)]
+    list_filter_submit = True
+    search_fields = ["driver__name", "note"]
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Call)

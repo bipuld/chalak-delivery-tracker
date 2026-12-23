@@ -2,18 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useT } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
-import { mapPage, type MapMessage, type MapProps } from './mapPage';
+import { mapPage, useOnMap, type MapMessage, type MapProps } from './mapPage';
 
-export function Map({ markers, path, fitKey, view: place, controls, follow, onMarker, onPress, label }: MapProps) {
+export function Map({ markers: given, path, fitKey, view: wish, controls, follow, onMarker, onPress, label }: MapProps) {
   const { dark, map } = useColors();
   const tr = useT();
-  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.nepal'), deep: tr('map.deep'), none: tr('map.none') };
+  const { markers, view: place, onLocate } = useOnMap(given, wish);
+  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.nepal'), here: tr('here.show'), deep: tr('map.deep'), none: tr('map.none') };
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const state = JSON.stringify({ markers, path, fitKey, view: place, controls, follow, dark, text });
-  const handlers = useRef({ onMarker, onPress });
+  const handlers = useRef({ onMarker, onPress, onLocate });
   useEffect(() => {
-    handlers.current = { onMarker, onPress };
+    handlers.current = { onMarker, onPress, onLocate };
   });
 
   useEffect(() => {
@@ -21,7 +22,8 @@ export function Map({ markers, path, fitKey, view: place, controls, follow, onMa
       if (e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return;
       const m: MapMessage = JSON.parse(e.data);
       if (m.type === 'ready') setReady(true);
-      else if (m.type === 'marker') handlers.current.onMarker?.(m.id);
+      else if (m.type === 'locate') handlers.current.onLocate();
+      else if (m.type === 'marker') m.id !== 'you' && handlers.current.onMarker?.(m.id);
       else handlers.current.onPress?.(m.lat, m.lng);
     };
     window.addEventListener('message', listen);

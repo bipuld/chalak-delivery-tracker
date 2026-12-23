@@ -59,13 +59,14 @@ export default function Today() {
             {waiting > 5 && <Notice text={tr('duty.waiting', { n: waiting })} />}
             {next && <NextStop d={next} />}
             {Number(held) > 0 && (
-              <View style={{ backgroundColor: color.sky, borderRadius: 26, padding: 18 }}>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/cash')} style={({ pressed }) => ({ backgroundColor: color.sky, borderRadius: 28, padding: 18, gap: 4, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <Text weight={600} tint={color.onTile} style={{ flex: 1 }}>{tr('cash.mine')}</Text>
                   <Text size="title" weight={800} tint={color.onTile}>{money(held!)}</Text>
+                  <Icon name="chevron-right" tint={color.onTile} />
                 </View>
                 <Text size="small" tint={color.onTile}>{tr('cash.mineHint')}</Text>
-              </View>
+              </Pressable>
             )}
             {rest.length > 0 && <Text size="big" weight={700} accessibilityRole="header">{tr('today.more')}</Text>}
             {plan && (

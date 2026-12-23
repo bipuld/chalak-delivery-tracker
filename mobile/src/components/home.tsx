@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/lib/api';
 import { useChats } from '@/lib/chat';
+import { locate, useHere, useMyPlace, usePlaceName } from '@/lib/here';
 import { digits, today, useT, type Key } from '@/lib/i18n';
 import { useWeather, type Weather } from '@/lib/queries';
 import { useColors, type Colors } from '@/lib/theme';
@@ -88,6 +89,8 @@ export function Greeting({ children }: { children?: ReactNode }) {
           <Text weight={800} tint={ink} numberOfLines={1} accessibilityRole="header" style={{ fontSize: wide ? 50 : 38, lineHeight: wide ? 64 : 50, letterSpacing: -1.2 }}>{user?.name.split(' ')[0]}</Text>
           </View>
         </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Where phase={phase} />
         {w && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: phase === 'night' ? '#FFFFFF24' : '#FFFFFF8C', borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8 }}>
             <Icon name={weatherIcon[w.kind][phase === 'night' ? 1 : 0]} size={22} tint={ink} />
@@ -95,9 +98,28 @@ export function Greeting({ children }: { children?: ReactNode }) {
             <Text size="small" weight={600} tint={ink}>{tr(`weather.${w.kind}`)}</Text>
           </View>
         )}
+        </View>
         {children}
       </View>
     </Sky>
+  );
+}
+
+/** The place where this person is now, in words. One tap finds it. */
+function Where({ phase }: { phase: Phase }) {
+  const tr = useT();
+  const here = useMyPlace();
+  const name = usePlaceName(here);
+  const { busy, denied } = useHere();
+  const ink = inkOf(phase);
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={name ? tr('here.at', { place: name }) : tr('here.show')} onPress={() => void locate(true)}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 7, maxWidth: '100%', backgroundColor: phase === 'night' ? '#FFFFFF24' : '#FFFFFF8C', borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8, opacity: pressed ? 0.7 : 1 })}
+    >
+      <Icon name={here ? 'map-marker' : 'crosshairs-gps'} size={20} tint={ink} />
+      <Text size="small" weight={600} tint={ink} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 24 }}>{busy && !name ? tr('here.finding') : name ?? tr(denied ? 'here.allow' : here ? 'here.you' : 'here.show')}</Text>
+    </Pressable>
   );
 }
 

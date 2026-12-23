@@ -1,7 +1,8 @@
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { goBack } from '@/lib/back';
 import { Form, useSave } from '@/components/Form';
 import { Button, Field, Notice, Section, Text, Toggle, errorText } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -32,7 +33,7 @@ function Inner({ driver }: { driver?: Driver }) {
         body: { name: name.trim(), phone: phone.replace(/[\s-]/g, ''), email: email.trim(), is_active: active, ...(password && { password }) },
       });
       await cache.invalidateQueries({ queryKey: ['drivers'] });
-      router.back();
+      goBack();
     });
 
   return (

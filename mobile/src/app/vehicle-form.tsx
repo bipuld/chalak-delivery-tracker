@@ -1,4 +1,5 @@
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { goBack } from '@/lib/back';
 import { useState } from 'react';
 
 import { Form, useSave } from '@/components/Form';
@@ -28,7 +29,7 @@ function Inner({ vehicle }: { vehicle?: Vehicle }) {
         method: vehicle ? 'PATCH' : 'POST', body: { plate: plate.trim(), kind, active },
       });
       await cache.invalidateQueries({ queryKey: ['vehicles'] });
-      router.back();
+      goBack();
     });
 
   return (

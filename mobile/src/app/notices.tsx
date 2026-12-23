@@ -13,6 +13,8 @@ const elsewhere: Record<string, Href> = {
   identity_new: '/team', reset_ask: '/team', identity_ok: '/identity', identity_no: '/identity',
 };
 
+const placeOf = (kind: string): Href | undefined => (kind.startsWith('cash') ? '/cash' : elsewhere[kind]);
+
 export default function Notices() {
   const color = useColors();
   const tr = useT();
@@ -31,8 +33,8 @@ export default function Notices() {
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       renderItem={({ item: n }) => (
         <Pressable
-          accessibilityRole="button" disabled={n.delivery == null && !elsewhere[n.kind]}
-          onPress={() => router.push(n.delivery != null ? { pathname: '/delivery/[id]', params: { id: String(n.delivery) } } : elsewhere[n.kind])}
+          accessibilityRole="button" disabled={n.delivery == null && !placeOf(n.kind)}
+          onPress={() => router.push(n.delivery != null && !n.kind.startsWith('cash') ? { pathname: '/delivery/[id]', params: { id: String(n.delivery) } } : placeOf(n.kind)!)}
           style={{ paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderColor: color.line, backgroundColor: n.read_at ? color.card : color.lanePale }}
         >
           <Text weight={600}>{n.title}</Text>

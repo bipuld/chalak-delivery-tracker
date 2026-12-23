@@ -67,7 +67,7 @@ const T = {
     delivered:["Delivered","Delivered on {time}."],
     failed:["We could not deliver this time","{company} will contact you about the next step."],
     cancelled:["This delivery was cancelled","Contact {company} if you did not expect this."],
-    day:"Planned for {day}.", rate:"How did it go?", star:"{n} of 5 stars", comment:"Comment, if you like", send:"Send", thanks:"Thank you for your stars.", call:"Call {company}", eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
+    day:"Planned for {day}.", rate:"How did it go?", star:"{n} of 5 stars", comment:"Comment, if you like", send:"Send", thanks:"Thank you for your stars.", call:"Call {company}", pay:"Please have {amount} ready.", paid:"You paid {amount}. If that is not right, tell {company}.", eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
   ne: { other:"English", kinds:{ bike:"मोटरसाइकल", scooter:"स्कुटर", cycle:"साइकल", car:"कार", auto:"अटो रिक्सा", van:"भ्यान", pickup:"पिकअप", truck:"ट्रक" }, map:{ in:"ठूलो", out:"सानो", fit:"चालक र तपाईं", nepal:"पूरै नेपाल", deep:"3D", none:"यो यन्त्रमा नक्सा देखिँदैन।" }, steps:["तयारी हुँदै","बाटोमा","डेलिभरी भयो"],
     pending:["तपाईंको डेलिभरी दर्ता भयो","चाँडै चालकमार्फत पठाउनेछौं।"],
     assigned:["तपाईंको डेलिभरी पठाउन तयार छ","चालकको आजको सूचीमा छ।"],
@@ -75,10 +75,11 @@ const T = {
     delivered:["डेलिभरी भयो","{time} मा डेलिभरी भयो।"],
     failed:["यस पटक डेलिभरी हुन सकेन","{company} ले तपाईंलाई सम्पर्क गर्नेछ।"],
     cancelled:["यो डेलिभरी रद्द भयो","थाहा नभएको भए {company} लाई सम्पर्क गर्नुहोस्।"],
-    day:"{day} का लागि।", rate:"सेवा कस्तो लाग्यो?", star:"५ मध्ये {n} तारा", comment:"चाहनुभए प्रतिक्रिया लेख्नुहोस्", send:"पठाउनुहोस्", thanks:"ताराका लागि धन्यवाद।", call:"{company} लाई फोन", eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
+    day:"{day} का लागि।", rate:"सेवा कस्तो लाग्यो?", star:"५ मध्ये {n} तारा", comment:"चाहनुभए प्रतिक्रिया लेख्नुहोस्", send:"पठाउनुहोस्", thanks:"ताराका लागि धन्यवाद।", call:"{company} लाई फोन", pay:"कृपया {amount} तयार राख्नुहोस्।", paid:"तपाईंले {amount} तिर्नुभयो। नमिलेको भए {company} लाई भन्नुहोस्।", eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
 };
 let lang = navigator.language.startsWith("ne") ? "ne" : "en", state, offline = false, map;
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+const rs = n => (lang === "ne" ? "रु " : "Rs ") + new Intl.NumberFormat(lang === "ne" ? "ne-NP" : "en-IN").format(+n);
 const when = iso => iso ? new Intl.DateTimeFormat(lang === "ne" ? "ne-NP" : "en-GB", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kathmandu" }).format(new Date(iso)) : "";
 
 function draw() {
@@ -93,6 +94,8 @@ function draw() {
   if (state.scheduled_for && ["pending","assigned"].includes(state.status)) line += " " + fill(t.day, { day: new Intl.DateTimeFormat(lang === "ne" ? "ne-NP" : "en-GB", { dateStyle:"full" }).format(new Date(state.scheduled_for + "T12:00:00")) });
   if (state.eta_minutes) line += " " + fill(t.eta, { n: state.eta_minutes });
   if (state.position) line += " " + fill(t.seen, { time: when(state.position.at) });
+  if (state.to_pay) line += " " + fill(t.pay, { amount: rs(state.to_pay) });
+  if (state.paid) line += " " + fill(t.paid, { amount: rs(state.paid), company: state.company });
   $("detail").textContent = offline ? t.offline : line;
   const at = { pending:0, assigned:0, on_the_way:1, delivered:3 }[state.status];
   $("steps").hidden = at === undefined;

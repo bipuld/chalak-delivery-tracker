@@ -18,6 +18,7 @@ type Message =
   | { type: 'location'; driver: number; lat: number; lng: number; speed: number | null; at: string; distance_m: number }
   | { type: 'trip'; driver: number; active: boolean }
   | { type: 'delivery'; id: number }
+  | { type: 'cash'; driver: number }
   | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null }
   | { type: 'message'; message: ChatMessage; name: string }
   | { type: 'ticks'; chat: string; got: number; read: number }
@@ -98,6 +99,9 @@ export function useLive(signedIn: boolean) {
               : d,
           ),
         );
+      } else if (m.type === 'cash') {
+        void cache.invalidateQueries({ queryKey: ['cash'] });
+        void cache.invalidateQueries({ queryKey: ['overview'] });
       } else if (m.type === 'trip') {
         void cache.invalidateQueries({ queryKey: ['live'] });
         void cache.invalidateQueries({ queryKey: ['trips'] });
@@ -153,13 +157,14 @@ export function useLive(signedIn: boolean) {
     }
 
     function onNotice(n: Extract<Message, { type: 'notice' }>) {
-      for (const key of ['notices', 'mine', 'deliveries', 'delivery', 'drivers', 'identity', 'calls']) void cache.invalidateQueries({ queryKey: [key] });
+      for (const key of ['notices', 'mine', 'deliveries', 'delivery', 'drivers', 'identity', 'calls', 'cash']) void cache.invalidateQueries({ queryKey: [key] });
       toast(n.title, n.body, () => {
-        if (n.delivery) router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } });
+        if (n.kind.startsWith('cash')) router.push('/cash');
+        else if (n.delivery) router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } });
         else if (n.kind === 'identity_new' || n.kind === 'reset_ask') router.push('/team');
         else if (n.kind.startsWith('identity')) router.push('/identity');
         else router.push(inbox());
-      }, { icon: n.delivery ? 'package' : n.kind === 'missed_call' ? 'phone' : 'shield', data: n.delivery ? { deliveryId: n.delivery } : { screen: n.kind } });
+      }, { icon: n.kind.startsWith('cash') ? 'cash' : n.delivery ? 'package' : n.kind === 'missed_call' ? 'phone' : 'shield', data: n.delivery ? { deliveryId: n.delivery } : { screen: n.kind } });
     }
 
     function close() {

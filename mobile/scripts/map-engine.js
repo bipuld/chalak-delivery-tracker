@@ -75,6 +75,7 @@ function chalakMap(el, opt) {
     [['in', '<path d="M12 5v14M5 12h14"/>', function () { map.zoomIn(); }],
      ['out', '<path d="M5 12h14"/>', function () { map.zoomOut(); }],
      ['fit', '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', function () { fit(true); }],
+     ['here', '<path d="M3 11 21 3l-8 18-2-8z"/>', function () { opt.send({ type: 'locate' }); }],
      ['nepal', '<path d="M2 19 9 6l4 7 2-3 7 9z"/>', function () { map.fitBounds(NEPAL, { padding: 10, pitch: 0, bearing: 0 }); }],
      ['deep', '<path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12v9M12 12 4 7.500"/>', function () {
        deep = !deep; buttons.deep.setAttribute('aria-pressed', deep); relief(deep);
@@ -82,7 +83,7 @@ function chalakMap(el, opt) {
      }],
     ].forEach(function (b) {
       var d = buttons[b[0]] = make('button', '', box);
-      d.type = 'button'; d.innerHTML = '<svg viewBox="0 0 24 24">' + b[1] + '</svg>'; d.onclick = function (e) { e.stopPropagation(); b[2](); };
+      d.type = 'button'; if (b[0] === 'here' && !opt.here) d.style.display = 'none'; d.innerHTML = '<svg viewBox="0 0 24 24">' + b[1] + '</svg>'; d.onclick = function (e) { e.stopPropagation(); b[2](); };
     });
   }
 
@@ -136,7 +137,7 @@ function chalakMap(el, opt) {
     })(now);
   }
   function fit(smooth) {
-    var pts = (state.path || []).map(function (p) { return [p[1], p[0]]; }).concat(state.markers.map(function (m) { return [m.lng, m.lat]; }));
+    var pts = (state.path || []).map(function (p) { return [p[1], p[0]]; }).concat(state.markers.filter(function (m) { return m.look !== 'me' || state.markers.length === 1; }).map(function (m) { return [m.lng, m.lat]; }));
     var only = state.markers.filter(function (m) { return m.selected; });
     if (only.length) pts = only.map(function (m) { return [m.lng, m.lat]; });
     if (!pts.length) return map.fitBounds(NEPAL, { padding: 10, animate: !!smooth });

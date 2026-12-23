@@ -5,6 +5,7 @@ from itertools import groupby
 import segno
 from django.conf import settings
 from django.db import connection
+from django.db import transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce, Now, TruncDate
 from django.http import Http404, HttpResponse, JsonResponse
@@ -24,10 +25,10 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from . import accounts, ai, importer, ml, services, weather
 from .live import make_ticket
-from .models import CashHandover, Delivery, LocationPoint, Notification, PredictionModel, Proof, PushDevice, Trip, User, Vehicle
+from .models import Delivery, LocationPoint, Notification, PredictionModel, Proof, PushDevice, Trip, User, Vehicle
 from .serializers import (
     CompanySerializer, DeliveryDetailSerializer, DeliverySerializer, DriverSerializer,
-    HandoverSerializer, NotificationSerializer, PointOp, PointSerializer, ProofOp, RegisterSerializer, StatusOp, SyncOp, SyncSerializer, TripEndOp,
+    NotificationSerializer, PointOp, PointSerializer, ProofOp, RegisterSerializer, StatusOp, SyncOp, SyncSerializer, TripEndOp,
     TripSerializer, TripStartOp, UserSerializer, VehicleSerializer, check_password,
 )
 
@@ -384,8 +385,10 @@ class DeliveryViewSet(
         super().perform_create(serializer)
         services.created(serializer.instance, self.request.user)
 
+    @transaction.atomic
     def perform_update(self, serializer):
-        if serializer.instance.status not in Delivery.OPEN:
+        # Looked at again under a lock: the driver may be closing it at this moment.
+        if Delivery.objects.select_for_update().get(pk=serializer.instance.pk).status not in Delivery.OPEN:
             raise ValidationError({"detail": "This delivery is closed."})
         # Save only what was sent, so a driver's status change at the same moment survives.
         for name, value in serializer.validated_data.items():
@@ -610,7 +613,7 @@ class SyncView(APIView):
         else:
             services.driver_status(
                 driver, op["id"], op["at"], data["delivery"], data["status"],
-                data["note"], data["lat"], data["lng"], data["recipient"],
+                data["note"], data["lat"], data["lng"], data["recipient"], data["cash"], data["cash_note"],
             )
 
 
@@ -674,7 +677,9 @@ class OverviewView(APIView):
                         {"id": d.pk, "reason": reason, "urgent": d.urgent, "customer_name": d.customer_name,
                          "address": d.address}
                     )
-        held = services.cash_held(company)
+        from . import cash as book
+
+        held = book.held(company)
         return Response(
             {
                 **counts,
@@ -684,45 +689,6 @@ class OverviewView(APIView):
                 "attention": attention[:10],
             }
         )
-
-
-class CashView(APIView):
-    permission_classes = [IsMember]
-
-    @extend_schema(responses=OpenApiTypes.OBJECT)
-    def get(self, request):
-        held = services.cash_held(request.user.company)
-        history = CashHandover.objects.filter(company=request.user.company).select_related("driver", "received_by")
-        if not is_dispatcher(request.user):
-            return Response(
-                {"held": f"{held.get(request.user.pk, 0):.2f}",
-                 "history": HandoverSerializer(history.filter(driver=request.user)[:20], many=True).data}
-            )
-        drivers = request.user.company.users.filter(role=User.Role.DRIVER).order_by("name")
-        return Response(
-            {
-                "drivers": [
-                    {"id": d.pk, "name": d.name, "held": f"{held.get(d.pk, 0):.2f}"}
-                    for d in drivers if d.is_active or held.get(d.pk)
-                ],
-                "history": HandoverSerializer(history[:30], many=True).data,
-            }
-        )
-
-    @extend_schema(request=HandoverSerializer, responses={201: HandoverSerializer})
-    def post(self, request):
-        if not is_dispatcher(request.user):
-            raise PermissionDenied
-        serializer = HandoverSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        if data["driver"].company_id != request.user.company_id or data["driver"].role != User.Role.DRIVER:
-            raise ValidationError({"driver": ["Choose one of your drivers."]})
-        try:
-            entry = services.hand_over(data["driver"], data["amount"], request.user, data.get("note", ""))
-        except services.Rejected:
-            raise ValidationError({"amount": ["The driver does not hold this much cash."]})
-        return Response(HandoverSerializer(entry).data, status=201)
 
 
 class CustomerView(APIView):
@@ -789,7 +755,7 @@ class ReportView(APIView):
         counts = {
             "delivered": Count("pk", filter=DELIVERED), "failed": Count("pk", filter=FAILED),
         }
-        cash = {"cash": Sum("cod_amount", filter=DELIVERED)}
+        cash = {"cash": Sum("cash_collected", filter=DELIVERED)}
         on_duty = Sum(
             ExpressionWrapper(
                 Coalesce(F("ended_at"), Now()) - F("started_at"), output_field=DurationField()
@@ -890,6 +856,9 @@ def public_state(delivery):
         "company_phone": delivery.company.phone, "scheduled_for": delivery.scheduled_for, "rating": delivery.rating,
         "driver": None, "driver_photo": "", "vehicle": None, "position": None, "destination": None, "eta_minutes": None,
         "closed_at": delivery.closed_at,
+        # The customer sees what the driver wrote down, so a wrong amount comes to light.
+        "paid": f"{delivery.cash_collected:.2f}" if delivery.status == Delivery.Status.DELIVERED and delivery.cash_collected else None,
+        "to_pay": f"{delivery.cod_amount:.2f}" if delivery.status in Delivery.OPEN and delivery.cod_amount else None,
     }
     if delivery.status == Delivery.Status.ON_THE_WAY and delivery.driver:
         state["driver"] = delivery.driver.name

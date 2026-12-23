@@ -1,7 +1,7 @@
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { goBack } from '@/lib/back';
 import { Form, useSave } from './Form';
 import { DriverPick } from './DriverPick';
 import { Map } from './Map';
@@ -69,7 +69,7 @@ export function DeliveryForm({ old }: { old?: Delivery }) {
         },
       });
       for (const key of ['deliveries', 'delivery', 'overview']) void cache.invalidateQueries({ queryKey: [key] });
-      router.back();
+      goBack();
     });
 
   return (

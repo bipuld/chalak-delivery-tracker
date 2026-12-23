@@ -1,7 +1,7 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { goBack } from '@/lib/back';
 import { useSave } from '@/components/Form';
 import { Button, Notice, Text, errorText, useStyles } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
@@ -32,7 +32,7 @@ export default function ImportScreen() {
     save.run(async () => {
       await send(csv, false);
       void cache.invalidateQueries();
-      router.back();
+      goBack();
     });
 
   const rows = save.error instanceof ApiError ? (save.error.body.errors as { row: number; message: string }[] | undefined) : undefined;

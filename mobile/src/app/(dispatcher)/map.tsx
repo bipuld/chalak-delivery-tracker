@@ -5,6 +5,7 @@ import { FleetMap } from '@/components/FleetMap';
 import { PlaceSearch } from '@/components/PlaceSearch';
 import type { MapState } from '@/components/mapPage';
 import { Avatar, Blank, Icon, IconButton, Notice, Plate, Text, vehicleIcon } from '@/components/ui';
+import { usePlaceName } from '@/lib/here';
 import { clock, digits, distance, useT } from '@/lib/i18n';
 import { useLiveDrivers } from '@/lib/queries';
 import type { LiveDriver } from '@/lib/types';
@@ -63,6 +64,7 @@ export default function LiveMap() {
 function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: () => void }) {
   const color = useColors();
   const tr = useT();
+  const place = usePlaceName(on && d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null);
   const speed = Math.round((d.speed ?? 0) * 3.6);
   const fresh = d.at && Date.now() - Date.parse(d.at) < 120000;
   const state = !d.at
@@ -90,7 +92,10 @@ function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: ()
       </Pressable>
       {on && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12 }}>
-          <Text size="small" style={{ flex: 1 }}>{tr('map.kmToday', { km: distance(d.distance_m) })}</Text>
+          <View style={{ flex: 1 }}>
+            {!!place && <Text size="small" weight={600} numberOfLines={2}>{place}</Text>}
+            <Text size="small" tint={color.soft}>{tr('map.kmToday', { km: distance(d.distance_m) })}</Text>
+          </View>
           <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `office-${d.driver}` } })} />
           <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(`office-${d.driver}`, false)} />
           <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(`office-${d.driver}`, true)} />

@@ -1,89 +1,92 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
-import { useSave } from '@/components/Form';
-import { Blank, Button, Field, Notice, Section, Text, errorText, useStyles } from '@/components/ui';
-import { api } from '@/lib/api';
-import { money, useT, when } from '@/lib/i18n';
-import { cache, useCash } from '@/lib/queries';
+import { CashBar, GiveCash, HandoverCard } from '@/components/Cash';
+import { Avatar, Blank, Button, Section, Text, useStyles } from '@/components/ui';
+import { useSession } from '@/lib/api';
+import { money, useT } from '@/lib/i18n';
+import { useCash, useMyCash } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 
 export default function CashScreen() {
+  return useSession((s) => s.user?.role) === 'driver' ? <DriverCash /> : <OfficeCash />;
+}
+
+function DriverCash() {
+  const tr = useT();
   const color = useColors();
   const styles = useStyles();
-  const tr = useT();
-  const q = useCash();
-  const [open, setOpen] = useState<number | null>(null);
-  const holding = q.data?.drivers.filter((d) => Number(d.held) > 0) ?? [];
-
+  const q = useMyCash();
+  const [giving, setGiving] = useState(false);
+  const p = q.data;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}>
-      {!q.data ? (
-        <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} />
-      ) : (
+      {!p ? <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} /> : (
         <>
-          <Section title={tr('cash.held')}>
-            <View style={styles.card}>
-              {holding.length ? (
-                holding.map((d) => (
-                  <View key={d.id} style={{ padding: 16, gap: 12, borderBottomWidth: 1, borderColor: color.line }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text weight={600}>{d.name}</Text>
-                      <Text size="big" weight={700}>{money(d.held)}</Text>
-                    </View>
-                    {open === d.id ? (
-                      <Receive driver={d.id} held={d.held} onDone={() => setOpen(null)} />
-                    ) : (
-                      <Button kind="plain" icon="cash-plus" label={tr('cash.receive')} onPress={() => setOpen(d.id)} />
-                    )}
-                  </View>
-                ))
-              ) : (
-                <Blank loading={false} text={tr('cash.none')} />
-              )}
+          <View style={{ backgroundColor: color.sky, borderRadius: 32, padding: 22, gap: 2 }}>
+            <Text weight={600} tint={color.onTile}>{tr('cash.mine')}</Text>
+            <Text weight={800} tint={color.onTile} style={{ fontSize: 44, lineHeight: 58, letterSpacing: -1.2 }}>{money(p.held)}</Text>
+            <Text size="small" tint={color.onTile}>{tr('cash.mineHint')}</Text>
+          </View>
+          {Number(p.held) > 0 && (
+            <View style={[styles.card, { padding: 18, gap: 16 }]}>
+              <CashBar p={p} />
+              {giving ? <GiveCash p={p} office={false} onDone={() => setGiving(false)} /> : Number(p.free) > 0 && <Button kind="lane" icon="hand-coin-outline" label={tr('cash.giveNow')} onPress={() => setGiving(true)} />}
             </View>
-          </Section>
-          <Section title={tr('cash.history')}>
-            <View style={styles.card}>
-              {q.data.history.length ? (
-                q.data.history.map((h) => (
-                  <View key={h.id} style={{ padding: 16, borderBottomWidth: 1, borderColor: color.line }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-                      <Text weight={600} style={{ flex: 1 }}>{h.driver_name}</Text>
-                      <Text weight={600}>{money(h.amount)}</Text>
-                    </View>
-                    <Text size="small" tint={color.soft}>{[when(h.created_at), h.received_by_name && tr('cash.by', { name: h.received_by_name }), h.note].filter(Boolean).join(', ')}</Text>
-                  </View>
-                ))
-              ) : (
-                <Blank loading={false} text={tr('cash.empty')} />
-              )}
-            </View>
-          </Section>
+          )}
+          <Button kind="plain" icon="receipt-text-outline" label={tr('cash.ledger')} onPress={() => router.push('/cash-book')} />
+          {p.history.length > 0 && <Section title={tr('cash.history')}>{p.history.map((h) => <HandoverCard key={`${h.id}${h.status}`} h={h} office={false} />)}</Section>}
         </>
       )}
     </ScrollView>
   );
 }
 
-function Receive({ driver, held, onDone }: { driver: number; held: string; onDone: () => void }) {
+function OfficeCash() {
   const tr = useT();
-  const save = useSave();
-  const [amount, setAmount] = useState(held.replace(/\.00$/, ''));
-  const [note, setNote] = useState('');
-  const go = () =>
-    save.run(async () => {
-      await api('/api/cash/', { method: 'POST', body: { driver, amount: amount.replace(/,/g, '').trim(), note: note.trim() } });
-      void cache.invalidateQueries({ queryKey: ['overview'] });
-      await cache.invalidateQueries({ queryKey: ['cash'] });
-      onDone();
-    });
+  const color = useColors();
+  const styles = useStyles();
+  const q = useCash();
+  const [open, setOpen] = useState<number | null>(null);
+  const d = q.data;
+  const holding = d?.drivers.filter((x) => Number(x.held) > 0).sort((a, b) => Number(b.held) - Number(a.held)) ?? [];
   return (
-    <View style={{ gap: 12 }}>
-      <Field label={tr('cash.amount')} value={amount} onChangeText={setAmount} error={save.field('amount')} keyboardType="decimal-pad" />
-      <Field label={tr('cash.note')} value={note} onChangeText={setNote} maxLength={255} />
-      {!!save.error && !save.field('amount') && <Notice tone="bad" text={errorText(save.error)} />}
-      <Button label={tr('cash.save')} busy={save.busy} disabled={!amount.trim()} onPress={go} />
-    </View>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}>
+      {!d ? <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} /> : (
+        <>
+          <View style={{ backgroundColor: color.sky, borderRadius: 32, padding: 22, gap: 2 }}>
+            <Text weight={600} tint={color.onTile}>{tr('cash.held')}</Text>
+            <Text weight={800} tint={color.onTile} style={{ fontSize: 44, lineHeight: 58, letterSpacing: -1.2 }}>{money(d.total)}</Text>
+            {d.today.map((t) => <Text key={t.id} size="small" tint={color.onTile}>{tr('cash.todayBy', { name: t.name, amount: money(t.amount) })}</Text>)}
+          </View>
+          {d.waiting.length > 0 && <Section title={tr('cash.toConfirm')}>{d.waiting.map((h) => <HandoverCard key={h.id} h={h} office />)}</Section>}
+          {d.objections.length > 0 && <Section title={tr('cash.objections')}>{d.objections.map((h) => <HandoverCard key={h.id} h={h} office />)}</Section>}
+          <Section title={tr('cash.drivers')}>
+            {holding.length ? holding.map((p) => (
+              <View key={p.id} style={[styles.card, { padding: 18, gap: 16 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Avatar id={p.id} name={p.name} size={52} />
+                  <View style={{ flex: 1 }}>
+                    <Text size="big" weight={700}>{p.name}</Text>
+                    <Text size="small" tint={p.active ? color.soft : color.red}>{p.active ? tr('cash.owes', { amount: money(p.held) }) : tr('team.off')}</Text>
+                  </View>
+                </View>
+                <CashBar p={p} />
+                {open === p.id ? <GiveCash p={p} office onDone={() => setOpen(null)} /> : (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {Number(p.free) > 0 && <Button icon="cash-plus" label={tr('cash.receive')} style={{ flexGrow: 1 }} onPress={() => setOpen(p.id)} />}
+                    <Button kind="plain" icon="receipt-text-outline" label={tr('cash.ledger')} style={{ flexGrow: 1 }} onPress={() => router.push({ pathname: '/cash-book', params: { driver: String(p.id) } })} />
+                  </View>
+                )}
+              </View>
+            )) : <View style={styles.card}><Blank loading={false} text={tr('cash.none')} /></View>}
+          </Section>
+          <Section title={tr('cash.history')}>
+            {d.history.length ? d.history.map((h) => <HandoverCard key={`${h.id}${h.status}`} h={h} office />) : <View style={styles.card}><Blank loading={false} text={tr('cash.empty')} /></View>}
+          </Section>
+        </>
+      )}
+    </ScrollView>
   );
 }

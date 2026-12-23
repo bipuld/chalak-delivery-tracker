@@ -122,7 +122,6 @@ export default function Root() {
           <Stack.Screen name="delivery/edit" options={{ title: tr('delivery.edit') }} />
           <Stack.Screen name="delivery/import" options={{ title: tr('import.title') }} />
           <Stack.Screen name="identity-check/[id]" options={{ title: tr('id.review') }} />
-          <Stack.Screen name="cash" options={{ title: tr('cash.title') }} />
           <Stack.Screen name="driver-form" options={{ title: tr('team.editDriver') }} />
           <Stack.Screen name="vehicle-form" options={{ title: tr('team.editVehicle') }} />
         </Stack.Protected>
@@ -132,6 +131,8 @@ export default function Root() {
         </Stack.Protected>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="delivery/[id]" options={{ title: '' }} />
+          <Stack.Screen name="cash" options={{ title: tr('cash.title') }} />
+          <Stack.Screen name="cash-book" options={{ title: tr('cash.ledger') }} />
           <Stack.Screen name="person/[id]" options={{ title: '' }} />
           <Stack.Screen name="chat/[id]" options={{ title: tr('nav.messages') }} />
           <Stack.Screen name="trip/[id]" options={{ title: tr('trips.title') }} />

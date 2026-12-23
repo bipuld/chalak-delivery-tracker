@@ -11,7 +11,7 @@ import { useWide } from '@/lib/wide';
 import { Avatar, Icon, IconButton, Text, useFont, type IconName } from './ui';
 
 const SHOWN_MS = 6000;
-const icons: Record<NonNullable<Toast['icon']>, IconName> = { message: 'message-text', package: 'package-variant-closed', phone: 'phone', shield: 'shield-account' };
+const icons: Record<NonNullable<Toast['icon']>, IconName> = { message: 'message-text', package: 'package-variant-closed', phone: 'phone', shield: 'shield-account', cash: 'cash-multiple' };
 
 /** News at the top of the screen, above everything, also above a call. */
 export function Toasts() {

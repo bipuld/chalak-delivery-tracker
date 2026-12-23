@@ -11,7 +11,7 @@ import { statusOps } from './outbox';
 import { unregisterPush } from './push';
 import { flush, queue, useSync } from './sync';
 import { endDuty, useDuty } from './tracking';
-import type { Call, Cash, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Person, Place, Point, Report, Status, Trip, Vehicle } from './types';
+import type { Call, Cash, CashBook, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Person, Place, Point, Report, Status, Trip, Vehicle } from './types';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -60,8 +60,10 @@ export const useReport = (from: string, to: string) =>
   });
 export const useOverview = () =>
   useQuery({ queryKey: ['overview'], refetchInterval: 60000, queryFn: () => api<Overview>('/api/overview/') });
-export const useCash = () => useQuery({ queryKey: ['cash'], queryFn: () => api<Cash>('/api/cash/') });
+export const useCash = () => useQuery({ queryKey: ['cash', 'office'], queryFn: () => api<Cash>('/api/cash/') });
 export const useMyCash = () => useQuery({ queryKey: ['cash', 'mine'], queryFn: () => api<MyCash>('/api/cash/') });
+export const useCashBook = (driver?: string) =>
+  useQuery({ queryKey: ['cash', 'book', driver ?? 'me'], queryFn: () => api<CashBook>(`/api/cash/ledger/${driver ? `?driver=${driver}` : ''}`) });
 export const useCustomers = (search: string) =>
   useQuery({
     queryKey: ['customers', search], enabled: search.length >= 3, meta: { keep: false },
@@ -160,7 +162,7 @@ export const useDelivery = (id: number) =>
   });
 
 /** Works without a signal: shown at once, sent when possible. */
-export async function markDelivery(d: Delivery, status: Status, note = '', recipient = '', photo?: string | null) {
+export async function markDelivery(d: Delivery, status: Status, note = '', recipient = '', photo?: string | null, paid?: { cash: string; cash_note: string }) {
   const at = new Date();
   await cache.cancelQueries({ queryKey: ['mine'] });
   await cache.cancelQueries({ queryKey: ['delivery', d.id] });
@@ -168,7 +170,7 @@ export async function markDelivery(d: Delivery, status: Status, note = '', recip
   cache.setQueryData<Delivery>(['delivery', d.id], next);
   cache.setQueryData<Delivery[]>(['mine'], (all) => all?.map((x) => (x.id === d.id ? next : x)));
   const here = useDuty.getState().duty?.last;
-  await queue('status', { delivery: d.id, status, note, recipient, lat: here?.lat ?? null, lng: here?.lng ?? null }, at);
+  await queue('status', { delivery: d.id, status, note, recipient, ...paid, lat: here?.lat ?? null, lng: here?.lng ?? null }, at);
   if (photo) await queue('proof', { delivery: d.id, photo }, at);
   void cache.invalidateQueries({ queryKey: ['mine'] });
   void cache.invalidateQueries({ queryKey: ['cash'] });
