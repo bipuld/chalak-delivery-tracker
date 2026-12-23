@@ -2,12 +2,15 @@
 import base64
 import hashlib
 import hmac
+import re
 import time as clock
 from datetime import timedelta
 
 from django.conf import settings
+from django.core import signing
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Substr
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -20,7 +23,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .live import broadcast, make_ticket, tell
-from .models import Call, IdentityDocument, Message, ThreadRead, User
+from .models import Attachment, Call, IdentityDocument, Message, ThreadRead, User
 from .notify import notify, push
 from .serializers import jpeg
 from .services import dispatchers
@@ -51,9 +54,14 @@ class MessageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Message
-        fields = ["id", "client_id", "driver", "sender", "sender_name", "text", "created_at"]
-        read_only_fields = ["driver", "sender", "created_at"]
-        extra_kwargs = {"client_id": {"validators": [], "required": True}}
+        fields = [
+            "id", "client_id", "driver", "sender", "sender_name", "text", "created_at",
+            "media", "media_width", "media_height", "media_seconds",
+        ]
+        read_only_fields = ["driver", "sender", "created_at", "media", "media_width", "media_height", "media_seconds"]
+        extra_kwargs = {
+            "client_id": {"validators": [], "required": True}, "text": {"required": True, "allow_blank": False},
+        }
 
 
 class ThreadsView(APIView):
@@ -103,22 +111,126 @@ class MessagesView(APIView):
 
     @extend_schema(request=MessageSerializer, responses=MessageSerializer)
     def post(self, request, driver):
-        me, person = request.user, thread_driver(request.user, driver)
+        person = thread_driver(request.user, driver)
         body = MessageSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        with transaction.atomic():
-            message, new = Message.objects.get_or_create(
-                client_id=body.validated_data["client_id"],
-                defaults={"driver": person, "sender": me, "text": body.validated_data["text"]},
-            )
-            if message.sender_id != me.pk or message.driver_id != person.pk:
-                raise ValidationError({"client_id": ["Already used."]})
-            data = MessageSerializer(message).data
-            if new:
-                to_both(person, {"type": "message", "message": {**data, "client_id": str(data["client_id"])}, "thread_name": person.name})
-                for user in dispatchers(me.company_id) if me == person else [person]:
-                    push(user, me.name, message.text, {"thread": person.pk})
-        return Response(data, status=201 if new else 200)
+        return post_message(
+            request.user, person, body.validated_data["client_id"], text=body.validated_data["text"]
+        )
+
+
+MEDIA_WORDS = {"en": {"photo": "Photo", "video": "Video"}, "ne": {"photo": "फोटो", "video": "भिडियो"}}
+
+
+def post_message(me, person, client_id, file=None, **values):
+    """Saves a message once, however often it is sent, and tells both sides."""
+    with transaction.atomic():
+        message, new = Message.objects.get_or_create(
+            client_id=client_id, defaults={"driver": person, "sender": me, **values}
+        )
+        if message.sender_id != me.pk or message.driver_id != person.pk:
+            raise ValidationError({"client_id": ["Already used."]})
+        data = MessageSerializer(message).data
+        if new:
+            if file:
+                Attachment.objects.create(message=message, content_type=file[0], size=len(file[1]), data=file[1])
+            event = {"type": "message", "message": {**data, "client_id": str(data["client_id"])}, "thread_name": person.name}
+            transaction.on_commit(lambda: to_both(person, event))
+            for user in dispatchers(me.company_id) if me == person else [person]:
+                push(user, me.name, message.text or MEDIA_WORDS[user.language][message.media], {"thread": person.pk})
+    return Response(data, status=201 if new else 200)
+
+
+MAX_PHOTO = 3_000_000
+SECRET = "chat-media"
+LINK_SECONDS = 2 * 3600
+
+
+def media_type(data):
+    """What the first bytes say it is. The name and type a phone claims are not trusted."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "photo", "image/jpeg"
+    if data[4:8] == b"ftyp" and data[8:12] not in (b"heic", b"heix", b"mif1", b"avif"):
+        return "video", "video/mp4"  # also what iPhones call QuickTime
+    if data.startswith(b"\x1a\x45\xdf\xa3"):
+        return "video", "video/webm"
+    return None, None
+
+
+class MediaValues(serializers.Serializer):
+    client_id = serializers.UUIDField()
+    text = serializers.CharField(max_length=2000, allow_blank=True, default="")
+    width = serializers.IntegerField(min_value=0, max_value=20000, default=0)
+    height = serializers.IntegerField(min_value=0, max_value=20000, default=0)
+    seconds = serializers.IntegerField(min_value=0, max_value=36000, default=0)
+
+
+class SendMediaView(APIView):
+    """A message with a photo (JPEG) or video. The body is the file itself."""
+
+    permission_classes = [IsMember]
+    throttle_scope = "media"
+
+    @extend_schema(parameters=[MediaValues], request={"application/octet-stream": bytes}, responses=MessageSerializer)
+    def post(self, request, driver):
+        person = thread_driver(request.user, driver)
+        values = MediaValues(data=request.query_params)
+        values.is_valid(raise_exception=True)
+        v = values.validated_data
+        limit = settings.MAX_VIDEO_MB * 1_000_000
+        length = request.META.get("CONTENT_LENGTH") or "0"
+        data = b"" if length.isdecimal() and int(length) > limit else request._request.read(limit + 1)
+        if not data or len(data) > limit:
+            return Response({"code": "too_large", "limit_mb": settings.MAX_VIDEO_MB}, status=413)
+        kind, content_type = media_type(data)
+        if kind is None or (kind == "photo" and len(data) > MAX_PHOTO):
+            return Response({"code": "not_supported"}, status=415)
+        return post_message(
+            request.user, person, v["client_id"], file=(content_type, data), text=v["text"], media=kind,
+            media_width=v["width"], media_height=v["height"], media_seconds=v["seconds"],
+        )
+
+
+class MediaLinkView(APIView):
+    """An address that a video player can open for two hours, because players cannot sign in."""
+
+    permission_classes = [IsMember]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, message):
+        message = get_object_or_404(Message, pk=message, attachment__isnull=False)
+        thread_driver(request.user, message.driver_id)
+        return Response({"path": f"/api/media/{signing.dumps(message.pk, salt=SECRET)}/"})
+
+
+def media_file(request, token):
+    """The bytes, in pieces when asked, so a video starts at once and can be skipped through."""
+    try:
+        pk = signing.loads(token, salt=SECRET, max_age=LINK_SECONDS)
+    except signing.BadSignature:
+        raise Http404
+    rows = Attachment.objects.filter(message=pk)
+    size, content_type = rows.values_list("size", "content_type").first() or (None, None)
+    if size is None:
+        raise Http404
+    start, end, status = 0, size - 1, 200
+    asked = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("Range", ""))
+    if asked and any(asked.groups()):
+        first, last = asked.groups()
+        if first:
+            start, end = int(first), min(int(last or size - 1), size - 1)
+        else:
+            start = max(size - int(last), 0)
+        if start > end:
+            return HttpResponse(status=416, headers={"Content-Range": f"bytes */{size}"})
+        end, status = min(end, start + 2_000_000 - 1), 206
+    piece = rows.annotate(piece=Substr("data", start + 1, end - start + 1)).values_list("piece", flat=True).get()
+    r = HttpResponse(bytes(piece), content_type=content_type, status=status)
+    r["Accept-Ranges"], r["Cache-Control"] = "bytes", "private, max-age=7200"
+    r["Cross-Origin-Resource-Policy"] = "cross-origin"
+    if status == 206:
+        r["Content-Range"] = f"bytes {start}-{end}/{size}"
+    return r
 
 
 class ReadView(APIView):

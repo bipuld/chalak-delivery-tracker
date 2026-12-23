@@ -56,8 +56,12 @@ export interface Identity {
 }
 export interface ChatMessage {
   id: number; client_id: string; driver: number; sender: number | null; sender_name: string; text: string; created_at: string;
+  media: '' | 'photo' | 'video'; media_width: number; media_height: number; media_seconds: number;
+  /** The file on this device, for a photo or video sent from here. */
+  uri?: string;
   /** Only on this device, while on its way. */
   local?: 'sending' | 'failed';
+  problem?: 'too_large' | 'not_supported' | 'gone';
 }
 export interface Thread { driver: number; name: string; on_duty: number; unread: number; last: ChatMessage | null }
 export interface Call {

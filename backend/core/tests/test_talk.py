@@ -1,9 +1,12 @@
 import base64
 import uuid
 from datetime import timedelta
+from io import StringIO
+from urllib.parse import urlencode
 
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
+from django.core.management import call_command
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -40,6 +43,55 @@ class ChatTests(Base):
             self.assertEqual(self.say(who, "x").status_code, 404)
             self.assertEqual(client(who).get(f"/api/threads/{self.driver.pk}/").status_code, 404)
         self.assertFalse(Message.objects.exists())
+
+
+class MediaTests(Base):
+    VIDEO = b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 20
+
+    def send(self, who, data, thread=None, **query):
+        query = urlencode({"client_id": str(uuid.uuid4()), **query})
+        return client(who).generic(
+            "POST", f"/api/threads/{thread or self.driver.pk}/media/?{query}", data, content_type="application/octet-stream"
+        )
+
+    def test_photo_with_words(self):
+        r = self.send(self.driver, base64.b64decode(JPEG), text="Broken box", width=800, height=600)
+        self.assertEqual((r.status_code, r.data["media"], r.data["text"], r.data["media_width"]), (201, "photo", "Broken box", 800))
+        link = self.b.get(f"/api/messages/{r.data['id']}/media/").data["path"]
+        got = client().get(link)
+        self.assertEqual((got.status_code, got["Content-Type"], got.content), (200, "image/jpeg", base64.b64decode(JPEG)))
+
+    def test_video_in_pieces(self):
+        r = self.send(self.boss, self.VIDEO, seconds=4)
+        self.assertEqual((r.data["media"], r.data["text"]), ("video", ""))
+        link = self.d.get(f"/api/messages/{r.data['id']}/media/").data["path"]
+        part = client().get(link, HTTP_RANGE="bytes=10-19")
+        self.assertEqual((part.status_code, part.content), (206, self.VIDEO[10:20]))
+        self.assertEqual(part["Content-Range"], f"bytes 10-19/{len(self.VIDEO)}")
+        self.assertEqual(client().get(link, HTTP_RANGE="bytes=-5").content, self.VIDEO[-5:])
+        self.assertEqual(client().get(link, HTTP_RANGE="bytes=99999-").status_code, 416)
+
+    def test_who_and_what_is_refused(self):
+        for who in (self.driver2, self.stranger, self.their_driver):
+            self.assertEqual(self.send(who, self.VIDEO).status_code, 404)
+        pk = self.send(self.driver, self.VIDEO).data["id"]
+        for who in (self.driver2, self.stranger, self.their_driver):
+            self.assertEqual(client(who).get(f"/api/messages/{pk}/media/").status_code, 404)
+        self.assertEqual(client().get("/api/media/made-up/").status_code, 404)
+        self.assertEqual(self.send(self.driver, b"<html><script>").status_code, 415)
+        with override_settings(MAX_VIDEO_MB=0):
+            self.assertEqual(self.send(self.driver, self.VIDEO).status_code, 413)
+
+    def test_sent_twice_is_one_message(self):
+        one = str(uuid.uuid4())
+        self.assertEqual([self.send(self.driver, self.VIDEO, client_id=one).status_code for _ in range(2)], [201, 200])
+
+    def test_old_files_are_deleted_but_not_messages(self):
+        pk = self.send(self.driver, self.VIDEO).data["id"]
+        Message.objects.update(created_at=timezone.now() - timedelta(days=200))
+        call_command("purge_media", stdout=StringIO())
+        self.assertTrue(Message.objects.filter(pk=pk).exists())
+        self.assertEqual(self.d.get(f"/api/messages/{pk}/media/").status_code, 404)
 
 
 class CallTests(Base):

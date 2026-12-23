@@ -17,3 +17,28 @@ export async function takePhoto(face = false): Promise<string | null | 'denied'>
   }
   return null;
 }
+
+export interface Picked { kind: 'photo' | 'video'; uri: string; width: number; height: number; seconds: number }
+export type Source = 'camera' | 'film' | 'library';
+
+/** A photo or video for a message: null if nothing was chosen. */
+export async function pickMedia(source: Source): Promise<Picked | null | 'denied'> {
+  if (source !== 'library' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return 'denied';
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: source === 'camera' ? ['images'] : source === 'film' ? ['videos'] : ['images', 'videos'],
+    quality: 0.8, videoMaxDuration: 60,
+    // iPhones otherwise hand over very large files that many computers cannot play.
+    videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
+    videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
+  };
+  const r = source === 'library' ? await ImagePicker.launchImageLibraryAsync(options) : await ImagePicker.launchCameraAsync(options);
+  const a = r.canceled ? undefined : r.assets[0];
+  if (!a) return null;
+  if (a.type === 'video' || a.mimeType?.startsWith('video/'))
+    return { kind: 'video', uri: a.uri, width: a.width ?? 0, height: a.height ?? 0, seconds: Math.round((a.duration ?? 0) / 1000) };
+  const wide = a.width >= a.height;
+  const size = Math.min(1600, Math.max(a.width, a.height) || 1600);
+  const image = await ImageManipulator.manipulate(a.uri).resize(wide ? { width: size } : { height: size }).renderAsync();
+  const small = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
+  return { kind: 'photo', uri: small.uri, width: small.width, height: small.height, seconds: 0 };
+}

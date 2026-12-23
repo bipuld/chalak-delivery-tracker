@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { API_URL } from './config';
+import { sendFile } from './sendFile';
 import { deleteSecret, getSecret, setSecret } from './secure';
 import type { User } from './types';
 
@@ -133,4 +134,23 @@ export async function request(path: string, options: Options = {}): Promise<Resp
 export async function api<T>(path: string, options?: Options): Promise<T> {
   const r = await request(path, options);
   return r.status === 204 ? (undefined as T) : r.json();
+}
+
+/** Sends a file. Large ones may take minutes, so there is no time limit here. */
+export async function upload<T>(path: string, uri: string): Promise<T> {
+  const attempt = () =>
+    sendFile(API_URL + path, uri, { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${tokens?.access}` }).catch(() => {
+      throw new ApiError(0);
+    });
+  const used = tokens?.access;
+  let r = await attempt();
+  if (r.status === 401 && tokens && (tokens.access !== used || (await refresh()))) r = await attempt();
+  let body = {};
+  try {
+    body = JSON.parse(r.body);
+  } catch {
+    // not JSON
+  }
+  if (r.status < 200 || r.status > 299) throw new ApiError(r.status, body);
+  return body as T;
 }

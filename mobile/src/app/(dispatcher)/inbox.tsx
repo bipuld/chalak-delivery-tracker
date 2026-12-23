@@ -40,7 +40,7 @@ export default function Inbox() {
                   <Text weight={700} numberOfLines={1} style={{ flex: 1 }}>{x.name}</Text>
                   {x.last && <Text size="small" tint={color.soft}>{when(x.last.created_at)}</Text>}
                 </View>
-                <Text size="small" weight={x.unread ? 700 : 400} tint={x.unread ? color.text : color.soft} numberOfLines={1}>{x.last?.text ?? tr('chat.start')}</Text>
+                <Text size="small" weight={x.unread ? 700 : 400} tint={x.unread ? color.text : color.soft} numberOfLines={1}>{x.last ? x.last.text || tr(x.last.media === 'video' ? 'chat.video' : 'chat.photo') : tr('chat.start')}</Text>
               </View>
               <Count n={x.unread} />
             </Pressable>

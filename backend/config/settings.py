@@ -155,6 +155,7 @@ REST_FRAMEWORK = {
         "code": "5/hour",
         "public": "60/min",
         "ai": "20/min",
+        "media": "120/hour",
     },
     # How many proxies sit in front of the server, so rate limits see real clients.
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
@@ -193,6 +194,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Push goes out through Expo's push service. Off by default so tests and local
 # runs never call the network.
 PUSH_ENABLED = env_bool("PUSH_ENABLED", False)
+# Largest video in a message. Videos are kept in the database, so mind its size.
+MAX_VIDEO_MB = int(os.environ.get("MAX_VIDEO_MB", "50"))
+
 # Voice and video calls. STUN finds a direct path; TURN carries the call when
 # there is none, which is common on mobile networks. See docs/DEPLOY.md.
 STUN_URL = os.environ.get("STUN_URL", "stun:stun.l.google.com:19302")

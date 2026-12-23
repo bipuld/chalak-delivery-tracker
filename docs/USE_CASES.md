@@ -349,7 +349,9 @@ The administrator signs in at `/admin/` and sees every company: people, deliveri
 Driver and office each have one conversation, seen by every dispatcher of the company.
 
 1. **Driver:** open **Messages** and write. **Dispatcher:** open **Messages** and choose the driver.
-2. A message that could not be sent stays in the list. Tap it to try again.
+2. Tap the paper clip to send a photo or video: take one, record up to a minute, or choose from the gallery. Words already written go along with it.
+3. Tap a photo or video to open it large.
+4. A message that could not be sent stays in the list. Tap it to try again.
 
 ## 28. Call over the internet
 

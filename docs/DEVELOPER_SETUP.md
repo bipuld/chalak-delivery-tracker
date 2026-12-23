@@ -153,6 +153,7 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 | `AI_MODEL` | `claude-haiku-5-5` | Model that reads the messages |
 | `SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM` | none | Optional: password reset codes by SMS. Without them the office or an authenticator app gives the code |
 | `ADMIN_PHONE`, `ADMIN_PASSWORD` | none | First control panel account, in Docker |
+| `MAX_VIDEO_MB` | `50` | Largest video in a message |
 | `STUN_URL` | Google's public server | Helps two phones find each other for a call |
 | `TURN_URL`, `TURN_SECRET` | none | Passes calls on when networks block a direct path. See [Deploy](DEPLOY.md) |
 | `TIME_ZONE` | `Asia/Kathmandu` | Decides where each day starts in reports |
@@ -200,6 +201,8 @@ In Windows Command Prompt, write each command on one line and use `\"` inside th
 | `GET /api/live/` | dispatcher | Current positions |
 | `POST /api/live/ticket/`, then `/ws/live/?ticket=` | everyone | Live updates, messages, notices and ringing |
 | `GET /api/threads/`, `GET, POST /api/threads/{driver}/` | dispatcher, own driver | Messages |
+| `POST /api/threads/{driver}/media/` | dispatcher, own driver | Photo (JPEG) or video; the body is the file |
+| `GET /api/messages/{id}/media/` | dispatcher, own driver | A two-hour address for the photo or video |
 | `GET, POST /api/calls/`, `POST /api/calls/{id}/answer/`, `decline/`, `end/`, `setup/` | dispatcher, own driver | Voice and video calls |
 | `GET, PUT, POST /api/identity/` | driver | Own identity documents |
 | `GET, POST, DELETE /api/identity/{driver}/` | dispatcher | Check a driver's documents |

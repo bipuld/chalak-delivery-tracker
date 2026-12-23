@@ -292,12 +292,25 @@ class Message(models.Model):
     client_id = models.UUIDField(unique=True, default=uuid.uuid4)  # a retry is not a second message
     driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="thread")
     sender = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
-    text = models.TextField(max_length=2000)
+    text = models.TextField(max_length=2000, blank=True)  # empty only beside a photo or video
+    media = models.CharField(max_length=5, choices=[("photo", "Photo"), ("video", "Video")], blank=True)
+    media_width = models.PositiveIntegerField(default=0)
+    media_height = models.PositiveIntegerField(default=0)
+    media_seconds = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-id"]
         indexes = [models.Index(fields=["driver", "-id"])]
+
+
+class Attachment(models.Model):
+    """The photo or video of a message. Kept in the database, so any host works without file storage."""
+
+    message = models.OneToOneField(Message, on_delete=models.CASCADE, related_name="attachment")
+    content_type = models.CharField(max_length=20)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField()
 
 
 class ThreadRead(models.Model):

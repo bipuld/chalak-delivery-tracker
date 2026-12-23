@@ -50,7 +50,7 @@ All names and numbers are invented demo data.
 - Live tracking link with arrival time, call button and star rating
 
 **Between office and driver**
-- Messages, and voice and video calls over the internet
+- Messages with photos and videos, and voice and video calls over the internet
 - Notifications the moment something happens, with sound
 - Identity check: licence, ID and face photo, approved by the office
 

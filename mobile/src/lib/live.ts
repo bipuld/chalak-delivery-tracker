@@ -8,6 +8,7 @@ import { api, currentUser } from './api';
 import { checkRinging, onCall } from './calls';
 import { open as openChat, place } from './chat';
 import { API_URL } from './config';
+import { t } from './i18n';
 import { toast } from './toasts';
 import type { Call, ChatMessage, LiveDriver } from './types';
 
@@ -95,7 +96,7 @@ export function useLive(signedIn: boolean) {
       place(message);
       void cache.invalidateQueries({ queryKey: ['threads'] });
       if (message.sender === me?.id || openChat.driver === message.driver) return;
-      toast(me?.role === 'driver' ? message.sender_name : name, message.text, () =>
+      toast(me?.role === 'driver' ? message.sender_name : name, message.text || t(message.media === 'video' ? 'chat.video' : 'chat.photo'), () =>
         me?.role === 'driver' ? router.push('/messages') : router.push({ pathname: '/chat/[id]', params: { id: String(message.driver) } }),
       );
     }

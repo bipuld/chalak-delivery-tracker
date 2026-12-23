@@ -74,6 +74,7 @@ docker compose exec -T db pg_dump -U chalak -Fc chalak > chalak-$(date +%F).dump
 ```bash
 docker compose exec -T api python manage.py purge_locations --days 90
 docker compose exec -T api python manage.py purge_documents --days 90
+docker compose exec -T api python manage.py purge_media --days 180
 docker compose exec -T api python manage.py train_models
 ```
 
@@ -97,6 +98,7 @@ The result is an APK to install on Android phones. Do the same with `--environme
 - [ ] Backups run, and you have restored one to check.
 - [ ] `SPARROW_SMS_TOKEN` and `SPARROW_SMS_FROM` are set, if codes should also come by SMS. This is optional.
 - [ ] A map tile provider is set (`MAP_TILE_URL`, `EXPO_PUBLIC_TILE_URL`). OpenStreetMap's free tiles are for light use.
+- [ ] The database has room. Photos and videos from messages are kept in it; `purge_media` deletes old ones, and `MAX_VIDEO_MB` limits their size.
 - [ ] You have a privacy policy and terms, checked by a lawyer. The app stores names, phone numbers, positions, messages and photos of identity documents.
 - [ ] A call between two phones on different mobile networks works (this needs TURN, above).
 - [ ] A driver has tested a whole day on a real phone.
