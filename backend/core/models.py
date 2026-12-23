@@ -60,7 +60,9 @@ class User(AbstractUser):
         VERIFIED = "verified"
         REJECTED = "rejected"
 
-    username = first_name = last_name = email = None
+    username = first_name = last_name = None
+    # A second way to sign in, if the person has one. The phone number stays the account.
+    email = models.EmailField(null=True, blank=True, unique=True)
     phone = models.CharField(max_length=16, unique=True, validators=[phone_validator])
     name = models.CharField(max_length=120)
     role = models.CharField(max_length=12, choices=Role, default=Role.DISPATCHER)
@@ -96,6 +98,13 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.name} ({self.phone})"
+
+    def clean(self):
+        self.email = (self.email or "").strip().lower() or None
+
+    def save(self, *args, **kwargs):
+        self.email = (self.email or "").strip().lower() or None
+        super().save(*args, **kwargs)
 
     def get_full_name(self):
         return self.name

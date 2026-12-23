@@ -21,6 +21,7 @@ function Inner({ driver }: { driver?: Driver }) {
   const save = useSave();
   const [name, setName] = useState(driver?.name ?? '');
   const [phone, setPhone] = useState(driver?.phone ?? '');
+  const [email, setEmail] = useState(driver?.email ?? '');
   const [password, setPassword] = useState('');
   const [active, setActive] = useState(driver?.is_active ?? true);
 
@@ -28,17 +29,18 @@ function Inner({ driver }: { driver?: Driver }) {
     save.run(async () => {
       await api(driver ? `/api/drivers/${driver.id}/` : '/api/drivers/', {
         method: driver ? 'PATCH' : 'POST',
-        body: { name: name.trim(), phone: phone.replace(/[\s-]/g, ''), is_active: active, ...(password && { password }) },
+        body: { name: name.trim(), phone: phone.replace(/[\s-]/g, ''), email: email.trim(), is_active: active, ...(password && { password }) },
       });
       await cache.invalidateQueries({ queryKey: ['drivers'] });
       router.back();
     });
 
   return (
-    <Form save={save} label={tr('common.save')} onSave={go} ready={!!(name.trim() && phone && (driver || password))} fields={['name', 'phone', 'password']}>
+    <Form save={save} label={tr('common.save')} onSave={go} ready={!!(name.trim() && phone && (driver || password))} fields={['name', 'phone', 'email', 'password']}>
       <Stack.Screen options={{ title: tr(driver ? 'team.editDriver' : 'team.addDriver') }} />
       <Field label={tr('team.name')} value={name} onChangeText={setName} error={save.field('name')} />
-      <Field label={tr('team.phone')} value={phone} onChangeText={setPhone} error={save.field('phone')} keyboardType="phone-pad" />
+      <Field label={tr('team.phone')} value={phone} onChangeText={setPhone} error={save.field('phone')} hint={tr('team.phoneHint')} keyboardType="phone-pad" />
+      <Field label={tr('team.email')} value={email} onChangeText={setEmail} error={save.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
       <Field
         label={tr(driver ? 'team.newPassword' : 'team.password')} value={password} onChangeText={setPassword} error={save.field('password')}
         hint={tr(driver ? 'team.passwordKeep' : 'register.hint')} autoCapitalize="none" autoCorrect={false} autoComplete="off"

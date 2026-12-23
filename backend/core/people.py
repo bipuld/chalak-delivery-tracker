@@ -41,7 +41,8 @@ class PeopleView(APIView):
         office = me.role == User.Role.DISPATCHER
         return Response([
             {
-                **card(u), "phone": u.phone if office or u == me else "", "verified": u.identity == User.Identity.VERIFIED,
+                **card(u), "phone": u.phone if office or u == me else "",
+                "email": (u.email or "") if office or u == me else "", "verified": u.identity == User.Identity.VERIFIED,
                 "active": u.is_active, "online": u.pk in here, "last_seen": u.last_seen, "since": u.date_joined,
             }
             for u in staff

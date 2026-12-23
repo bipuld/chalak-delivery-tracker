@@ -1,12 +1,13 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Image, Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
+import { Image, Linking, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
+import { DriverPick } from '@/components/DriverPick';
 import { driving, useMinute } from '@/components/FleetMap';
 import { Map } from '@/components/Map';
 import { photoUrl, type Marker } from '@/components/mapPage';
-import { Blank, Button, Notice, Field, IconButton, Section, Stars, StatusTag, Text, UrgentTag, confirm, errorText, useStyles } from '@/components/ui';
+import { Avatar, Blank, Button, Notice, Field, IconButton, Section, Stars, StatusTag, Text, UrgentTag, confirm, errorText, useStyles } from '@/components/ui';
 import { ApiError, api, useSession } from '@/lib/api';
 import { startCall } from '@/lib/calls';
 import { day, digits, money, t, useT, when, type Key } from '@/lib/i18n';
@@ -60,7 +61,15 @@ export default function DeliveryScreen() {
         {d.risk && isOpen(d) && <Notice tone="bad" text={`${tr('risk.title')} ${tr(`risk.${d.risk.reason}`)}`} />}
         {role === 'dispatcher' && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text tint={color.soft} style={{ flex: 1 }}>{`${tr('delivery.driver')}: ${d.driver_name ?? tr('common.none')}`}</Text>
+            {d.driver != null ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={tr('person.open', { name: d.driver_name ?? '' })} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(d.driver) } })} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Avatar id={d.driver} name={d.driver_name ?? '?'} />
+                <View style={{ flex: 1 }}>
+                  <Text weight={700} numberOfLines={1}>{d.driver_name}</Text>
+                  <Text size="small" tint={color.soft}>{tr('delivery.driver')}</Text>
+                </View>
+              </Pressable>
+            ) : <Text tint={color.soft} style={{ flex: 1 }}>{`${tr('delivery.driver')}: ${tr('common.none')}`}</Text>}
             {d.driver != null && (
               <>
                 <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `office-${d.driver}` } })} />
@@ -217,9 +226,7 @@ function DispatcherActions({ d }: { d: Delivery }) {
     return (
       <Section title={tr('delivery.assign')}>
         {drivers.data ? (
-          drivers.data
-            .filter((x) => x.is_active && (x.id !== d.driver || d.status === 'failed'))
-            .map((x) => <Button key={x.id} kind="plain" label={x.name} onPress={() => void act('assign', { driver: x.id })} />)
+          <DriverPick drivers={drivers.data.filter((x) => x.is_active && (x.id !== d.driver || d.status === 'failed'))} value={null} disabled={save.busy} onChange={(id) => void act('assign', { driver: id })} />
         ) : (
           <Blank loading={drivers.isPending} error={drivers.error} onRetry={drivers.refetch} />
         )}

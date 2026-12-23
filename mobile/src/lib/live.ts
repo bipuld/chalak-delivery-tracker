@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { api, currentUser, setUser } from './api';
@@ -42,6 +42,7 @@ export function useLive(signedIn: boolean) {
     let wait = 1000;
     let attempt = 0;
     let open = true;
+    let left = Infinity;
 
     const retry = () => {
       if (!open) return;
@@ -111,8 +112,11 @@ export function useLive(signedIn: boolean) {
       if (message.sender === currentUser()?.id || openChat.chat === message.chat) return;
       const words = message.text || t(`chat.${message.media || 'file'}`);
       const team = message.chat === 'team';
-      toast(team ? t('chat.team') : currentUser()?.role === 'driver' ? message.sender_name : name, team ? `${message.sender_name}: ${words}` : words, () =>
-        router.push({ pathname: '/chat/[id]', params: { id: message.chat } }),
+      const photo = cache.getQueryData<Person[]>(['people'])?.find((p) => p.id === message.sender)?.photo;
+      toast(
+        team ? t('chat.team') : currentUser()?.role === 'driver' ? message.sender_name : name, team ? `${message.sender_name}: ${words}` : words,
+        () => router.navigate({ pathname: '/chat/[id]', params: { id: message.chat } }),
+        { person: message.sender, chat: message.chat, icon: 'message', photo, data: { chat: message.chat } },
       );
     }
 
@@ -147,7 +151,7 @@ export function useLive(signedIn: boolean) {
         else if (n.kind === 'identity_new' || n.kind === 'reset_ask') router.push('/team');
         else if (n.kind.startsWith('identity')) router.push('/identity');
         else router.push(inbox());
-      });
+      }, { icon: n.delivery ? 'package' : n.kind === 'missed_call' ? 'phone' : 'shield', data: n.delivery ? { deliveryId: n.delivery } : { screen: n.kind } });
     }
 
     function close() {
@@ -163,8 +167,13 @@ export function useLive(signedIn: boolean) {
     void connect();
     const alive = setInterval(() => signal({ type: 'hello' }), 30000);
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'background') close();
-      else if (s === 'active' && !socket) {
+      if (s === 'background') {
+        left = Date.now();
+        // Android lets the link live on for a while, so messages and calls still ring. iPhones cut it.
+        if (Platform.OS !== 'android') close();
+      } else if (s === 'active' && (!socket || Date.now() - left > 60000)) {
+        left = Infinity;
+        close(); // after a long rest the link may be dead without knowing it
         clearTimeout(timer);
         wait = 1000;
         void connect();

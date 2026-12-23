@@ -62,6 +62,7 @@ def conflict(error):
 
 class LoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
+        attrs[self.username_field] = accounts.phone_of(attrs[self.username_field])
         if accounts.is_locked(attrs[self.username_field]):
             raise Throttled(detail="Too many wrong passwords.")
         data = super().validate(attrs)
@@ -120,8 +121,8 @@ class ForgotView(APIView):
 
     @extend_schema(request=inline_serializer("Forgot", {"phone": serializers.CharField()}), responses={204: None})
     def post(self, request):
-        phone = serializers.CharField(max_length=16).run_validation(request.data.get("phone"))
-        accounts.forgot(phone)
+        phone = serializers.CharField(max_length=254).run_validation(request.data.get("phone"))
+        accounts.forgot(accounts.phone_of(phone))
         return Response(status=204)
 
 
@@ -138,8 +139,9 @@ class ResetView(APIView):
         responses=UserSerializer,
     )
     def post(self, request):
-        text = serializers.CharField(max_length=128)
+        text = serializers.CharField(max_length=254)
         phone, code, password = (text.run_validation(request.data.get(k)) for k in ("phone", "code", "password"))
+        phone = accounts.phone_of(phone)
         check_password(password, phone=phone)  # before the code, so a weak password costs no try
         user = accounts.use_code(phone, code)
         if user is None:

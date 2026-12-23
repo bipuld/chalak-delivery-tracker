@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { inkOf, Sky, usePhase } from '@/components/home';
 import { Button, Field, Notice, PasswordField, Text, errorText, useStyles } from '@/components/ui';
-import { ApiError, api, startSession } from '@/lib/api';
+import { ApiError, account, api, startSession } from '@/lib/api';
 import { API_URL, canChooseServer, chooseServer } from '@/lib/config';
 import { setLang, useLang, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
@@ -31,7 +31,7 @@ export default function Login() {
     try {
       await startSession(
         await api<{ access: string; refresh: string; user: User }>('/api/auth/login/', {
-          method: 'POST', auth: false, body: { phone: phone.replace(/[\s-]/g, ''), password },
+          method: 'POST', auth: false, body: { phone: account(phone), password },
         }),
       );
     } catch (e) {
@@ -61,8 +61,8 @@ export default function Login() {
           <View style={{ backgroundColor: color.page, borderTopLeftRadius: 36, borderTopRightRadius: wide ? 0 : 36, borderBottomLeftRadius: wide ? 36 : 0, flexBasis: wide ? '50%' : undefined, justifyContent: 'center' }}>
             <View style={[styles.page, { gap: 16, maxWidth: 480 }]}>
               <Field
-                label={tr('login.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad"
-                autoComplete="tel" textContentType="username" autoCapitalize="none"
+                label={tr('login.account')} value={phone} onChangeText={setPhone} keyboardType="email-address" autoCorrect={false}
+                autoComplete="username" textContentType="username" autoCapitalize="none"
               />
               <PasswordField
                 label={tr('login.password')} value={password} onChangeText={setPassword}

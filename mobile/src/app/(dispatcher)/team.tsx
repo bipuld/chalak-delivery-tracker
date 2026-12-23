@@ -36,14 +36,14 @@ export default function Team() {
           {drivers.data?.length ? (
             drivers.data.map((d) => (
               <View key={d.id} style={[styles.row, { paddingRight: 6 }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr('person.open', { name: d.name })} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(d.id) } })}><Avatar id={d.id} name={d.name} /></Pressable>
                 <Pressable
                   accessibilityRole="button" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}
                   onPress={() => router.push({ pathname: '/driver-form', params: { id: String(d.id) } })}
                 >
-                  <Pressable accessibilityRole="button" accessibilityLabel={tr('person.open', { name: d.name })} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(d.id) } })}><Avatar id={d.id} name={d.name} /></Pressable>
                   <View style={{ flex: 1 }}>
-                    <Text weight={700} tint={d.is_active ? color.text : color.soft}>{d.name}</Text>
-                    <Text size="small" tint={color.soft}>{d.is_active ? d.phone : tr('team.off')}</Text>
+                    <Text weight={700} numberOfLines={1} tint={d.is_active ? color.text : color.soft}>{d.name}</Text>
+                    <Text size="small" tint={color.soft} numberOfLines={1}>{d.is_active ? d.phone : tr('team.off')}</Text>
                   </View>
                 </Pressable>
                 <Pressable

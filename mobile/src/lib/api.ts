@@ -155,3 +155,6 @@ export async function upload<T>(path: string, uri: string, onProgress: (part: nu
   if (r.status < 200 || r.status > 299) throw new ApiError(r.status, body);
   return body as T;
 }
+
+/** What someone signs in with: a phone number without spaces, or an email address. */
+export const account = (typed: string) => (typed.includes('@') ? typed.trim() : typed.replace(/[\s-]/g, ''));

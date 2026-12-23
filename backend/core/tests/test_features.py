@@ -121,6 +121,21 @@ class PasswordWithoutSmsTests(Base):
         self.assertEqual([accounts.totp(secret, t // 30) for t in (59, 1111111109, 2000000000)], ["287082", "081804", "279037"])
 
 
+class EmailTests(Base):
+    def test_phone_or_email(self):
+        login = lambda who, pw=PW: client().post("/api/auth/login/", {"phone": who, "password": pw}, format="json")
+        self.assertEqual(self.b.patch(f"/api/drivers/{self.driver.pk}/", {"email": "Dan@Example.com"}, format="json").data["email"], "dan@example.com")
+        self.assertEqual(login(" dan@example.COM ").data["user"]["id"], self.driver.pk)
+        self.assertEqual(login(self.driver.phone).status_code, 200)
+        self.assertEqual(self.b.patch("/api/me/", {"email": "DAN@example.com"}, format="json").status_code, 400)
+        self.assertEqual(login("nobody@example.com").status_code, 401)
+        for _ in range(10):  # wrong passwords count together, however the person signs in
+            self.client.login(username="dan@example.com", password="no")
+        self.assertFalse(self.client.login(username=self.driver.phone, password=PW))
+        for who in (self.b, client(self.driver2)):  # an empty address is no address, so many may have none
+            self.assertIsNone(who.patch("/api/me/", {"email": ""}, format="json").data["email"])
+
+
 class WeatherTests(Base):
     ANSWER = {"properties": {"timeseries": [{"data": {
         "instant": {"details": {"air_temperature": 18.6}}, "next_1_hours": {"summary": {"symbol_code": "lightrainshowers_day"}},

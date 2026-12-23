@@ -55,10 +55,12 @@ All names and numbers are invented demo data.
 - Photos, videos and files, ticks for sent, delivered and read, typing, and who is online
 - Voice and HD video calls over the internet, straight between people, one to one or as a group of up to eight
 - Profiles with a photo and a few words, changed by each person and shown everywhere at once
-- Notifications the moment something happens, with sound
+- Notifications the moment something happens: pop-ups with a photo and a quick reply, also during a call, and on Android with Reply, Answer and Decline while the app waits in the background
+- A call shrinks to a small window, so work goes on beside it
 - Identity check: licence, face photo and citizenship (front and back), national ID or passport, approved by the office
 
 **Accounts and security**
+- Sign in with phone number or email
 - Password reset with a code from the office or an authenticator app (SMS optional), change password, accounts rest after ten wrong passwords
 - Unlock the phone app with fingerprint, face or PIN
 - Each company sees only its own data

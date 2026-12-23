@@ -3,8 +3,8 @@ export type Lang = 'en' | 'ne';
 export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
 export type VehicleKind = 'bike' | 'scooter' | 'cycle' | 'car' | 'auto' | 'van' | 'pickup' | 'truck';
 
-export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string }
-export interface Driver { id: number; name: string; phone: string; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null }
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null }
+export interface Driver { id: number; name: string; phone: string; email: string | null; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
 export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
 export interface Delivery {
@@ -83,6 +83,6 @@ export interface Call {
 export interface CallSetup { ticket: string; ice: unknown[]; video: boolean; first: boolean; group: boolean; me: { id: number; name: string; photo: string } }
 export interface Person {
   id: number; name: string; role: Role; about: string; photo: string;
-  phone: string; verified: boolean; active: boolean; online: boolean; last_seen: string | null; since: string;
+  phone: string; email: string; verified: boolean; active: boolean; online: boolean; last_seen: string | null; since: string;
 }
 export interface Place { name: string; name_ne: string; area: string; lat: number; lng: number; zoom: number }

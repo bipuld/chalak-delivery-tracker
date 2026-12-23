@@ -64,6 +64,7 @@ export default function PersonScreen() {
         {mine && <Mine p={p} />}
         <View style={styles.card}>
           {!!p.phone && <Line icon="phone-outline" text={p.phone} onPress={mine ? undefined : () => void Linking.openURL(`tel:${p.phone}`)} />}
+          {!!p.email && !mine && <Line icon="email-outline" text={p.email} onPress={() => void Linking.openURL(`mailto:${p.email}`)} />}
           <Line icon="office-building-outline" text={me.company_name} />
           <Line icon="calendar-blank-outline" text={tr('person.since', { day: day(p.since) })} />
           {me.role === 'dispatcher' && p.role === 'driver' && <OnDuty id={p.id} />}
@@ -107,10 +108,11 @@ function Mine({ p }: { p: Person }) {
   const words = useSave();
   const [denied, setDenied] = useState(false);
   const [about, setAbout] = useState(p.about);
+  const [email, setEmail] = useState(p.email);
   const [done, setDone] = useState(false);
   const keep = async (u: User) => {
     await setUser(u);
-    patchPerson(p.id, { photo: u.photo ?? '', about: u.about ?? '' });
+    patchPerson(p.id, { photo: u.photo ?? '', about: u.about ?? '', email: u.email ?? '' });
   };
   const choose = (camera: boolean) =>
     save.run(async () => {
@@ -135,12 +137,19 @@ function Mine({ p }: { p: Person }) {
           setDone(false);
         }}
       />
+      <Field
+        label={tr('team.email')} hint={tr('person.emailHint')} value={email} error={words.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+        onChangeText={(v) => {
+          setEmail(v);
+          setDone(false);
+        }}
+      />
       {done && <Notice text={tr('account.saved')} />}
-      {about.trim() !== p.about && (
+      {(about.trim() !== p.about || email.trim().toLowerCase() !== p.email) && (
         <Button
           label={tr('common.save')} busy={words.busy}
           onPress={() => void words.run(async () => {
-            await keep(await api<User>('/api/me/', { method: 'PATCH', body: { about: about.trim() } }));
+            await keep(await api<User>('/api/me/', { method: 'PATCH', body: { about: about.trim(), email: email.trim() } }));
             setDone(true);
           })}
         />

@@ -1,38 +1,52 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import { router } from 'expo-router';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { api } from './api';
 import { t } from './i18n';
 import { inbox } from './link';
 
-// Push needs a real phone, a development or store build, and an EAS project id.
-// Everywhere else the list inside the app still works.
+// Two ways to a notification. While Android keeps the app alive in the background, the live link
+// brings the news and the app shows it itself. When the app is closed, the push service does, which needs
+// a store or development build and an EAS project id.
+const native = Platform.OS !== 'web';
 const projectId: string | undefined = Constants.expoConfig?.extra?.eas?.projectId;
-const possible =
-  Platform.OS !== 'web' &&
-  Constants.executionEnvironment !== ExecutionEnvironment.StoreClient &&
-  Device.isDevice &&
-  !!projectId;
+const possible = native && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient && Device.isDevice && !!projectId;
 
 let token: string | null = null;
+let ready = false;
+const load = () => import('expo-notifications');
 
 export async function registerPush() {
-  if (!possible) return;
+  if (!native) return;
   try {
-    const N = await import('expo-notifications');
+    const N = await load();
     N.setNotificationHandler({
-      handleNotification: async () => ({
+      handleNotification: async () => {
         // While the app is open it shows its own card, which also knows what is on screen.
-        shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false,
-      }),
+        const away = AppState.currentState !== 'active';
+        return { shouldShowBanner: away, shouldShowList: away, shouldPlaySound: away, shouldSetBadge: false };
+      },
     });
-    if (Platform.OS === 'android')
-      await N.setNotificationChannelAsync('deliveries', {
-        name: t('nav.deliveries'), importance: N.AndroidImportance.HIGH,
+    if (Platform.OS === 'android') {
+      const { HIGH, MAX } = N.AndroidImportance;
+      await N.setNotificationChannelAsync('deliveries', { name: t('nav.deliveries'), importance: HIGH });
+      await N.setNotificationChannelAsync('messages', { name: t('nav.messages'), importance: HIGH, vibrationPattern: [0, 200] });
+      await N.setNotificationChannelAsync('calls', {
+        name: t('call.recent'), importance: MAX, vibrationPattern: [0, 700, 500, 700, 500, 700, 500, 700], lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
       });
+    }
+    await N.setNotificationCategoryAsync('message', [
+      { identifier: 'reply', buttonTitle: t('chat.reply'), textInput: { submitButtonTitle: t('chat.send'), placeholder: t('chat.write') }, options: { opensAppToForeground: false } },
+    ]);
+    await N.setNotificationCategoryAsync('call', [
+      { identifier: 'answer', buttonTitle: t('call.answer'), options: { opensAppToForeground: true } },
+      { identifier: 'decline', buttonTitle: t('call.decline'), options: { opensAppToForeground: false, isDestructive: true } },
+    ]);
     if (!(await N.requestPermissionsAsync()).granted) return;
+    ready = true;
+    if (!possible) return;
     token = (await N.getExpoPushTokenAsync({ projectId })).data;
     await api('/api/push-device/', { method: 'POST', body: { token } });
   } catch {
@@ -45,27 +59,55 @@ export async function unregisterPush() {
   token = null;
 }
 
-/** Opens the delivery when a notification is tapped, also when that tap started the app. */
-export function listenForTaps(onArrive: () => void) {
-  if (!possible) return () => undefined;
+export interface PhoneNotice { title: string; body: string; data: { chat?: string; call?: string; deliveryId?: number; screen?: string } }
+/** A notification from the app itself, while it waits in the background. The push service shows its own. */
+export function showOnPhone({ title, body, data }: PhoneNotice) {
+  if (!ready || token) return;
+  const kind = data.call ? 'call' : data.chat ? 'message' : undefined;
+  void load().then((N) =>
+    N.scheduleNotificationAsync({
+      identifier: data.call ? `call-${data.call}` : undefined,
+      content: {
+        title, body, data, sound: 'default', priority: N.AndroidNotificationPriority.MAX, color: '#FF7A2F',
+        ...(kind && { categoryIdentifier: kind }), ...(data.call && { sticky: true, autoDismiss: true }),
+      },
+      trigger: Platform.OS === 'android' ? { channelId: data.call ? 'calls' : data.chat ? 'messages' : 'deliveries' } : null,
+    }),
+  ).catch(() => undefined);
+}
+export function hideCallNotice(id: string) {
+  if (ready) void load().then((N) => N.dismissNotificationAsync(`call-${id}`)).catch(() => undefined);
+}
+
+interface Answers { reply: (chat: string, text: string) => void; answer: (call: string) => void; decline: (call: string) => void }
+
+/** What a tap or a button on a notification does, also when that tap started the app. */
+export function listenForTaps(onArrive: () => void, act: Answers) {
+  if (!native) return () => undefined;
   let subs: { remove(): void }[] = [];
   let gone = false;
-  void import('expo-notifications').then((N) => {
+  void load().then((N) => {
     if (gone) return;
-    const go = (r: { notification: { request: { content: { data?: Record<string, unknown> } } } } | null) => {
+    type Response = NonNullable<ReturnType<typeof N.getLastNotificationResponse>>;
+    const go = (r: Response | null) => {
       const data = r?.notification.request.content.data;
-      if (typeof data?.deliveryId === 'number') router.push({ pathname: '/delivery/[id]', params: { id: String(data.deliveryId) } });
-      else if (typeof data?.chat === 'string') router.push({ pathname: '/chat/[id]', params: { id: data.chat } });
-      else if (data?.call) router.push(inbox());
-      else if (data) router.push('/notices');
+      if (!r || !data) return;
+      const { chat, call, deliveryId } = data;
+      if (r.actionIdentifier === 'reply' && typeof chat === 'string') {
+        if (r.userText?.trim()) act.reply(chat, r.userText.trim());
+        void N.dismissNotificationAsync(r.notification.request.identifier);
+      } else if (typeof call === 'string') {
+        if (r.actionIdentifier === 'decline') act.decline(call);
+        else if (r.actionIdentifier === 'answer') act.answer(call);
+        else router.push(inbox());
+      } else if (typeof deliveryId === 'number') router.push({ pathname: '/delivery/[id]', params: { id: String(deliveryId) } });
+      else if (typeof chat === 'string') router.push({ pathname: '/chat/[id]', params: { id: chat } });
+      else router.push('/notices');
     };
     go(N.getLastNotificationResponse());
     N.clearLastNotificationResponse();
-    subs = [
-      N.addNotificationResponseReceivedListener(go),
-      N.addNotificationReceivedListener(onArrive),
-    ];
-  });
+    subs = [N.addNotificationResponseReceivedListener(go), N.addNotificationReceivedListener(onArrive)];
+  }).catch(() => undefined);
   return () => {
     gone = true;
     subs.forEach((s) => s.remove());

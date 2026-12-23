@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Form, useSave } from './Form';
+import { DriverPick } from './DriverPick';
 import { Map } from './Map';
 import { PlaceSearch } from './PlaceSearch';
 import type { MapState } from './mapPage';
@@ -145,13 +146,7 @@ export function DeliveryForm({ old }: { old?: Delivery }) {
       <Toggle label={tr('delivery.urgent')} value={urgent} onChange={setUrgent} />
       {!old && <View style={{ gap: 6 }}>
         <Text size="small" weight={600}>{tr('delivery.driver')}</Text>
-        <Choice<number | null>
-          value={driver} onChange={setDriver}
-          options={[
-            { value: null, label: tr('delivery.later') },
-            ...(drivers.data ?? []).filter((d) => d.is_active).map((d) => ({ value: d.id, label: d.name })),
-          ]}
-        />
+        <DriverPick drivers={(drivers.data ?? []).filter((d) => d.is_active)} value={driver} onChange={setDriver} none={tr('delivery.later')} />
       </View>}
     </Form>
   );

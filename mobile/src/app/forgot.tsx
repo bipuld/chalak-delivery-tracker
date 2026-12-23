@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Form, useSave } from '@/components/Form';
 import { Blank, Field, Notice, PasswordField, Text } from '@/components/ui';
-import { api, startSession } from '@/lib/api';
+import { account, api, startSession } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useSmsReset } from '@/lib/queries';
 import type { User } from '@/lib/types';
@@ -20,7 +20,7 @@ export default function Forgot() {
 
   const send = () =>
     save.run(async () => {
-      const phone = typed.replace(/[\s-]/g, '');
+      const phone = account(typed);
       await api('/api/auth/forgot/', { method: 'POST', auth: false, body: { phone } });
       setSentTo(phone);
     });
@@ -38,7 +38,7 @@ export default function Forgot() {
     return (
       <Form save={save} label={tr(sms.data.sms_reset ? 'forgot.send' : 'forgot.next')} onSave={send} ready={!!typed.trim()} fields={['phone']}>
         <Text tint={color.soft}>{tr(sms.data.sms_reset ? 'forgot.intro' : 'forgot.introApp')}</Text>
-        <Field label={tr('login.phone')} value={typed} onChangeText={setTyped} error={save.field('phone')} keyboardType="phone-pad" autoComplete="tel" autoFocus />
+        <Field label={tr('login.account')} value={typed} onChangeText={setTyped} error={save.field('phone')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="username" autoFocus />
       </Form>
     );
   return (

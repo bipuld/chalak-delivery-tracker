@@ -1,14 +1,16 @@
+import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { ApiError, api, currentUser } from './api';
 import { t } from './i18n';
+import { hideCallNotice, showOnPhone } from './push';
 import { cache } from './queries';
 import { startRing, stopRing } from './sounds';
 import { toast } from './toasts';
 import type { Call, CallSetup } from './types';
 
-/** `inside`: this person takes part, not only hears it ring. `setup` is there once the page may connect. */
-export const useCall = create<{ call: Call | null; setup: CallSetup | null; inside: boolean }>(() => ({ call: null, setup: null, inside: false }));
+/** `small`: the call goes on in a little window while the person uses the rest of the app. `inside`: this person takes part, not only hears it ring. `setup` is there once the page may connect. */
+export const useCall = create<{ call: Call | null; setup: CallSetup | null; inside: boolean; small: boolean }>(() => ({ call: null, setup: null, inside: false, small: false }));
 /** The call for everyone that runs now, so people can still join it. */
 export const useGroupCall = create<{ call: Call | null }>(() => ({ call: null }));
 const RING_MS = 45000;
@@ -18,7 +20,9 @@ const now = () => useCall.getState().call;
 function clear() {
   clearTimeout(timer);
   stopRing();
-  useCall.setState({ call: null, setup: null, inside: false });
+  const id = now()?.id;
+  if (id) hideCallNotice(id);
+  useCall.setState({ call: null, setup: null, inside: false, small: false });
   void cache.invalidateQueries({ queryKey: ['calls'] });
 }
 /** Another dispatcher calling a driver is not a call for this dispatcher. */
@@ -35,7 +39,8 @@ export function onCall(c: Call) {
   if (c.group) return onGroupCall(c);
   if (c.state === 'ringing') {
     if (current || (c.caller !== me && !forMe(c))) return;
-    useCall.setState({ call: c, setup: null, inside: false });
+    useCall.setState({ call: c, setup: null, inside: false, small: false });
+    if (c.caller !== me) ringOnPhone(c);
     startRing(c.caller !== me);
     clearTimeout(timer);
     timer = setTimeout(() => (c.caller === me ? void hangUp() : now()?.id === c.id && clear()), RING_MS);
@@ -56,7 +61,14 @@ export function onCall(c: Call) {
   if (c.caller === me && c.state === 'missed') toast(t('call.noAnswer'), c.name);
 }
 
+/** With the app in the background, the call rings as a notification with its own buttons. */
+function ringOnPhone(c: Call) {
+  if (Platform.OS === 'web' || AppState.currentState === 'active') return;
+  showOnPhone({ title: c.group ? t('call.group') : c.name, body: t('call.incomingShort', { kind: t(c.video ? 'call.video' : 'call.voice') }), data: { call: c.id } });
+}
+
 function enter(c: Call) {
+  hideCallNotice(c.id);
   clearTimeout(timer);
   stopRing();
   useCall.setState({ call: c, inside: true });
@@ -79,7 +91,8 @@ function onGroupCall(c: Call) {
   if (!running) return void cache.invalidateQueries({ queryKey: ['calls'] });
   if (current || c.members.includes(me!) || c.age * 1000 > RING_MS || heard.has(c.id)) return;
   heard.add(c.id);
-  useCall.setState({ call: c, setup: null, inside: false });
+  useCall.setState({ call: c, setup: null, inside: false, small: false });
+  ringOnPhone(c);
   startRing(true);
   clearTimeout(timer);
   timer = setTimeout(() => now()?.id === c.id && !useCall.getState().inside && clear(), RING_MS);
@@ -118,6 +131,16 @@ export async function hangUp() {
   const c = now();
   clear();
   if (c) await api(`/api/calls/${c.id}/end/`, { method: 'POST' }).catch(() => undefined);
+}
+/** From the buttons of a notification, which may be older than the call. */
+export async function answerFrom(id: string) {
+  if (now()?.id !== id) await checkRinging();
+  if (now()?.id === id) await answer();
+}
+export async function declineFrom(id: string) {
+  hideCallNotice(id);
+  if (now()?.id === id) await decline();
+  else await api(`/api/calls/${id}/decline/`, { method: 'POST' }).catch(() => undefined);
 }
 /** The same person joined on another device, which goes on with the call. */
 export const moved = () => clear();

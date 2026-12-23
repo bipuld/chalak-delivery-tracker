@@ -1,6 +1,6 @@
 import { router, useIsFocused } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
-import { Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
+import { Animated, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 
 import { useSession } from '@/lib/api';
 import { startCall, useCall, useGroupCall } from '@/lib/calls';
@@ -28,12 +28,15 @@ export function Ticks({ m, got, read, tint, bright }: { m: ChatMessage; got: num
   );
 }
 
-/** True while the person can really see the page: a browser tab may be hidden. */
+/** True while the person can really see the page: a browser tab may be hidden, a phone app in the background. */
 function useSeen() {
   const focused = useIsFocused();
   const [visible, setVisible] = useState(true);
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web') {
+      const sub = AppState.addEventListener('change', (s) => setVisible(s === 'active'));
+      return () => sub.remove();
+    }
     const look = () => setVisible(!document.hidden);
     look();
     document.addEventListener('visibilitychange', look);

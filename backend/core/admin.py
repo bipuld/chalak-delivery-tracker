@@ -156,18 +156,18 @@ class PersonAdmin(UserAdmin, ModelAdmin):
     ordering = ["name"]
     list_display = ["name", "phone", "role_label", "identity_label", "company", "is_active", "last_login"]
     list_filter = ["role", "identity", "is_active", "is_staff", "company"]
-    search_fields = ["name", "phone"]
+    search_fields = ["name", "phone", "email"]
     autocomplete_fields = ["company"]
     filter_horizontal = ["user_permissions"]
     fieldsets = [
-        (None, {"fields": ["phone", "password"]}),
+        (None, {"fields": ["phone", "email", "password"]}),
         ("Profile", {"fields": ["name", "role", "company", "language"]}),
         ("Identity check", {"fields": ["identity", "identity_note", "licence_expires", "identity_checked_at", "identity_checked_by"]}),
         ("Access", {"fields": ["is_active", "is_staff", "is_superuser", "user_permissions"]}),
         ("Dates", {"fields": ["last_login", "date_joined"]}),
     ]
     readonly_fields = ["last_login", "date_joined", "identity_checked_at", "identity_checked_by"]
-    add_fieldsets = [(None, {"classes": ["wide"], "fields": ["phone", "name", "role", "company", "password1", "password2"]})]
+    add_fieldsets = [(None, {"classes": ["wide"], "fields": ["phone", "email", "name", "role", "company", "password1", "password2"]})]
     actions = ["switch_off", "switch_on"]
 
     @display(description="Role", ordering="role", label={"dispatcher": "primary", "driver": "info"})

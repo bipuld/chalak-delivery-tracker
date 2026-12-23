@@ -21,6 +21,8 @@ import { LockScreen } from '@/components/LockScreen';
 import { Toasts } from '@/components/Toasts';
 import { IconButton, useFont } from '@/components/ui';
 import { loadSession, useSession } from '@/lib/api';
+import { answerFrom, declineFrom } from '@/lib/calls';
+import { say } from '@/lib/chat';
 import { setLang, useT } from '@/lib/i18n';
 import { useLive } from '@/lib/live';
 import { listenForTaps, registerPush } from '@/lib/push';
@@ -79,7 +81,7 @@ export default function Root() {
     const timer = setInterval(() => void flush(), 30000);
     const taps = listenForTaps(() => {
       for (const key of ['notices', 'mine', 'deliveries', 'delivery']) void cache.invalidateQueries({ queryKey: [key] });
-    });
+    }, { reply: (chat, text) => void say(chat, text), answer: (call) => void answerFrom(call), decline: (call) => void declineFrom(call) });
     return () => {
       net();
       app.remove();
@@ -137,8 +139,8 @@ export default function Root() {
           <Stack.Screen name="settings" options={{ title: tr('nav.settings') }} />
         </Stack.Protected>
       </Stack>
-      <Toasts />
       <CallLayer />
+      <Toasts />
       <LockScreen />
     </PersistQueryClientProvider>
   );

@@ -28,6 +28,14 @@ MAX_FAILURES, LOCK_SECONDS = 10, 15 * 60
 CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 3
 
 
+def phone_of(typed):
+    """The phone number behind what was typed. Wrong passwords count per person, however they sign in."""
+    typed = str(typed or "").strip()
+    if "@" not in typed:
+        return typed
+    return User.objects.filter(email=typed.lower()).values_list("phone", flat=True).first() or typed.lower()
+
+
 def _key(phone):
     return f"login-failures:{str(phone)[:20]}"
 
@@ -41,7 +49,8 @@ class LockingBackend(ModelBackend):
 
     def authenticate(self, request, username=None, password=None, **kwargs):
         phone = username if username is not None else kwargs.get(User.USERNAME_FIELD)
-        if phone is None or is_locked(phone):
+        phone = phone_of(phone)
+        if not phone or is_locked(phone):
             return None
         user = super().authenticate(request, username=phone, password=password)
         if user is None:

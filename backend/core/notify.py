@@ -62,8 +62,10 @@ def notify(users, kind, delivery=None, **extra):
 
 
 def push(user, title, body, data):
+    """A message can be answered and a call taken from the notification itself."""
     messages = [
-        {"to": token, "title": title, "body": body[:180], "sound": "default", "channelId": "deliveries",
+        {"to": token, "title": title, "body": body[:180], "sound": "default", "channelId": "calls" if "call" in data else "messages" if "chat" in data else "deliveries",
+         **({"categoryId": "call"} if "call" in data else {"categoryId": "message"} if "chat" in data else {}),
          "priority": "high", "data": data}
         for token in user.devices.values_list("token", flat=True)
     ]

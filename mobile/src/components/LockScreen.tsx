@@ -32,7 +32,7 @@ export function LockScreen() {
 
   if (!locked || !signedIn) return null;
   return (
-    <View style={{ position: 'absolute', inset: 0, backgroundColor: color.sign, justifyContent: 'center', alignItems: 'center', gap: 20, padding: 32 }} accessibilityViewIsModal>
+    <View style={{ position: 'absolute', inset: 0, zIndex: 90, backgroundColor: color.sign, justifyContent: 'center', alignItems: 'center', gap: 20, padding: 32 }} accessibilityViewIsModal>
       <Icon name="lock-outline" size={48} tint={color.lane} />
       <Text size="title" weight={700} tint={color.onSign}>{tr('lock.title')}</Text>
       <Button kind="lane" icon="fingerprint" label={tr('lock.open')} onPress={() => void unlock(tr('lock.reason'))} style={{ alignSelf: 'stretch', maxWidth: 420 }} />

@@ -20,7 +20,18 @@ def check_password(password, **who):
         raise serializers.ValidationError({"password": e.messages})
 
 
-class UserSerializer(serializers.ModelSerializer):
+class EmailMixin(serializers.Serializer):
+    email = serializers.EmailField(allow_null=True, allow_blank=True, required=False)
+
+    def validate_email(self, email):
+        email = (email or "").strip().lower() or None
+        others = User.objects.exclude(pk=self.instance.pk) if self.instance else User.objects.all()
+        if email and others.filter(email=email).exists():
+            raise serializers.ValidationError("This email is already used.")
+        return email
+
+
+class UserSerializer(EmailMixin, serializers.ModelSerializer):
     company_name = serializers.CharField(source="company.name", read_only=True, default="")
     company_phone = serializers.CharField(source="company.phone", read_only=True, default="")
 
@@ -29,7 +40,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "role", "language", "company_name", "company_phone", "identity", "must_verify", "about", "photo"]
+        fields = ["id", "name", "phone", "email", "role", "language", "company_name", "company_phone", "identity", "must_verify", "about", "photo"]
         read_only_fields = ["phone", "role", "identity"]
 
     def get_photo(self, user) -> str:
@@ -54,12 +65,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         return User.objects.create_user(company=company, role=User.Role.DISPATCHER, **data)
 
 
-class DriverSerializer(serializers.ModelSerializer):
+class DriverSerializer(EmailMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, max_length=128)
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "password", "language", "is_active", "identity", "licence_expires"]
+        fields = ["id", "name", "phone", "email", "password", "language", "is_active", "identity", "licence_expires"]
         read_only_fields = ["identity", "licence_expires"]
 
     def validate(self, data):
