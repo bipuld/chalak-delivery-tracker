@@ -44,7 +44,7 @@ Map backgrounds are blank in these screenshots because they were taken without a
 | Mobile app | React Native, Expo, TypeScript, Expo Router, TanStack Query, Zustand, SQLite |
 | Backend | Python, Django, Django REST Framework, Django Channels, JWT |
 | Data | PostgreSQL and Redis (SQLite for local development) |
-| AI | scikit-learn, Claude API (optional) |
+| AI | Linear models trained in plain Python, Claude API (optional) |
 | Maps | Leaflet and OpenStreetMap, no API key needed |
 | Deployment | Docker Compose, EAS Build |
 

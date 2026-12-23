@@ -59,7 +59,7 @@ It only shows a warning. It never blocks or delays a delivery.
 3. **If it does not beat the simple guess, it is not used**, and any older model is removed.
 4. If it does, it is trained again on everything and saved.
 
-Each company has its own models, learned only from its own data. They are stored as plain numbers in the database, so predicting needs no ML library and no pickle files.
+Each company has its own models, learned only from its own data. They are stored as plain numbers in the database, so there are no pickle files. Training is written in plain Python (`linear.py`) and gives the same answers as scikit-learn. It needs no compiled files, which some Windows security settings block.
 
 ### Results on the demo data
 
@@ -99,6 +99,7 @@ The automated tests use a stand-in for the AI service. Try real messages with yo
 | File | What |
 |---|---|
 | `backend/core/ml.py` | Features, training, checks and predictions |
+| `backend/core/linear.py` | The two models, trained in plain Python |
 | `backend/core/ai.py` | Reading a message |
 | `backend/core/management/commands/train_models.py` | The training command |
 | `mobile/src/lib/route.ts` | Best order of stops |

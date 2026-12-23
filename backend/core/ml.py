@@ -1,19 +1,19 @@
 """Predictions learned from a company's own finished deliveries.
 
 Two small linear models: how many minutes a stop takes, and how likely a
-delivery is to fail. scikit-learn trains them (`manage.py train_models`). What
-is stored is only a list of numbers, so predicting needs no ML library, no
-pickle files, and every prediction can be explained.
+delivery is to fail. `manage.py train_models` trains them. What is stored is
+only a list of numbers, so there are no pickle files and every prediction can
+be explained.
 
 A model is kept only if it beats a simple guess on deliveries it has not seen.
 """
 from datetime import timedelta
-from math import exp, log1p
+from math import log1p
 from statistics import median
 
 from django.utils import timezone
 
-from . import geo
+from . import geo, linear
 from .models import Delivery, LocationPoint, PredictionModel, Trip
 
 S = Delivery.Status
@@ -43,11 +43,7 @@ def risk_features(delivered_before, failed_before, cash, has_pin):
     return [missed, log1p(past), min(float(cash), 10000) / 1000, float(not has_pin)]
 
 
-# --- Predicting: plain arithmetic ---
-
-
-def score(params, row):
-    return params["intercept"] + sum(c * x for c, x in zip(params["coef"], row))
+# --- Predicting ---
 
 
 def _params(company_id, kind):
@@ -79,7 +75,7 @@ def predict_eta(delivery):
     if km > params["max_km"] * 1.2:
         return None  # further than anything it learned from
     vehicle = point.trip.vehicle
-    minutes = score(params, eta_features(km, now, vehicle.kind if vehicle else None))
+    minutes = linear.score(params, eta_features(km, now, vehicle.kind if vehicle else None))
     return max(1, round(minutes))
 
 
@@ -97,8 +93,7 @@ def predict_risk(delivery):
         past.filter(status=S.DELIVERED).count(), past.filter(status=S.FAILED).count(),
         delivery.cod_amount, delivery.lat is not None,
     )
-    chance = 1 / (1 + exp(-score(params, row)))
-    if chance < params["alert_at"]:
+    if linear.chance(params, row) < params["alert_at"]:
         return None
     # The input that pushed this one furthest above an average delivery.
     push = {
@@ -166,18 +161,6 @@ def _split(rows):
     return list(x), list(y), list(x_new), list(y_new)
 
 
-def _plain(pipeline):
-    """Fold the scaling into the weights, leaving one number per feature."""
-    scaler, model = pipeline[0], pipeline[-1]
-    weights = model.coef_.ravel() / scaler.scale_
-    intercept = float(model.intercept_ if model.coef_.ndim == 1 else model.intercept_[0])
-    return {
-        "coef": [float(w) for w in weights],
-        "intercept": intercept - float((weights * scaler.mean_).sum()),
-        "mean": [float(m) for m in scaler.mean_],
-    }
-
-
 def _keep(company, kind, better, params, metrics):
     metrics["kept"] = better
     if better:
@@ -193,10 +176,6 @@ def train_eta(company):
     rows = eta_rows(company)
     if len(rows) < MIN_ETA_ROWS:
         return {"kept": False, "rows": len(rows), "needed": MIN_ETA_ROWS}
-    from sklearn.linear_model import Ridge
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
-
     x, y, x_new, y_new = _split(rows)
 
     def error(guesses):
@@ -204,9 +183,10 @@ def train_eta(company):
 
     pace = median(t / max(r[0], 0.2) for r, t in zip(x, y))
     simple = min(error([median(y)] * len(y_new)), error([pace * max(r[0], 0.2) for r in x_new]))
-    ours = error(make_pipeline(StandardScaler(), Ridge()).fit(x, y).predict(x_new))
+    model = linear.fit_ridge(x, y)
+    ours = error([linear.score(model, r) for r in x_new])
     x, y = x + x_new, y + y_new
-    params = _plain(make_pipeline(StandardScaler(), Ridge()).fit(x, y))
+    params = linear.fit_ridge(x, y)
     params["max_km"] = max(r[0] for r in x)
     return _keep(company, ETA, bool(ours < simple * 0.95), params, {
         "rows": len(rows), "error_minutes": round(float(ours), 2), "simple_guess_minutes": round(simple, 2),
@@ -219,22 +199,18 @@ def train_risk(company):
     if len(rows) < MIN_RISK_ROWS or failures < MIN_FAILURES or failures == len(rows):
         return {"kept": False, "rows": len(rows), "failures": failures,
                 "needed": MIN_RISK_ROWS, "failures_needed": MIN_FAILURES}
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.metrics import log_loss, roc_auc_score
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
-
     x, y, x_new, y_new = _split(rows)
     if len(set(y)) < 2 or sum(y_new) < 5 or len(set(y_new)) < 2:
         return _keep(company, RISK, False, {}, {"rows": len(rows), "failures": failures})
     usual = sum(y) / len(y)
-    chances = make_pipeline(StandardScaler(), LogisticRegression()).fit(x, y).predict_proba(x_new)[:, 1]
+    model = linear.fit_logistic(x, y)
+    chances = [linear.chance(model, r) for r in x_new]
     alert_at = max(0.2, 1.5 * usual)  # a phone call is cheap, a wasted trip is not
     flagged = [t for c, t in zip(chances, y_new) if c >= alert_at]
-    ours, simple = log_loss(y_new, chances), log_loss(y_new, [usual] * len(y_new))
-    auc = roc_auc_score(y_new, chances)
+    ours, simple = linear.log_loss(y_new, chances), linear.log_loss(y_new, [usual] * len(y_new))
+    auc = linear.auc(y_new, chances)
     x, y = x + x_new, y + y_new
-    params = _plain(make_pipeline(StandardScaler(), LogisticRegression()).fit(x, y))
+    params = linear.fit_logistic(x, y)
     params["alert_at"] = alert_at
     return _keep(company, RISK, bool(ours < simple and auc > 0.6), params, {
         "rows": len(rows), "failures": failures, "auc": round(float(auc), 3),

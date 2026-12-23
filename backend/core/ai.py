@@ -41,8 +41,11 @@ def available():
 
 
 def _ask(text):
-    import anthropic
-
+    try:
+        import anthropic
+    except ImportError as e:  # for example, a file blocked by Windows security
+        log.error("The anthropic package cannot be loaded: %s", e)
+        raise AIError from e
     client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, timeout=25, max_retries=1)
     try:
         response = client.messages.parse(

@@ -7,12 +7,14 @@ import anthropic
 from django.test import override_settings
 from django.utils import timezone
 
-from core import ai, ml
+from core import ai, linear, ml
 from core.models import Delivery, DeliveryEvent, LocationPoint, PredictionModel, Trip
 
 from .test_api import Base, client
 
 S = Delivery.Status
+RIDGE = [4.15329, 4.70473, 9.12066, 18.75303, 9.6721, 16.59619]
+LOGISTIC = [-0.99305, 0.22048, -1.14755, 1.90925, 0.06598, 0.18626]
 
 
 class History(Base):
@@ -76,14 +78,16 @@ class PredictionTests(History):
         self.assertFalse(ml.train_eta(self.co)["kept"])
         self.assertFalse(ml.train_risk(self.co)["kept"])
 
-    def test_stored_weights_match_scikit_learn(self):
-        from sklearn.linear_model import LogisticRegression
-        from sklearn.pipeline import make_pipeline
-        from sklearn.preprocessing import StandardScaler
-        x = [[1, 5], [2, 1], [3, 8], [9, 2]]
-        fitted = make_pipeline(StandardScaler(), LogisticRegression()).fit(x, [0, 1, 0, 1])
-        for row in x:
-            self.assertAlmostEqual(ml.score(ml._plain(fitted), row), fitted.decision_function([row])[0])
+    def test_training_gives_the_known_answers(self):
+        """Expected numbers come from scikit-learn, on inputs scaled the same way."""
+        x = [[1, 5], [2, 1], [3, 8], [9, 2], [4, 4], [7, 7]]
+        for model, expected in (
+            (linear.fit_ridge(x, [3, 4, 9, 20, 9, 18]), RIDGE),
+            (linear.fit_logistic(x, [0, 1, 0, 1, 0, 1]), LOGISTIC),
+        ):
+            for got, want in zip([linear.score(model, r) for r in x], expected):
+                self.assertAlmostEqual(got, want, places=3)
+        self.assertEqual(linear.auc([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8]), 0.75)
 
 
 @override_settings(ANTHROPIC_API_KEY="test")
