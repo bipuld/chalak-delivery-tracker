@@ -1,0 +1,47 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
+import { View } from 'react-native';
+
+import { Map } from '@/components/Map';
+import { Blank, Plate, Text, color } from '@/components/ui';
+import { clock, day, distance, useT } from '@/lib/i18n';
+import { usePoints, useTrip } from '@/lib/queries';
+
+export default function TripScreen() {
+  const tr = useT();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const trip = useTrip(id).data;
+  const points = usePoints(id);
+  const path = useMemo(
+    () => (points.data ?? []).filter((p) => (p.accuracy ?? 0) <= 50).map((p): [number, number] => [p.lat, p.lng]),
+    [points.data],
+  );
+  const last = path.at(-1);
+  return (
+    <View style={{ flex: 1 }}>
+      {trip && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20, backgroundColor: color.white }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text size="big" weight={600}>{trip.driver_name}</Text>
+            <Text size="small" tint={color.soft}>
+              {`${day(trip.started_at)}, ${clock(trip.started_at)} – ${trip.ended_at ? clock(trip.ended_at) : tr('trips.now')}`}
+            </Text>
+            <Plate plate={trip.plate} />
+          </View>
+          <Text size="title" weight={700}>{distance(trip.distance_m)}</Text>
+        </View>
+      )}
+      {path.length && last ? (
+        <Map
+          label={tr('nav.map')} path={path} fitKey={id}
+          markers={[
+            { id: 'start', lat: path[0][0], lng: path[0][1], look: 'faded' },
+            { id: 'end', lat: last[0], lng: last[1], look: 'driver' },
+          ]}
+        />
+      ) : (
+        <Blank loading={points.isPending} error={points.error} onRetry={points.refetch} text={tr('trips.noPoints')} />
+      )}
+    </View>
+  );
+}

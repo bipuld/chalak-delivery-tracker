@@ -1,0 +1,576 @@
+import csv
+from datetime import datetime, time, timedelta
+from itertools import groupby
+
+from django.conf import settings
+from django.db import connection
+from django.db.models import Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce, Now, TruncDate
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, inline_serializer
+from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
+
+from . import services
+from .live import make_ticket
+from .models import Delivery, LocationPoint, Notification, PushDevice, Trip, User, Vehicle
+from .serializers import (
+    DeliveryDetailSerializer, DeliverySerializer, DriverSerializer, NotificationSerializer,
+    PointOp, PointSerializer, RegisterSerializer, StatusOp, SyncOp, SyncSerializer, TripEndOp,
+    TripSerializer, TripStartOp, UserSerializer, VehicleSerializer,
+)
+
+
+class IsDispatcher(BasePermission):
+    def has_permission(self, request, view):
+        u = request.user
+        return bool(u.is_authenticated and u.company_id and u.role == User.Role.DISPATCHER)
+
+
+class IsDriver(BasePermission):
+    def has_permission(self, request, view):
+        u = request.user
+        return bool(u.is_authenticated and u.company_id and u.role == User.Role.DRIVER)
+
+
+class IsMember(BasePermission):
+    def has_permission(self, request, view):
+        return bool(request.user.is_authenticated and request.user.company_id)
+
+
+def is_dispatcher(user):
+    return user.role == User.Role.DISPATCHER
+
+
+def conflict(error):
+    return Response({"code": error.code}, status=status.HTTP_409_CONFLICT)
+
+
+# --- Account ----------------------------------------------------------------
+
+
+class LoginSerializer(TokenObtainPairSerializer):
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        return {**data, "user": UserSerializer(self.user).data}
+
+
+class LoginView(TokenObtainPairView):
+    serializer_class = LoginSerializer
+    throttle_scope = "login"
+
+
+class RegisterView(APIView):
+    """Creates a company and its first dispatcher. Drivers are added from inside the app."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "register"
+
+    @extend_schema(request=RegisterSerializer, responses={201: UserSerializer})
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "access": str(refresh.access_token), "refresh": str(refresh),
+                "user": UserSerializer(user).data,
+            },
+            status=201,
+        )
+
+
+class MeView(APIView):
+    @extend_schema(responses=UserSerializer)
+    def get(self, request):
+        return Response(UserSerializer(request.user).data)
+
+    @extend_schema(request=UserSerializer, responses=UserSerializer)
+    def patch(self, request):
+        serializer = UserSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class PushDeviceView(APIView):
+    serializer_class = inline_serializer("PushToken", {"token": serializers.CharField()})
+
+    def post(self, request):
+        token = str(request.data.get("token", ""))
+        if not token.startswith(("ExponentPushToken[", "ExpoPushToken[")) or len(token) > 200:
+            raise ValidationError({"token": ["Not an Expo push token."]})
+        # A shared phone belongs to whoever signed in last.
+        PushDevice.objects.update_or_create(token=token, defaults={"user": request.user})
+        return Response(status=204)
+
+    def delete(self, request):
+        request.user.devices.filter(token=str(request.data.get("token", ""))).delete()
+        return Response(status=204)
+
+
+# --- Fleet ------------------------------------------------------------------
+
+
+class CompanyMixin:
+    """Every query starts from the signed-in user's own company."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(company=self.request.user.company)
+
+    def perform_create(self, serializer):
+        serializer.save(company=self.request.user.company)
+
+
+class DriverViewSet(
+    CompanyMixin, mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin, viewsets.GenericViewSet,
+):
+    queryset = User.objects.filter(role=User.Role.DRIVER).order_by("name")
+    serializer_class = DriverSerializer
+    permission_classes = [IsDispatcher]
+    pagination_class = None
+
+
+class VehicleViewSet(
+    CompanyMixin, mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    queryset = Vehicle.objects.all()
+    serializer_class = VehicleSerializer
+    pagination_class = None
+
+    def get_permissions(self):
+        return [IsMember()] if self.action == "list" else [IsDispatcher()]
+
+
+class DeliveryViewSet(
+    CompanyMixin, mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin, viewsets.GenericViewSet,
+):
+    queryset = Delivery.objects.select_related("driver")
+
+    def get_permissions(self):
+        return [IsMember()] if self.action in ("list", "retrieve") else [IsDispatcher()]
+
+    def get_serializer_class(self):
+        return DeliveryDetailSerializer if self.action == "retrieve" else DeliverySerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if not is_dispatcher(self.request.user):
+            qs = qs.filter(driver=self.request.user)
+        if self.action == "retrieve":
+            qs = qs.prefetch_related("events__actor")
+        if self.action == "list":
+            q = self.request.query_params
+            if q.get("status") == "open":
+                qs = qs.filter(status__in=Delivery.OPEN)
+            elif q.get("status") == "closed":
+                qs = qs.exclude(status__in=Delivery.OPEN)
+            elif q.get("status"):
+                qs = qs.filter(status=q["status"])
+            if q.get("search"):
+                s = q["search"][:80]
+                match = Q(customer_name__icontains=s) | Q(address__icontains=s) | Q(
+                    customer_phone__icontains=s
+                )
+                if s.lstrip("#").isdecimal() and len(s) < 12:
+                    match |= Q(pk=int(s.lstrip("#")))
+                qs = qs.filter(match)
+        return qs
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("status", str, description="open, closed or one exact status"),
+            OpenApiParameter("search", str, description="customer, address, phone or number"),
+        ]
+    )
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        services.created(serializer.instance, self.request.user)
+
+    def perform_update(self, serializer):
+        if serializer.instance.status not in Delivery.OPEN:
+            raise ValidationError({"detail": "This delivery is closed."})
+        # Save only what was sent, so a driver's status change at the same moment survives.
+        for name, value in serializer.validated_data.items():
+            setattr(serializer.instance, name, value)
+        serializer.instance.save(update_fields=list(serializer.validated_data))
+        services.announce(serializer.instance)
+
+    def _full(self, pk):
+        d = Delivery.objects.select_related("driver").prefetch_related("events__actor").get(pk=pk)
+        return Response(DeliveryDetailSerializer(d, context=self.get_serializer_context()).data)
+
+    @extend_schema(
+        request=inline_serializer("Assign", {"driver": serializers.IntegerField(allow_null=True)}),
+        responses=DeliveryDetailSerializer,
+    )
+    @action(detail=True, methods=["post"])
+    def assign(self, request, pk=None):
+        delivery = self.get_object()
+        driver = None
+        if request.data.get("driver") is not None:
+            driver = User.objects.filter(
+                company=request.user.company, role=User.Role.DRIVER, is_active=True,
+                pk=serializers.IntegerField().run_validation(request.data["driver"]),
+            ).first()
+            if driver is None:
+                raise ValidationError({"driver": ["Choose one of your active drivers."]})
+        try:
+            services.assign(delivery.pk, driver, request.user)
+        except services.Rejected as e:
+            return conflict(e)
+        return self._full(delivery.pk)
+
+    @extend_schema(request=None, responses=DeliveryDetailSerializer)
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        delivery = self.get_object()
+        try:
+            services.cancel(delivery.pk, request.user)
+        except services.Rejected as e:
+            return conflict(e)
+        return self._full(delivery.pk)
+
+
+class TripViewSet(CompanyMixin, viewsets.ReadOnlyModelViewSet):
+    queryset = Trip.objects.select_related("driver", "vehicle")
+    serializer_class = TripSerializer
+    permission_classes = [IsMember]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return qs if is_dispatcher(self.request.user) else qs.filter(driver=self.request.user)
+
+    @extend_schema(responses=PointSerializer(many=True))
+    @action(detail=True, pagination_class=None)
+    def points(self, request, pk=None):
+        return Response(PointSerializer(self.get_object().points.all(), many=True).data)
+
+
+class LiveView(APIView):
+    """Where every driver on duty is now: the map's first paint, before live updates."""
+
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        last = LocationPoint.objects.filter(trip=OuterRef("pk")).order_by("-recorded_at")
+        trips = (
+            Trip.objects.filter(company=request.user.company, ended_at=None)
+            .select_related("driver", "vehicle")
+            .annotate(
+                lat=Subquery(last.values("lat")[:1]), lng=Subquery(last.values("lng")[:1]),
+                speed=Subquery(last.values("speed")[:1]),
+                at=Subquery(last.values("recorded_at")[:1]),
+            )
+        )
+        return Response(
+            [
+                {
+                    "driver": t.driver_id, "driver_name": t.driver.name, "phone": t.driver.phone,
+                    "plate": t.vehicle.plate if t.vehicle else "",
+                    "kind": t.vehicle.kind if t.vehicle else "van",
+                    "trip": t.pk, "lat": t.lat, "lng": t.lng, "speed": t.speed, "at": t.at,
+                    "started_at": t.started_at, "distance_m": t.distance_m,
+                }
+                for t in trips
+            ]
+        )
+
+
+class LiveTicketView(APIView):
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        return Response({"ticket": make_ticket(request.user)})
+
+
+# --- Offline sync -----------------------------------------------------------
+
+OP_DATA = {"trip_start": TripStartOp, "trip_end": TripEndOp, "point": PointOp, "status": StatusOp}
+
+
+class SyncView(APIView):
+    """Takes everything a driver's phone did while offline, in order.
+
+    Each operation is applied on its own and answered on its own: "ok" or
+    "rejected" with a code. Both mean the phone can forget it. Sending the same
+    operation again is always safe.
+    """
+
+    permission_classes = [IsDriver]
+
+    @extend_schema(request=SyncSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        body = SyncSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        results, ready = [], []
+        for raw in body.validated_data["ops"]:
+            op = SyncOp(data=raw)
+            data = None
+            if op.is_valid():
+                data = OP_DATA[op.validated_data["type"]](data=op.validated_data["data"])
+            if data is None or not data.is_valid():
+                results.append({"id": raw.get("id"), "result": "rejected", "code": "invalid"})
+                continue
+            ready.append((op.validated_data, dict(data.validated_data)))
+
+        # Runs of points for the same trip are saved together.
+        def key(item):
+            op, data = item
+            return ("point", data["trip"]) if op["type"] == "point" else (op["id"],)
+
+        for _, group in groupby(ready, key):
+            group = list(group)
+            try:
+                self.apply(request.user, group)
+                answer = {"result": "ok"}
+            except services.Rejected as e:
+                answer = {"result": "rejected", "code": e.code}
+            results += [{"id": str(op["id"]), **answer} for op, _ in group]
+        return Response({"results": results, "server_time": timezone.now()})
+
+    @staticmethod
+    def apply(driver, group):
+        op, data = group[0]
+        if op["type"] == "point":
+            trip = data["trip"]
+            points = [{k: v for k, v in d.items() if k != "trip"} for _, d in group]
+            services.add_points(driver, trip, points)
+        elif op["type"] == "trip_start":
+            services.start_trip(driver, op["at"], data["trip"], data["vehicle"])
+        elif op["type"] == "trip_end":
+            services.end_trip(driver, op["at"], data["trip"])
+        else:
+            services.driver_status(
+                driver, op["id"], op["at"], data["delivery"], data["status"],
+                data["note"], data["lat"], data["lng"],
+            )
+
+
+# --- Notifications ----------------------------------------------------------
+
+
+class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    queryset = Notification.objects.none()
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return self.request.user.notifications.all()
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @action(detail=False, pagination_class=None)
+    def unread(self, request):
+        return Response({"count": self.get_queryset().filter(read_at=None).count()})
+
+    @extend_schema(request=None, responses={204: None})
+    @action(detail=False, methods=["post"])
+    def read(self, request):
+        self.get_queryset().filter(read_at=None).update(read_at=timezone.now())
+        return Response(status=204)
+
+
+# --- Reports ----------------------------------------------------------------
+
+
+def report_range(request):
+    today = timezone.localdate()
+    days = {}
+    for name, default in (("from", today - timedelta(days=6)), ("to", today)):
+        raw = request.query_params.get(name)
+        try:
+            days[name] = parse_date(raw) if raw else default
+        except ValueError:
+            days[name] = None
+        if days[name] is None:
+            raise ValidationError({name: ["Use YYYY-MM-DD."]})
+    if days["from"] > days["to"] or (days["to"] - days["from"]).days > 366:
+        raise ValidationError({"from": ["Choose a range of up to one year."]})
+    tz = timezone.get_current_timezone()
+    start = datetime.combine(days["from"], time.min, tz)
+    end = datetime.combine(days["to"] + timedelta(days=1), time.min, tz)
+    return days["from"], days["to"], start, end
+
+
+DELIVERED = Q(status=Delivery.Status.DELIVERED)
+FAILED = Q(status=Delivery.Status.FAILED)
+RANGE_PARAMS = [
+    OpenApiParameter("from", OpenApiTypes.DATE), OpenApiParameter("to", OpenApiTypes.DATE)
+]
+
+
+class ReportView(APIView):
+    """Deliveries count on the day they were delivered or failed; trips on the day they began."""
+
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(parameters=RANGE_PARAMS, responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        first, last, start, end = report_range(request)
+        company = request.user.company
+        closed = Delivery.objects.filter(
+            company=company, closed_at__gte=start, closed_at__lt=end
+        ).filter(DELIVERED | FAILED)
+        trips = Trip.objects.filter(company=company, started_at__gte=start, started_at__lt=end)
+        counts = {
+            "delivered": Count("pk", filter=DELIVERED), "failed": Count("pk", filter=FAILED),
+        }
+        cash = {"cash": Sum("cod_amount", filter=DELIVERED)}
+        on_duty = Sum(
+            ExpressionWrapper(
+                Coalesce(F("ended_at"), Now()) - F("started_at"), output_field=DurationField()
+            )
+        )
+
+        by_day = {
+            r["day"]: r
+            for r in closed.order_by().annotate(day=TruncDate("closed_at")).values("day").annotate(**counts)
+        }
+        days = []
+        for i in range((last - first).days + 1):
+            day = first + timedelta(days=i)
+            r = by_day.get(day, {})
+            days.append(
+                {"day": day, "delivered": r.get("delivered", 0), "failed": r.get("failed", 0)}
+            )
+
+        drivers = {
+            u.pk: {
+                "id": u.pk, "name": u.name, "delivered": 0, "failed": 0, "cash": "0.00",
+                "distance_m": 0, "minutes": 0, "is_active": u.is_active,
+            }
+            for u in company.users.filter(role=User.Role.DRIVER).order_by("name")
+        }
+        for r in closed.order_by().values("driver").annotate(**counts, **cash):
+            if r["driver"] in drivers:
+                drivers[r["driver"]].update(
+                    delivered=r["delivered"], failed=r["failed"], cash=f"{r['cash'] or 0:.2f}"
+                )
+        for r in trips.order_by().values("driver").annotate(m=Sum("distance_m"), t=on_duty):
+            if r["driver"] in drivers:
+                drivers[r["driver"]].update(
+                    distance_m=r["m"] or 0, minutes=int(r["t"].total_seconds() // 60) if r["t"] else 0
+                )
+        total = closed.aggregate(**counts, **cash)
+        return Response(
+            {
+                "from": first, "to": last,
+                "totals": {
+                    "delivered": total["delivered"], "failed": total["failed"],
+                    "cash": f"{total['cash'] or 0:.2f}",
+                    "distance_m": trips.aggregate(m=Sum("distance_m"))["m"] or 0,
+                },
+                "days": days,
+                "drivers": [
+                    d for d in drivers.values()
+                    if d["is_active"] or d["delivered"] or d["failed"] or d["distance_m"]
+                ],
+            }
+        )
+
+
+def csv_safe(value):
+    """Stop spreadsheets from running customer-typed text as a formula."""
+    text = "" if value is None else str(value)
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+class ReportCsvView(APIView):
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(parameters=RANGE_PARAMS, responses={(200, "text/csv"): OpenApiTypes.STR})
+    def get(self, request):
+        first, last, start, end = report_range(request)
+        rows = Delivery.objects.filter(
+            company=request.user.company, created_at__lt=end
+        ).filter(Q(closed_at__gte=start, closed_at__lt=end) | Q(created_at__gte=start)).select_related("driver")
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="deliveries_{first}_{last}.csv"'
+        response.write("\ufeff")  # lets Excel read Nepali text
+        out = csv.writer(response)
+        out.writerow(
+            ["Number", "Status", "Customer", "Phone", "Address", "Driver", "Cash on delivery (Rs)",
+             "Created", "Closed"]
+        )
+
+        def local(at):
+            return timezone.localtime(at).strftime("%Y-%m-%d %H:%M") if at else ""
+
+        for d in rows.iterator():
+            out.writerow(
+                map(csv_safe, [
+                    d.pk, d.status, d.customer_name, d.customer_phone, d.address,
+                    d.driver.name if d.driver else "", d.cod_amount, local(d.created_at), local(d.closed_at),
+                ])
+            )
+        return response
+
+
+# --- Customer's tracking link ----------------------------------------------
+
+
+def public_state(delivery):
+    """Only what the customer needs. The driver shows on the map only while on the way."""
+    state = {
+        "number": delivery.pk, "status": delivery.status, "company": delivery.company.name,
+        "driver": None, "position": None, "destination": None,
+        "closed_at": delivery.closed_at,
+    }
+    if delivery.status == Delivery.Status.ON_THE_WAY and delivery.driver:
+        state["driver"] = delivery.driver.name
+        if delivery.lat is not None:
+            state["destination"] = [delivery.lat, delivery.lng]
+        point = (
+            LocationPoint.objects.filter(trip__driver=delivery.driver, trip__ended_at=None)
+            .order_by("-recorded_at").first()
+        )
+        if point:
+            state["position"] = {"lat": point.lat, "lng": point.lng, "at": point.recorded_at}
+    return state
+
+
+class PublicTrackView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "public"
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, token):
+        delivery = get_object_or_404(
+            Delivery.objects.select_related("company", "driver"), tracking_token=token
+        )
+        return Response(public_state(delivery))
+
+
+def track_page(request, token):
+    get_object_or_404(Delivery, tracking_token=token)
+    response = render(request, "core/track.html", {"token": token, "tiles": settings.MAP_TILE_URL})
+    response["Referrer-Policy"] = "strict-origin-when-cross-origin"  # map tiles need the origin
+    response["X-Robots-Tag"] = "noindex"
+    return response
+
+
+def healthz(request):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+    return JsonResponse({"ok": True})

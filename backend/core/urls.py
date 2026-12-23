@@ -1,0 +1,28 @@
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
+
+from . import views
+
+router = DefaultRouter()
+router.register("drivers", views.DriverViewSet, "driver")
+router.register("vehicles", views.VehicleViewSet, "vehicle")
+router.register("deliveries", views.DeliveryViewSet, "delivery")
+router.register("trips", views.TripViewSet, "trip")
+router.register("notifications", views.NotificationViewSet, "notification")
+
+urlpatterns = [
+    path("auth/register/", views.RegisterView.as_view()),
+    path("auth/login/", views.LoginView.as_view()),
+    path("auth/refresh/", TokenRefreshView.as_view()),
+    path("auth/logout/", TokenBlacklistView.as_view()),
+    path("me/", views.MeView.as_view()),
+    path("push-device/", views.PushDeviceView.as_view()),
+    path("live/", views.LiveView.as_view()),
+    path("live/ticket/", views.LiveTicketView.as_view()),
+    path("sync/", views.SyncView.as_view()),
+    path("reports/", views.ReportView.as_view()),
+    path("reports/csv/", views.ReportCsvView.as_view()),
+    path("track/<str:token>/", views.PublicTrackView.as_view()),
+    path("", include(router.urls)),
+]

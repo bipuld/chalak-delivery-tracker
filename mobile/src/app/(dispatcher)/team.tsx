@@ -1,0 +1,80 @@
+import { router } from 'expo-router';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+
+import { TripRow } from '@/components/TripRow';
+import { Blank, Button, Icon, Plate, Section, Text, color, styles, vehicleIcon } from '@/components/ui';
+import { useT } from '@/lib/i18n';
+import { useDrivers, useTrips, useVehicles } from '@/lib/queries';
+
+export default function Team() {
+  const tr = useT();
+  const drivers = useDrivers();
+  const vehicles = useVehicles();
+  const trips = useTrips();
+  const box = { backgroundColor: color.white, borderRadius: 12, overflow: 'hidden' as const };
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.page}
+      refreshControl={
+        <RefreshControl
+          refreshing={drivers.isRefetching || vehicles.isRefetching}
+          onRefresh={() => void Promise.all([drivers.refetch(), vehicles.refetch(), trips.refetch()])}
+        />
+      }
+    >
+      <Section title={tr('team.drivers')}>
+        <View style={box}>
+          {drivers.data?.length ? (
+            drivers.data.map((d) => (
+              <Pressable key={d.id} accessibilityRole="button" style={row} onPress={() => router.push({ pathname: '/driver-form', params: { id: String(d.id) } })}>
+                <View style={{ flex: 1 }}>
+                  <Text weight={600} tint={d.is_active ? color.ink : color.soft}>{d.name}</Text>
+                  <Text size="small" tint={color.soft}>{d.is_active ? d.phone : tr('team.off')}</Text>
+                </View>
+                <Icon name="chevron-right" tint={color.soft} />
+              </Pressable>
+            ))
+          ) : (
+            <Blank loading={drivers.isPending} error={drivers.error} onRetry={drivers.refetch} text={tr('team.noDrivers')} />
+          )}
+        </View>
+        <Button kind="plain" icon="account-plus-outline" label={tr('team.addDriver')} onPress={() => router.push('/driver-form')} />
+      </Section>
+
+      <Section title={tr('team.vehicles')}>
+        <View style={box}>
+          {vehicles.data?.length ? (
+            vehicles.data.map((v) => (
+              <Pressable key={v.id} accessibilityRole="button" style={row} onPress={() => router.push({ pathname: '/vehicle-form', params: { id: String(v.id) } })}>
+                <Icon name={vehicleIcon[v.kind]} tint={v.active ? color.ink : color.soft} />
+                <View style={{ flex: 1, opacity: v.active ? 1 : 0.5 }}><Plate plate={v.plate} kind={v.kind} /></View>
+                <Text size="small" tint={color.soft}>{v.active ? tr(`kind.${v.kind}`) : tr('team.off')}</Text>
+                <Icon name="chevron-right" tint={color.soft} />
+              </Pressable>
+            ))
+          ) : (
+            <Blank loading={vehicles.isPending} error={vehicles.error} onRetry={vehicles.refetch} text={tr('team.noVehicles')} />
+          )}
+        </View>
+        <Button kind="plain" icon="plus" label={tr('team.addVehicle')} onPress={() => router.push('/vehicle-form')} />
+      </Section>
+
+      <Section title={tr('trips.title')}>
+        <View style={box}>
+          {trips.rows.length ? (
+            trips.rows.map((t) => <TripRow key={t.id} trip={t} showDriver />)
+          ) : (
+            <Blank loading={trips.isPending} error={trips.error} onRetry={trips.refetch} text={tr('trips.allEmpty')} />
+          )}
+        </View>
+        {trips.hasNextPage && <Button kind="plain" label={tr('common.more')} busy={trips.isFetchingNextPage} onPress={() => void trips.fetchNextPage()} />}
+      </Section>
+    </ScrollView>
+  );
+}
+
+const row = {
+  flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingHorizontal: 16, paddingVertical: 8,
+  borderBottomWidth: 1, borderColor: color.line,
+} as const;

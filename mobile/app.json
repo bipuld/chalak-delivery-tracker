@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Chalak",
+    "slug": "chalak",
+    "scheme": "chalak",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.bipul.chalak",
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.bipul.chalak",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#1B2126",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": { "favicon": "./assets/favicon.png", "bundler": "metro", "output": "single" },
+    "plugins": [
+      ["expo-router", { "asyncRoutes": false }],
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-localization",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        { "image": "./assets/splash-icon.png", "imageWidth": 160, "backgroundColor": "#1B2126" }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Chalak shows your position to your dispatcher while you are on duty.",
+          "locationAlwaysAndWhenInUsePermission": "Chalak keeps sharing your position with your dispatcher while you are on duty, even when the screen is off. It stops when you end duty.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      ["expo-notifications", { "icon": "./assets/android-icon-monochrome.png", "color": "#F0A202", "defaultChannel": "deliveries" }]
+    ]
+  }
+}

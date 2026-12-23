@@ -1,0 +1,30 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { MAP_PAGE, type MapMessage, type MapProps } from './mapPage';
+
+export function Map({ markers, path, fitKey, onMarker, onPress, label }: MapProps) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [ready, setReady] = useState(false);
+  const state = JSON.stringify({ markers, path, fitKey });
+  const handlers = useRef({ onMarker, onPress });
+  useEffect(() => {
+    handlers.current = { onMarker, onPress };
+  });
+
+  useEffect(() => {
+    const listen = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return;
+      const m: MapMessage = JSON.parse(e.data);
+      if (m.type === 'ready') setReady(true);
+      else if (m.type === 'marker') handlers.current.onMarker?.(m.id);
+      else handlers.current.onPress?.(m.lat, m.lng);
+    };
+    window.addEventListener('message', listen);
+    return () => window.removeEventListener('message', listen);
+  }, []);
+  useEffect(() => {
+    if (ready) frame.current?.contentWindow?.postMessage({ chalak: JSON.parse(state) }, '*');
+  }, [ready, state]);
+
+  return <iframe ref={frame} title={label} srcDoc={MAP_PAGE} style={{ border: 0, width: '100%', height: '100%', flex: 1 }} />;
+}

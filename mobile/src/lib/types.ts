@@ -1,0 +1,36 @@
+export type Role = 'dispatcher' | 'driver';
+export type Lang = 'en' | 'ne';
+export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
+export type VehicleKind = 'bike' | 'scooter' | 'van' | 'pickup' | 'truck';
+
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string }
+export interface Driver { id: number; name: string; phone: string; language: Lang; is_active: boolean }
+export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
+export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
+export interface Delivery {
+  id: number; status: Status; driver: number | null; driver_name: string | null;
+  customer_name: string; customer_phone: string; address: string;
+  lat: number | null; lng: number | null; notes: string; cod_amount: string;
+  created_at: string; closed_at: string | null; tracking_url: string;
+  events?: DeliveryEvent[];
+}
+export interface Trip {
+  id: string; driver: number; driver_name: string; plate: string;
+  started_at: string; ended_at: string | null; distance_m: number;
+}
+export interface Point { recorded_at: string; lat: number; lng: number; accuracy: number | null; speed: number | null }
+export interface LiveDriver {
+  driver: number; driver_name: string; phone: string; plate: string; kind: VehicleKind; trip: string;
+  lat: number | null; lng: number | null; speed: number | null; at: string | null;
+  started_at: string; distance_m: number;
+}
+export interface Notice { id: number; kind: string; delivery: number | null; title: string; body: string; created_at: string; read_at: string | null }
+export interface Page<T> { count: number; next: string | null; results: T[] }
+export interface Report {
+  from: string; to: string;
+  totals: { delivered: number; failed: number; cash: string; distance_m: number };
+  days: { day: string; delivered: number; failed: number }[];
+  drivers: { id: number; name: string; delivered: number; failed: number; cash: string; distance_m: number; minutes: number }[];
+}
+export type OpType = 'trip_start' | 'trip_end' | 'point' | 'status';
+export interface Op { id: string; type: OpType; at: string; data: Record<string, unknown> }

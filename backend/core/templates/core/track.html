@@ -1,0 +1,106 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track your delivery</title>
+<link rel="stylesheet" href="{% static 'core/leaflet/leaflet.css' %}">
+<style>
+  :root { --ink:#1b2126; --soft:#5c6770; --line:#d9dee2; --paper:#f3f5f6; --gold:#f0a202; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:17px/1.5 Mukta, "Noto Sans Devanagari", system-ui, sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:24px 20px 48px; }
+  header { display:flex; justify-content:space-between; gap:16px; align-items:center; color:var(--soft); }
+  button { font:inherit; color:var(--ink); background:none; border:1px solid var(--line); border-radius:8px; padding:6px 14px; min-height:44px; cursor:pointer; }
+  h1 { font-size:32px; line-height:1.2; margin:28px 0 6px; text-wrap:balance; }
+  #detail { margin:0 0 24px; color:var(--soft); }
+  #map { height:min(52vh,420px); border-radius:12px; border:1px solid var(--line); background:#e6eaec; }
+  ol { list-style:none; margin:28px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  li { border-top:5px solid var(--line); padding-top:8px; color:var(--soft); font-size:15px; }
+  li.done { border-color:var(--ink); color:var(--ink); }
+  li.now { border-color:var(--gold); color:var(--ink); font-weight:600; }
+  .dot { width:22px; height:22px; border-radius:50%; background:var(--gold); border:4px solid var(--ink); }
+  .pin { width:18px; height:18px; background:var(--ink); border:3px solid #fff; border-radius:4px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><span id="company"></span><button id="lang" type="button"></button></header>
+  <h1 id="title" aria-live="polite"></h1>
+  <p id="detail"></p>
+  <div id="map" hidden></div>
+  <ol id="steps"><li></li><li></li><li></li></ol>
+</main>
+{{ token|json_script:"token" }}{{ tiles|json_script:"tiles" }}
+<script src="{% static 'core/leaflet/leaflet.js' %}"></script>
+<script>
+const read = id => JSON.parse(document.getElementById(id).textContent);
+const token = read("token"), $ = id => document.getElementById(id);
+const T = {
+  en: { other:"नेपाली", steps:["Preparing","On the way","Delivered"],
+    pending:["We have your delivery","We will send it out with a driver soon."],
+    assigned:["Your delivery is ready to go","A driver has it on today's list."],
+    on_the_way:["Your delivery is on the way","{driver} is bringing it to you."],
+    delivered:["Delivered","Delivered on {time}."],
+    failed:["We could not deliver this time","{company} will contact you about the next step."],
+    cancelled:["This delivery was cancelled","Contact {company} if you did not expect this."],
+    seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
+  ne: { other:"English", steps:["तयारी हुँदै","बाटोमा","डेलिभरी भयो"],
+    pending:["तपाईंको डेलिभरी दर्ता भयो","चाँडै चालकमार्फत पठाउनेछौं।"],
+    assigned:["तपाईंको डेलिभरी पठाउन तयार छ","चालकको आजको सूचीमा छ।"],
+    on_the_way:["तपाईंको डेलिभरी बाटोमा छ","{driver} ले ल्याउँदै हुनुहुन्छ।"],
+    delivered:["डेलिभरी भयो","{time} मा डेलिभरी भयो।"],
+    failed:["यस पटक डेलिभरी हुन सकेन","{company} ले तपाईंलाई सम्पर्क गर्नेछ।"],
+    cancelled:["यो डेलिभरी रद्द भयो","थाहा नभएको भए {company} लाई सम्पर्क गर्नुहोस्।"],
+    seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
+};
+let lang = navigator.language.startsWith("ne") ? "ne" : "en", state, offline = false, map, car, home;
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+const when = iso => iso ? new Intl.DateTimeFormat(lang === "ne" ? "ne-NP" : "en-GB", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kathmandu" }).format(new Date(iso)) : "";
+
+function draw() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  $("lang").textContent = t.other;
+  if (!state) { $("detail").textContent = offline ? t.offline : ""; return; }
+  const [title, detail] = t[state.status];
+  $("company").textContent = `${state.company}  #${state.number}`;
+  $("title").textContent = title;
+  let line = fill(detail, { driver: state.driver, company: state.company, time: when(state.closed_at) });
+  if (state.position) line += " " + fill(t.seen, { time: when(state.position.at) });
+  $("detail").textContent = offline ? t.offline : line;
+  const at = { pending:0, assigned:0, on_the_way:1, delivered:3 }[state.status];
+  $("steps").hidden = at === undefined;
+  [...$("steps").children].forEach((li, i) => { li.textContent = t.steps[i]; li.className = i < at ? "done" : i === at ? "now" : ""; });
+  drawMap();
+}
+function drawMap() {
+  const p = state.position;
+  $("map").hidden = !p;
+  if (!p) return;
+  const icon = (c, s) => L.divIcon({ className:"", html:`<div class="${c}"></div>`, iconSize:[s,s] });
+  if (!map) {
+    map = L.map("map").setView([p.lat, p.lng], 14);
+    L.tileLayer(read("tiles"), { maxZoom:19, attribution:"&copy; OpenStreetMap contributors" }).addTo(map);
+    car = L.marker([p.lat, p.lng], { icon: icon("dot", 22) }).addTo(map);
+    if (state.destination) {
+      home = L.marker(state.destination, { icon: icon("pin", 18) }).addTo(map);
+      map.fitBounds([[p.lat, p.lng], state.destination], { padding:[40,40], maxZoom:15 });
+    }
+  }
+  car.setLatLng([p.lat, p.lng]);
+}
+async function refresh() {
+  try {
+    const r = await fetch(`/api/track/${encodeURIComponent(token)}/`);
+    if (r.ok) { state = await r.json(); offline = false; }
+  } catch { offline = true; }
+  draw();
+  if (!state || !["delivered","cancelled"].includes(state.status)) setTimeout(refresh, 10000);
+}
+$("lang").onclick = () => { lang = lang === "en" ? "ne" : "en"; draw(); };
+refresh();
+</script>
+</body>
+</html>

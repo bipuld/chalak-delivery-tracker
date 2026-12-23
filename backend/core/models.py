@@ -1,0 +1,213 @@
+import secrets
+import uuid
+
+from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+phone_validator = RegexValidator(r"^\+?\d{7,15}$", "Enter a valid phone number, digits only.")
+LAT = [MinValueValidator(-90), MaxValueValidator(90)]
+LNG = [MinValueValidator(-180), MaxValueValidator(180)]
+
+
+def tracking_token():
+    return secrets.token_urlsafe(16)
+
+
+class Company(models.Model):
+    """One business. Every other record belongs to exactly one company."""
+
+    name = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "companies"
+
+    def __str__(self):
+        return self.name
+
+
+class UserManager(BaseUserManager):
+    def create_user(self, phone, password=None, **extra):
+        user = self.model(phone=phone, **extra)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, phone, password=None, **extra):
+        return self.create_user(phone, password, is_staff=True, is_superuser=True, **extra)
+
+
+class User(AbstractUser):
+    class Role(models.TextChoices):
+        DISPATCHER = "dispatcher"
+        DRIVER = "driver"
+
+    class Language(models.TextChoices):
+        ENGLISH = "en"
+        NEPALI = "ne"
+
+    username = first_name = last_name = email = None
+    phone = models.CharField(max_length=16, unique=True, validators=[phone_validator])
+    name = models.CharField(max_length=120)
+    role = models.CharField(max_length=12, choices=Role, default=Role.DISPATCHER)
+    language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="users", null=True, blank=True
+    )
+
+    USERNAME_FIELD = "phone"
+    REQUIRED_FIELDS = ["name"]
+    objects = UserManager()
+
+    def __str__(self):
+        return f"{self.name} ({self.phone})"
+
+
+class Vehicle(models.Model):
+    class Kind(models.TextChoices):
+        BIKE = "bike"
+        SCOOTER = "scooter"
+        VAN = "van"
+        PICKUP = "pickup"
+        TRUCK = "truck"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="vehicles")
+    plate = models.CharField(max_length=32)
+    kind = models.CharField(max_length=8, choices=Kind, default=Kind.BIKE)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["plate"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "plate"], name="unique_plate_per_company")
+        ]
+
+    def __str__(self):
+        return self.plate
+
+
+class Delivery(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending"  # no driver yet
+        ASSIGNED = "assigned"
+        ON_THE_WAY = "on_the_way"
+        DELIVERED = "delivered"
+        FAILED = "failed"
+        CANCELLED = "cancelled"
+
+    OPEN = (Status.PENDING, Status.ASSIGNED, Status.ON_THE_WAY)
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="deliveries")
+    driver = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="deliveries"
+    )
+    status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
+    customer_name = models.CharField(max_length=120)
+    customer_phone = models.CharField(max_length=16, validators=[phone_validator])
+    address = models.CharField(max_length=255)
+    lat = models.FloatField(null=True, blank=True, validators=LAT)
+    lng = models.FloatField(null=True, blank=True, validators=LNG)
+    notes = models.TextField(blank=True, max_length=1000)
+    # Cash the driver must collect at the door.
+    cod_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+    )
+    tracking_token = models.CharField(
+        max_length=32, unique=True, default=tracking_token, editable=False
+    )
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name_plural = "deliveries"
+        indexes = [
+            models.Index(fields=["company", "status"]),
+            models.Index(fields=["driver", "status"]),
+            models.Index(fields=["company", "closed_at"]),
+        ]
+
+    def __str__(self):
+        return f"#{self.pk} {self.customer_name}"
+
+
+class DeliveryEvent(models.Model):
+    """History of a delivery. `op_id` comes from the phone, so a retry is recognised."""
+
+    op_id = models.UUIDField(unique=True, default=uuid.uuid4)
+    delivery = models.ForeignKey(Delivery, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    status = models.CharField(max_length=10, choices=Delivery.Status)
+    note = models.CharField(max_length=255, blank=True)
+    lat = models.FloatField(null=True, blank=True)
+    lng = models.FloatField(null=True, blank=True)
+    occurred_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["occurred_at", "id"]
+
+
+class Trip(models.Model):
+    """One stretch of duty. Location is only ever recorded inside a trip."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)  # made on the phone
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="trips")
+    driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="trips")
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.SET_NULL, null=True, related_name="trips")
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    distance_m = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-started_at"]
+        indexes = [models.Index(fields=["company", "started_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["driver"], condition=Q(ended_at__isnull=True), name="one_open_trip_per_driver"
+            )
+        ]
+
+
+class LocationPoint(models.Model):
+    trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name="points")
+    recorded_at = models.DateTimeField()
+    lat = models.FloatField()
+    lng = models.FloatField()
+    accuracy = models.FloatField(null=True)
+    speed = models.FloatField(null=True)  # metres per second
+
+    class Meta:
+        ordering = ["recorded_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["trip", "recorded_at"], name="unique_point_time")
+        ]
+
+
+class Notification(models.Model):
+    class Kind(models.TextChoices):
+        ASSIGNED = "assigned"
+        UNASSIGNED = "unassigned"
+        CANCELLED = "cancelled"
+        DELIVERED = "delivered"
+        FAILED = "failed"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    kind = models.CharField(max_length=12, choices=Kind)
+    delivery = models.ForeignKey(Delivery, on_delete=models.CASCADE, null=True)
+    params = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["user", "read_at"])]
+
+
+class PushDevice(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="devices")
+    token = models.CharField(max_length=200, unique=True)
+    updated_at = models.DateTimeField(auto_now=True)
