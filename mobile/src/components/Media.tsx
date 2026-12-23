@@ -3,19 +3,20 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fileLink, useMedia, useProgress } from '@/lib/chat';
+import { fileLink, react, useMedia, useProgress } from '@/lib/chat';
 import { digits, useT } from '@/lib/i18n';
 import type { ChatMessage } from '@/lib/types';
+import { ReactionBar, ReactionNames } from './Reactions';
 import { Icon, IconButton, Text } from './ui';
 
 const WIDTH = 250;
 
 /** The photo or video inside a message. Tapping opens it large. */
-export function Media({ m, tint }: { m: ChatMessage; tint: string }) {
-  return m.media === 'file' ? <File m={m} tint={tint} /> : <Picture m={m} />;
+export function Media({ m, tint, onHold }: { m: ChatMessage; tint: string; onHold?: () => void }) {
+  return m.media === 'file' ? <File m={m} tint={tint} onHold={onHold} /> : <Picture m={m} onHold={onHold} />;
 }
 
-function File({ m, tint }: { m: ChatMessage; tint: string }) {
+function File({ m, tint, onHold }: { m: ChatMessage; tint: string; onHold?: () => void }) {
   const tr = useT();
   const part = useProgress((s) => s[m.client_id] ?? 0);
   const [problem, setProblem] = useState(false);
@@ -23,7 +24,7 @@ function File({ m, tint }: { m: ChatMessage; tint: string }) {
   const save = () => fileLink(m).then((url) => Linking.openURL(url)).catch(() => setProblem(true));
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={`${tr('chat.save')} ${m.media_name}`} disabled={!m.id} onPress={() => void save()}
+      accessibilityRole="button" accessibilityLabel={`${tr('chat.save')} ${m.media_name}`} disabled={!m.id} onPress={() => void save()} onLongPress={onHold}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, width: WIDTH, maxWidth: '100%', padding: 10 }}
     >
       <Icon name={m.id ? 'file-download-outline' : 'file-document-outline'} size={34} tint={tint} />
@@ -35,7 +36,7 @@ function File({ m, tint }: { m: ChatMessage; tint: string }) {
   );
 }
 
-function Picture({ m }: { m: ChatMessage }) {
+function Picture({ m, onHold }: { m: ChatMessage; onHold?: () => void }) {
   const part = useProgress((s) => s[m.client_id] ?? 0);
   const tr = useT();
   const q = useMedia(m);
@@ -47,7 +48,7 @@ function Picture({ m }: { m: ChatMessage }) {
     <>
       <Pressable
         accessibilityRole="imagebutton" accessibilityLabel={tr(m.media === 'video' ? 'chat.video' : 'chat.photo')} disabled={!source || m.local === 'failed'}
-        onPress={() => setLarge(true)}
+        onPress={() => setLarge(true)} onLongPress={onHold} delayLongPress={280}
         style={{ width: WIDTH, maxWidth: '100%', aspectRatio: ratio, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0D1512', alignItems: 'center', justifyContent: 'center' }}
       >
         {!source && !q.error && <ActivityIndicator color="#FFFFFF" />}
@@ -89,6 +90,12 @@ function Viewer({ m, source, onClose }: { m: ChatMessage; source: string; onClos
           <Image source={{ uri: source }} resizeMode="contain" accessibilityLabel={m.text || tr('chat.photo')} style={{ flex: 1 }} />
         ) : (
           <Player source={source} />
+        )}
+        {m.id > 0 && (
+          <View style={{ padding: 14, gap: 10 }}>
+            <ReactionNames list={m.reactions ?? []} tint="#FFFFFF" />
+            <ReactionBar list={m.reactions ?? []} onReact={(sign) => void react(m, sign)} />
+          </View>
         )}
         {!!m.text && <Text tint="#FFFFFF" style={{ padding: 18, textAlign: 'center' }}>{m.text}</Text>}
       </View>

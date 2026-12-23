@@ -55,7 +55,9 @@ export interface Identity {
   state: IdentityState; note: string; licence_expires: string | null; checked_at: string | null; checked_by: string;
   documents: DocumentKind[]; required: DocumentKind[]; id_type: IdType;
 }
+export interface Reaction { user: number; sign: string }
 export interface ChatMessage {
+  reactions?: Reaction[];
   id: number; client_id: string;
   /** The conversation, as this person sees it: office-5, direct-7 or team. */
   chat: string;
@@ -83,6 +85,7 @@ export interface Call {
 export interface CallSetup { ticket: string; ice: unknown[]; video: boolean; first: boolean; group: boolean; me: { id: number; name: string; photo: string } }
 export interface Person {
   id: number; name: string; role: Role; about: string; photo: string;
+  reactions?: Reaction[];
   phone: string; email: string; verified: boolean; active: boolean; online: boolean; last_seen: string | null; since: string;
 }
 export interface Place { name: string; name_ne: string; area: string; lat: number; lng: number; zoom: number }

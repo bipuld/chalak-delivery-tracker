@@ -4,13 +4,14 @@ import { Animated, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable
 
 import { useSession } from '@/lib/api';
 import { startCall, useCall, useGroupCall } from '@/lib/calls';
-import { drop, markRead, open, say, typing, useMessages, useTyping, type Typist } from '@/lib/chat';
+import { drop, markRead, open, react, say, typing, useMessages, useTyping, type Typist } from '@/lib/chat';
 import { clock, day, useT, when } from '@/lib/i18n';
 import { pickMedia, type Source } from '@/lib/photo';
 import { useColors } from '@/lib/theme';
 import { toast } from '@/lib/toasts';
 import type { ChatInfo, ChatMessage } from '@/lib/types';
 import { Media } from './Media';
+import { ReactionBar, ReactionChips, ReactionNames } from './Reactions';
 import { Avatar, Blank, Button, Icon, IconButton, Notice, Text, confirm, useFont } from './ui';
 
 const stage = (m: ChatMessage, got: number, read: number) => (m.local === 'sending' ? 'sending' : m.id <= read ? 'read' : m.id <= got ? 'got' : 'sent');
@@ -215,29 +216,50 @@ const Bubble = memo(function Bubble({ m, newer, older, mine, got, read, ticks, n
   const color = useColors();
   const newDay = !older || new Date(older.created_at).toDateString() !== new Date(m.created_at).toDateString();
   const first = newDay || older.sender !== m.sender;
+  const [picking, setPicking] = useState(false);
+  const given = m.reactions ?? [];
+  const hold = m.id && m.local !== 'failed' ? () => setPicking(true) : undefined;
+  // Always beside a photo or video. For words, holding the message does it, and on a computer the button.
+  const smile = !!hold && (!!m.media || Platform.OS === 'web') && (
+    <Pressable accessibilityRole="button" accessibilityLabel={tr('react.add')} hitSlop={8} onPress={() => setPicking(!picking)} style={({ pressed }) => ({ alignSelf: 'center', width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: color.press, opacity: pressed ? 0.6 : 1 })}>
+      <Icon name="emoticon-happy-outline" size={19} tint={color.soft} />
+    </Pressable>
+  );
   const last = newer?.sender !== m.sender || new Date(newer.created_at).toDateString() !== new Date(m.created_at).toDateString();
   return (
     <View style={{ gap: 4 }}>
       {newDay && <Text size="small" tint={color.soft} style={{ textAlign: 'center', marginVertical: 10 }}>{day(m.created_at)}</Text>}
+      {picking && (
+        <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', gap: 5, marginLeft: mine ? 0 : 38 }}>
+          <ReactionBar list={given} onReact={(sign) => {
+            setPicking(false);
+            void react(m, sign);
+          }} />
+          <ReactionNames list={given} />
+        </View>
+      )}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+      {mine && smile}
       {!mine && (last ? <Avatar id={m.sender} name={m.sender_name || '?'} size={30} /> : <View style={{ width: 30 }} />)}
       <Pressable
-        disabled={m.local !== 'failed'} onPress={onRetry} accessibilityRole={m.local === 'failed' ? 'button' : m.media ? undefined : 'text'}
+        disabled={m.local !== 'failed' && !hold} onPress={m.local === 'failed' ? onRetry : undefined} onLongPress={hold} delayLongPress={280} accessibilityRole={m.media ? undefined : m.local === 'failed' ? 'button' : 'text'}
         style={{
-          maxWidth: '80%', marginTop: first ? 8 : 0, paddingHorizontal: m.media ? 6 : 15, paddingVertical: m.media ? 6 : 9, gap: m.media ? 4 : 0,
+          maxWidth: '76%', marginTop: first ? 8 : 0, paddingHorizontal: m.media ? 6 : 15, paddingVertical: m.media ? 6 : 9, gap: m.media ? 4 : 0,
           borderRadius: 20, borderBottomRightRadius: mine ? 6 : 20, borderBottomLeftRadius: mine ? 20 : 6,
           backgroundColor: mine ? color.bubble : color.card, 
         }}
       >
         {first && !mine && names && <Text size="small" weight={700} tint={color.main} style={{ paddingHorizontal: m.media ? 8 : 0 }}>{m.sender_name}</Text>}
-        {!!m.media && <Media m={m} tint={mine ? color.onBubble : color.text} />}
-        {!!m.text && <Text tint={mine ? color.onBubble : color.text} selectable style={{ paddingHorizontal: m.media ? 8 : 0, maxWidth: m.media ? 250 : undefined }}>{m.text}</Text>}
+        {!!m.media && <Media m={m} tint={mine ? color.onBubble : color.text} onHold={hold} />}
+        {!!m.text && <Text tint={mine ? color.onBubble : color.text} selectable={Platform.OS === 'web'} style={{ paddingHorizontal: m.media ? 8 : 0, maxWidth: m.media ? 250 : undefined }}>{m.text}</Text>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', paddingHorizontal: m.media ? 8 : 0 }}>
           <Text tint={mine ? color.onBubble : color.soft} style={{ fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{clock(m.created_at)}</Text>
           {mine && ticks && <Ticks m={m} got={got} read={read} tint={color.onBubble} bright={color.dark ? '#9DCBFF' : '#1F57D6'} />}
         </View>
       </Pressable>
+      {!mine && smile}
       </View>
+      {given.length > 0 && <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', marginTop: -12, marginLeft: mine ? 0 : 50, marginRight: mine ? 12 : 0 }}><ReactionChips list={given} onPress={() => setPicking(!picking)} /></View>}
       {m.local === 'failed' && <Text size="small" weight={600} tint={color.red} style={{ alignSelf: 'flex-end' }}>{tr(m.problem === 'too_large' ? 'chat.tooLarge' : m.problem === 'not_supported' ? 'chat.notSupported' : m.problem === 'gone' ? 'chat.lost' : 'chat.failed')}</Text>}
     </View>
   );

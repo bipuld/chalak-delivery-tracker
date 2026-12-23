@@ -3,6 +3,7 @@ import secrets
 
 from django.db import transaction
 from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
@@ -25,9 +26,13 @@ def card(user):
     return {"id": user.pk, "name": user.name, "role": user.role, "about": user.about, "photo": photo_path(user)}
 
 
+def liked(user):
+    return [{"user": r.user_id, "sign": r.sign} for r in user.photo_reactions.all()]
+
+
 def show(user):
     """Every open app of the company changes at once."""
-    _send(staff_group(user.company_id), {"type": "person", "person": card(user)})
+    _send(staff_group(user.company_id), {"type": "person", "person": {**card(user), "reactions": liked(user)}})
 
 
 class PeopleView(APIView):
@@ -36,12 +41,12 @@ class PeopleView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         me = request.user
-        staff = User.objects.filter(company=me.company_id)
+        staff = User.objects.filter(company=me.company_id).prefetch_related("photo_reactions")
         here = rooms.online([u.pk for u in staff])
         office = me.role == User.Role.DISPATCHER
         return Response([
             {
-                **card(u), "phone": u.phone if office or u == me else "",
+                **card(u), "reactions": liked(u), "phone": u.phone if office or u == me else "",
                 "email": (u.email or "") if office or u == me else "", "verified": u.identity == User.Identity.VERIFIED,
                 "active": u.is_active, "online": u.pk in here, "last_seen": u.last_seen, "since": u.date_joined,
             }
@@ -60,6 +65,7 @@ class MyPhotoView(APIView):
         data = jpeg(serializers.CharField(max_length=900_000).run_validation(request.data.get("photo")))
         ProfilePhoto.objects.update_or_create(user=me, defaults={"data": data})
         me.photo = secrets.token_urlsafe(16)
+        me.photo_reactions.all().delete()  # they were for the old photo
         return self.done(me)
 
     @extend_schema(responses=UserSerializer)
@@ -67,6 +73,7 @@ class MyPhotoView(APIView):
     def delete(self, request):
         ProfilePhoto.objects.filter(user=request.user).delete()
         request.user.photo = ""
+        request.user.photo_reactions.all().delete()
         return self.done(request.user)
 
     @staticmethod
@@ -74,6 +81,23 @@ class MyPhotoView(APIView):
         me.save(update_fields=["photo"])
         show(me)
         return Response(UserSerializer(me).data)
+
+
+class PhotoReactView(APIView):
+    """A sign for a colleague's profile photo."""
+
+    permission_classes = [IsMember]
+
+    @extend_schema(request=inline_serializer("PhotoReact", {"sign": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
+    @transaction.atomic
+    def put(self, request, person):
+        from .talk import give
+
+        person = get_object_or_404(User.objects.exclude(photo=""), pk=person, company=request.user.company_id)
+        sign = serializers.CharField(allow_blank=True, max_length=8).run_validation(request.data.get("sign"))
+        give(request.user, sign, person=person)
+        show(person)
+        return Response(liked(person))
 
 
 def photo_file(request, token):

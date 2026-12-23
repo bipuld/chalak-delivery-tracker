@@ -25,6 +25,8 @@ urlpatterns = [
     path("chats/<str:key>/", talk.MessagesView.as_view()),
     path("chats/<str:key>/media/", talk.SendMediaView.as_view()),
     path("messages/<int:message>/media/", talk.MediaLinkView.as_view()),
+    path("messages/<int:message>/react/", talk.ReactView.as_view()),
+    path("people/<int:person>/react/", people.PhotoReactView.as_view()),
     path("media/<str:token>/", talk.media_file),
     path("chats/<str:key>/read/", talk.ReadView.as_view()),
     path("calls/", talk.CallsView.as_view()),

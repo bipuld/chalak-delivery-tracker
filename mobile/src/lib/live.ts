@@ -6,13 +6,13 @@ import { create } from 'zustand';
 
 import { api, currentUser, setUser } from './api';
 import { checkRinging, onCall } from './calls';
-import { arrive, onTicks, onTyping, open as openChat, patchChat } from './chat';
+import { arrive, onReactions, onTicks, onTyping, open as openChat, patchChat } from './chat';
 import { API_URL } from './config';
 import { t } from './i18n';
 import { inbox, setLink, signal } from './link';
 import { patchPerson } from './queries';
 import { toast } from './toasts';
-import type { Call, ChatMessage, LiveDriver, Person } from './types';
+import type { Call, ChatMessage, LiveDriver, Person, Reaction } from './types';
 
 type Message =
   | { type: 'location'; driver: number; lat: number; lng: number; speed: number | null; at: string; distance_m: number }
@@ -23,6 +23,7 @@ type Message =
   | { type: 'ticks'; chat: string; got: number; read: number }
   | { type: 'seen'; chat: string; read: number }
   | { type: 'typing'; chat: string; name: string; user: number }
+  | { type: 'reactions'; chat: string; id: number; reactions: Reaction[]; by: number; name: string; sign: string; mine: boolean; media: string }
   | { type: 'person'; person: Partial<Person> & { id: number } }
   | { type: 'presence'; user: number; role: string; online: boolean; last_seen: string | null }
   | { type: 'call'; call: Call };
@@ -83,6 +84,7 @@ export function useLive(signedIn: boolean) {
       if (m.type === 'ticks') return onTicks(m.chat, m.got, m.read);
       if (m.type === 'seen') return patchChat(m.chat, { unread: 0 });
       if (m.type === 'typing') return onTyping(m.chat, { id: m.user, name: m.name });
+      if (m.type === 'reactions') return onReaction(m);
       if (m.type === 'person') return onPerson(m.person);
       if (m.type === 'presence') return onPresence(m);
       if (m.type === 'notice') return onNotice(m);
@@ -118,6 +120,12 @@ export function useLive(signedIn: boolean) {
         () => router.navigate({ pathname: '/chat/[id]', params: { id: message.chat } }),
         { person: message.sender, chat: message.chat, icon: 'message', photo, data: { chat: message.chat } },
       );
+    }
+
+    function onReaction(r: Extract<Message, { type: 'reactions' }>) {
+      onReactions(r.chat, r.id, r.reactions);
+      if (!r.mine || !r.sign || r.by === currentUser()?.id || openChat.chat === r.chat) return;
+      toast(r.name, t(r.media === 'photo' ? 'react.photo' : 'react.message', { sign: r.sign }), () => router.navigate({ pathname: '/chat/[id]', params: { id: r.chat } }), { person: r.by, icon: 'message', data: { chat: r.chat } });
     }
 
     function onPerson(p: Partial<Person> & { id: number }) {

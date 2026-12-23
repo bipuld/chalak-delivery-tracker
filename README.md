@@ -52,6 +52,7 @@ All names and numbers are invented demo data.
 
 **Between all staff**
 - Everyone in a company can write to and call everyone else, and there is one conversation for all
+- Reactions to photos, messages and profile photos
 - Photos, videos and files, ticks for sent, delivered and read, typing, and who is online
 - Voice and HD video calls over the internet, straight between people, one to one or as a group of up to eight
 - Profiles with a photo and a few words, changed by each person and shown everywhere at once

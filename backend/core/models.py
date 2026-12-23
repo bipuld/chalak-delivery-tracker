@@ -368,6 +368,23 @@ class Attachment(models.Model):
     data = models.BinaryField()
 
 
+class Reaction(models.Model):
+    """One sign from one person, for a message or for someone's profile photo."""
+
+    SIGNS = ("❤️", "😂", "😮", "😢", "👍", "🙏")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, null=True, related_name="reactions")
+    person = models.ForeignKey(User, on_delete=models.CASCADE, null=True, related_name="photo_reactions")
+    sign = models.CharField(max_length=8)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "message"], name="one_reaction_per_message"),
+            models.UniqueConstraint(fields=["user", "person"], name="one_reaction_per_photo"),
+        ]
+
+
 class Mark(models.Model):
     """How far one person has received and read a conversation."""
 

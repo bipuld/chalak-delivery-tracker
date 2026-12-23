@@ -7,7 +7,7 @@ import { API_URL } from './config';
 import { signal } from './link';
 import type { Picked } from './photo';
 import { cache } from './queries';
-import type { ChatInfo, ChatMessage } from './types';
+import type { ChatInfo, ChatMessage, Reaction } from './types';
 
 interface Part { messages: ChatMessage[]; more: boolean; got: number; read: number }
 type Pages = InfiniteData<Part, number>;
@@ -72,6 +72,21 @@ export function arrive(m: ChatMessage) {
 export function onTicks(key: string, got: number, read: number) {
   patchChat(key, { got, read });
   cache.setQueryData<Pages>(['chat', key], (old) => old && { ...old, pages: old.pages.map((p, i) => (i ? p : { ...p, got, read })) });
+}
+
+export const onReactions = (chat: string, id: number, reactions: Reaction[]) =>
+  cache.setQueryData<Pages>(['chat', chat], (old) => old && { ...old, pages: old.pages.map((p) => ({ ...p, messages: p.messages.map((m) => (m.id === id ? { ...m, reactions } : m)) })) });
+/** Shown at once, and put right by the server's answer. */
+export async function react(m: ChatMessage, sign: string) {
+  const me = currentUser();
+  if (!me || !m.id) return;
+  const before = m.reactions ?? [];
+  onReactions(m.chat, m.id, [...before.filter((r) => r.user !== me.id), ...(sign ? [{ user: me.id, sign }] : [])]);
+  try {
+    onReactions(m.chat, m.id, await api<Reaction[]>(`/api/messages/${m.id}/react/`, { method: 'PUT', body: { sign } }));
+  } catch {
+    onReactions(m.chat, m.id, before);
+  }
 }
 
 /** How much of a file has gone, by message. */

@@ -28,7 +28,7 @@ from rest_framework.views import APIView
 
 from . import rooms
 from .live import in_call, in_call_key, make_ticket, tell_many
-from .models import Attachment, Call, CallMember, IdentityDocument, Message, Room, User
+from .models import Attachment, Call, CallMember, IdentityDocument, Message, Reaction, Room, User
 from .notify import notify, push
 from .people import card
 from .serializers import jpeg
@@ -67,7 +67,22 @@ class MessageSerializer(serializers.ModelSerializer):
 
 def message_data(message, key):
     data = MessageSerializer(message).data
-    return {**data, "client_id": str(data["client_id"]), "chat": key}
+    return {**data, "client_id": str(data["client_id"]), "chat": key, "reactions": reactions(message)}
+
+
+def reactions(target):
+    rows = target.reactions if isinstance(target, Message) else target.photo_reactions
+    return [{"user": r.user_id, "sign": r.sign} for r in rows.all()]
+
+
+def give(user, sign, **target):
+    """One sign per person. Another replaces it, and none takes it back."""
+    if sign not in ("", *Reaction.SIGNS):
+        raise ValidationError({"sign": ["Choose one of the signs."]})
+    if sign:
+        Reaction.objects.update_or_create(user=user, **target, defaults={"sign": sign})
+    else:
+        Reaction.objects.filter(user=user, **target).delete()
 
 
 class ChatsView(APIView):
@@ -87,7 +102,7 @@ class MessagesView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request, key):
         room = rooms.find(request.user, key)
-        rows = Message.objects.filter(room=room).select_related("sender") if room.pk else Message.objects.none()
+        rows = Message.objects.filter(room=room).select_related("sender").prefetch_related("reactions") if room.pk else Message.objects.none()
         before = request.query_params.get("before", "")
         if before.isdecimal():
             rows = rows.filter(id__lt=int(before))
@@ -233,6 +248,31 @@ def media_file(request, token):
     if status == 206:
         r["Content-Range"] = f"bytes {start}-{end}/{size}"
     return r
+
+
+class ReactView(APIView):
+    """A sign for a message, from anyone in the conversation."""
+
+    permission_classes = [IsMember]
+
+    @extend_schema(request=inline_serializer("React", {"sign": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
+    @transaction.atomic
+    def put(self, request, message):
+        message = get_object_or_404(Message.objects.select_related("room__driver", "room__a", "room__b"), pk=message)
+        people = rooms.members(message.room)
+        if request.user.pk not in {u.pk for u in people}:
+            raise Http404
+        sign = serializers.CharField(allow_blank=True, max_length=8).run_validation(request.data.get("sign"))
+        give(request.user, sign, message=message)
+        now = reactions(message)
+        tell_many(
+            (u.pk, {
+                "type": "reactions", "chat": rooms.key_for(message.room, u), "id": message.pk, "reactions": now,
+                "by": request.user.pk, "name": request.user.name, "sign": sign, "mine": message.sender_id == u.pk, "media": message.media,
+            })
+            for u in people
+        )
+        return Response(now)
 
 
 class ReadView(APIView):

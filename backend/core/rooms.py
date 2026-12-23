@@ -165,7 +165,7 @@ def overview(user, message_data):
         for r in Message.objects.filter(room__in=[r.pk for r in rooms.values()]).exclude(sender=user).order_by()
         .annotate(seen=Subquery(seen)).filter(Q(seen=None) | Q(id__gt=F("seen"))).values("room").annotate(n=Count("id"))
     }
-    last = {m.pk: m for m in Message.objects.filter(pk__in=[r.last for r in rooms.values() if r.last]).select_related("sender")}
+    last = {m.pk: m for m in Message.objects.filter(pk__in=[r.last for r in rooms.values() if r.last]).select_related("sender").prefetch_related("reactions")}
 
     def chat(key, kind, name, person=None, **extra):
         room = rooms.get(key)

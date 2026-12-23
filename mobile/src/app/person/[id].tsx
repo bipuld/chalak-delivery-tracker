@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSave } from '@/components/Form';
 import { photoUrl } from '@/components/mapPage';
+import { ReactionBar, ReactionNames } from '@/components/Reactions';
 import { Avatar, Blank, Button, Field, Icon, IconButton, Notice, Plate, Text, confirm, errorText, useStyles, type IconName } from '@/components/ui';
 import { api, setUser, useSession } from '@/lib/api';
 import { startCall } from '@/lib/calls';
@@ -14,7 +15,7 @@ import { useConnected } from '@/lib/live';
 import { pickPortrait } from '@/lib/photo';
 import { patchPerson, useLiveDrivers, usePeople } from '@/lib/queries';
 import { tileOf, useColors } from '@/lib/theme';
-import type { LiveDriver, Person, User } from '@/lib/types';
+import type { LiveDriver, Person, Reaction, User } from '@/lib/types';
 
 /** One person's page: their photo, what they say about themselves, and ways to reach them. */
 export default function PersonScreen() {
@@ -51,6 +52,12 @@ export default function PersonScreen() {
         <Text tint={p.online ? color.green : color.soft} weight={600}>
           {`${tr(`settings.role.${p.role}`)}, ${p.online || mine ? tr('chat.online') : p.last_seen ? tr('chat.lastSeen', { time: when(p.last_seen) }) : me.company_name}`}
         </Text>
+        {!!p.photo && (
+          <View style={{ alignItems: 'center', gap: 8, marginTop: 8 }}>
+            {!mine && <ReactionBar list={p.reactions ?? []} onReact={(sign) => void reactTo(p, me.id, sign)} />}
+            <ReactionNames list={p.reactions ?? []} />
+          </View>
+        )}
         {!!p.about && !mine && <Text size="big" style={{ textAlign: 'center', marginTop: 6 }}>{p.about}</Text>}
       </View>
       <View style={{ padding: 16, gap: 16 }}>
@@ -73,6 +80,17 @@ export default function PersonScreen() {
       {large && <Large p={p} onClose={() => setLarge(false)} />}
     </ScrollView>
   );
+}
+
+/** Shown at once, and put right by the server's answer. */
+async function reactTo(p: Person, me: number, sign: string) {
+  const before = p.reactions ?? [];
+  patchPerson(p.id, { reactions: [...before.filter((r) => r.user !== me), ...(sign ? [{ user: me, sign }] : [])] });
+  try {
+    patchPerson(p.id, { reactions: await api<Reaction[]>(`/api/people/${p.id}/react/`, { method: 'PUT', body: { sign } }) });
+  } catch {
+    patchPerson(p.id, { reactions: before });
+  }
 }
 
 function Line({ icon, text, onPress }: { icon: IconName; text: string; onPress?: () => void }) {

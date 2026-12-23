@@ -252,6 +252,29 @@ class PeopleTests(Base):
         self.assertEqual(client().get(second).status_code, 404)
 
 
+class ReactionTests(Base):
+    def test_one_sign_each_live_for_the_conversation(self):
+        chat = f"/api/chats/office-{self.driver.pk}/"
+        pk = self.b.post(chat, {"client_id": str(uuid.uuid4()), "text": "Hi"}, format="json").data["id"]
+        react = lambda c, sign: c.put(f"/api/messages/{pk}/react/", {"sign": sign}, format="json")
+        react(self.b, "❤️"), react(self.d, "👍")
+        self.assertEqual(react(self.d, "😂").data, [{"user": self.boss.pk, "sign": "❤️"}, {"user": self.driver.pk, "sign": "😂"}])
+        self.assertEqual(react(self.d, "<b>").status_code, 400)
+        for who in (self.driver2, self.stranger):
+            self.assertEqual(react(client(who), "👍").status_code, 404)
+        react(self.b, "")
+        self.assertEqual(self.b.get(chat).data["messages"][0]["reactions"], [{"user": self.driver.pk, "sign": "😂"}])
+
+    def test_profile_photo(self):
+        url = f"/api/people/{self.driver.pk}/react/"
+        self.assertEqual(self.b.put(url, {"sign": "❤️"}, format="json").status_code, 404)  # no photo yet
+        self.d.put("/api/me/photo/", {"photo": JPEG}, format="json")
+        self.assertEqual(self.b.put(url, {"sign": "❤️"}, format="json").data, [{"user": self.boss.pk, "sign": "❤️"}])
+        self.assertEqual(client(self.stranger).put(url, {"sign": "❤️"}, format="json").status_code, 404)
+        self.d.put("/api/me/photo/", {"photo": JPEG}, format="json")
+        self.assertEqual([p["reactions"] for p in self.b.get("/api/people/").data if p["id"] == self.driver.pk], [[]])
+
+
 class PlaceTests(Base):
     PHOTON = {"features": [
         {"properties": {"name": "Hakim Chowk", "countrycode": "NP", "city": "Bharatpur"}, "geometry": {"coordinates": [84.43, 27.68]}},
