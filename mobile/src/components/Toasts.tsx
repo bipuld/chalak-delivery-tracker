@@ -19,7 +19,7 @@ export function Toasts() {
       style={{ position: 'absolute', top: top + 10, right: 12, left: wide ? undefined : 12, width: wide ? 380 : undefined, gap: 8, zIndex: 50 }}
     >
       {list.map((x) => (
-        <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.sign, borderRadius: 16, borderWidth: 2, borderColor: color.onSign, paddingLeft: 16, boxShadow: '0 6px 20px rgba(0,0,0,0.3)' }}>
+        <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.sign, borderRadius: 24, paddingLeft: 20, boxShadow: '0 6px 20px rgba(0,0,0,0.3)' }}>
           <Pressable
             style={{ flex: 1, paddingVertical: 12 }} accessibilityRole="button" disabled={!x.go}
             onPress={() => {

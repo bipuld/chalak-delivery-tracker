@@ -1,27 +1,27 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Alert, Platform, Pressable, Switch, Text as RNText, TextInput, View,
+  AccessibilityInfo, ActivityIndicator, Alert, Animated, Platform, Pressable, Switch, Text as RNText, TextInput, View,
   type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 
 import { ApiError } from '@/lib/api';
 import { digits, t, useLang, useT, type Key } from '@/lib/i18n';
-import { useColors, type Colors } from '@/lib/theme';
+import { tileOf, useColors, type Colors } from '@/lib/theme';
 import type { Status, VehicleKind } from '@/lib/types';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 const sizes = {
-  title: { fontSize: 28, lineHeight: 36 }, big: { fontSize: 19, lineHeight: 26 },
+  title: { fontSize: 28, lineHeight: 36, letterSpacing: -0.5 }, big: { fontSize: 19, lineHeight: 26, letterSpacing: -0.2 },
   body: { fontSize: 16, lineHeight: 23 }, small: { fontSize: 14, lineHeight: 20 },
 };
 type Weight = 400 | 600 | 700 | 800;
 
-/** Overpass comes from American road signs. It has no Nepali letters, so Nepali uses Mukta. */
+/** Onest has no Nepali letters, so Nepali uses Mukta. */
 export function useFont() {
   const lang = useLang((s) => s.lang);
-  return (weight: Weight) => (lang === 'ne' ? `Mukta${weight === 800 ? 700 : weight}` : `Overpass${weight}`);
+  return (weight: Weight) => (lang === 'ne' ? `Mukta${weight === 800 ? 700 : weight}` : `Onest${weight}`);
 }
 
 export function Text({
@@ -45,10 +45,10 @@ export function Button({
 }) {
   const color = useColors();
   const look = {
-    main: { back: color.main, front: color.onMain, edge: color.main },
-    lane: { back: color.lane, front: color.onLane, edge: color.lane },
-    plain: { back: color.card, front: color.text, edge: color.edge },
-    danger: { back: color.card, front: color.red, edge: color.red },
+    main: { back: color.main, front: color.onMain },
+    lane: { back: color.lane, front: color.onLane },
+    plain: { back: color.press, front: color.text },
+    danger: { back: color.redPale, front: color.red },
   }[kind];
   const off = busy || disabled;
   return (
@@ -56,9 +56,9 @@ export function Button({
       onPress={onPress} disabled={off} accessibilityRole="button" accessibilityState={{ disabled: off, busy }}
       style={({ pressed }) => [
         {
-          minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: look.edge, backgroundColor: look.back,
-          paddingHorizontal: 18, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-          opacity: off ? 0.5 : pressed ? 0.75 : 1,
+          minHeight: 54, borderRadius: 27, backgroundColor: look.back, paddingHorizontal: 22, paddingVertical: 9,
+          transform: [{ scale: pressed ? 0.97 : 1 }], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+          opacity: off ? 0.45 : pressed ? 0.85 : 1,
         },
         style,
       ]}
@@ -79,10 +79,10 @@ export function IconButton({
       accessibilityLabel={badge ? `${label} (${badge})` : label}
       style={({ pressed }) => ({
         width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22,
-        backgroundColor: filled ? color.mainPale : undefined, opacity: pressed ? 0.5 : 1,
+        backgroundColor: filled ? color.press : undefined, opacity: pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.92 : 1 }],
       })}
     >
-      <Icon name={icon} size={24} tint={tint ?? (filled ? color.main : color.text)} />
+      <Icon name={icon} size={24} tint={tint ?? color.text} />
       {badge > 0 && <Count n={badge} style={{ position: 'absolute', top: 3, right: 1 }} />}
     </Pressable>
   );
@@ -102,9 +102,9 @@ export function Count({ n, style }: { n: number; style?: ViewStyle }) {
 export function Avatar({ name, size = 44, on }: { name: string; size?: number; on?: boolean }) {
   const color = useColors();
   return (
-    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color.mainPale, alignItems: 'center', justifyContent: 'center' }}>
-      <Text weight={700} tint={color.main} style={{ fontSize: size * 0.4, lineHeight: size * 0.56 }}>{[...name][0]}</Text>
-      {on && <View style={{ position: 'absolute', right: 0, bottom: 0, width: size * 0.3, height: size * 0.3, borderRadius: size, backgroundColor: color.lane, borderWidth: 2, borderColor: color.card }} />}
+    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tileOf(name, color), alignItems: 'center', justifyContent: 'center' }}>
+      <Text weight={700} tint={color.onTile} style={{ fontSize: size * 0.4, lineHeight: size * 0.56 }}>{[...name][0]}</Text>
+      {on && <View style={{ position: 'absolute', right: 0, bottom: 0, width: size * 0.3, height: size * 0.3, borderRadius: size, backgroundColor: color.online, borderWidth: 2, borderColor: color.card }} />}
     </View>
   );
 }
@@ -128,8 +128,8 @@ export function Field({ label, hint, error, style, ...rest }: TextInputProps & {
         }}
         style={[
           {
-            minHeight: 52, borderWidth: 1.5, borderRadius: 14, backgroundColor: color.card, paddingHorizontal: 15, color: color.text,
-            borderColor: error ? color.red : focused ? color.main : color.edge, fontFamily: font(400), fontSize: 17,
+            minHeight: 54, borderWidth: 2, borderRadius: 18, backgroundColor: color.card, paddingHorizontal: 17, color: color.text,
+            borderColor: error ? color.red : focused ? color.main : color.card, fontFamily: font(400), fontSize: 17,
           },
           rest.multiline && { minHeight: 90, paddingTop: 13, textAlignVertical: 'top' as const },
           { outlineWidth: 0 }, style,
@@ -157,7 +157,7 @@ export function UrgentTag() {
   const color = useColors();
   const tr = useT();
   return (
-    <View style={{ backgroundColor: color.dark ? '#D5312B' : color.red, borderRadius: 6, paddingHorizontal: 8 }}>
+    <View style={{ backgroundColor: color.dark ? '#D5312B' : color.red, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 1 }}>
       <Text size="small" weight={700} tint="#FFFFFF">{tr('delivery.urgent')}</Text>
     </View>
   );
@@ -199,8 +199,7 @@ export function Choice<T extends string | number | null>({
             key={String(o.value)} onPress={() => onChange(o.value)}
             accessibilityRole="radio" accessibilityState={{ checked: on }}
             style={{
-              minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5,
-              borderColor: on ? color.main : color.edge, backgroundColor: on ? color.main : color.card,
+              minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: on ? color.main : color.card,
             }}
           >
             <Text weight={600} tint={on ? color.onMain : color.text}>{o.label}</Text>
@@ -211,21 +210,21 @@ export function Choice<T extends string | number | null>({
   );
 }
 
-const statusLook: Record<Status, { icon: IconName; tint: 'soft' | 'blue' | 'amber' | 'green' | 'red' }> = {
-  pending: { icon: 'account-question-outline', tint: 'soft' },
-  assigned: { icon: 'account-check-outline', tint: 'blue' },
-  on_the_way: { icon: 'truck-fast-outline', tint: 'amber' },
-  delivered: { icon: 'check-circle-outline', tint: 'green' },
-  failed: { icon: 'alert-circle-outline', tint: 'red' },
-  cancelled: { icon: 'cancel', tint: 'soft' },
+const statusLook: Record<Status, { icon: IconName; tint: 'soft' | 'blue' | 'amber' | 'green' | 'red'; back: 'press' | 'bluePale' | 'amberPale' | 'greenPale' | 'redPale' }> = {
+  pending: { icon: 'account-question-outline', tint: 'soft', back: 'press' },
+  assigned: { icon: 'account-check-outline', tint: 'blue', back: 'bluePale' },
+  on_the_way: { icon: 'truck-fast-outline', tint: 'amber', back: 'amberPale' },
+  delivered: { icon: 'check-circle-outline', tint: 'green', back: 'greenPale' },
+  failed: { icon: 'alert-circle-outline', tint: 'red', back: 'redPale' },
+  cancelled: { icon: 'cancel', tint: 'soft', back: 'press' },
 };
 export function StatusTag({ status }: { status: Status }) {
   const tr = useT();
   const color = useColors();
-  const { icon, tint } = statusLook[status];
+  const { icon, tint, back } = statusLook[status];
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-      <Icon name={icon} size={18} tint={color[tint]} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: color[back], borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start' }}>
+      <Icon name={icon} size={16} tint={color[tint]} />
       <Text size="small" weight={700} tint={color[tint]}>{tr(`status.${status}`)}</Text>
     </View>
   );
@@ -247,7 +246,7 @@ export function Plate({ plate, kind }: { plate: string; kind?: VehicleKind }) {
 export function Notice({ text, tone = 'info', action }: { text: string; tone?: 'info' | 'bad'; action?: { label: string; onPress: () => void } }) {
   const color = useColors();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 13, backgroundColor: tone === 'bad' ? color.redPale : color.lanePale }} accessibilityLiveRegion="polite">
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 20, padding: 15, backgroundColor: tone === 'bad' ? color.redPale : color.lanePale }} accessibilityLiveRegion="polite">
       <Icon name={tone === 'bad' ? 'alert-circle-outline' : 'information-outline'} size={20} tint={tone === 'bad' ? color.red : color.text} />
       <Text size="small" style={{ flex: 1 }}>{text}</Text>
       {action && (
@@ -259,12 +258,43 @@ export function Notice({ text, tone = 'info', action }: { text: string; tone?: '
   );
 }
 
+/** A quiet grey shape where something will appear. */
+export function Skeleton({ style }: { style?: ViewStyle }) {
+  const color = useColors();
+  const [fade] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    const step = (toValue: number) => Animated.timing(fade, { toValue, duration: 700, useNativeDriver: Platform.OS !== 'web' });
+    const loop = Animated.loop(Animated.sequence([step(0.45), step(1)]));
+    let gone = false;
+    // Stays still for people who asked their phone for less movement.
+    void AccessibilityInfo.isReduceMotionEnabled().catch(() => false).then((still) => { if (!still && !gone) loop.start(); });
+    return () => { gone = true; loop.stop(); };
+  }, [fade]);
+  return <Animated.View style={[{ backgroundColor: color.press, borderRadius: 12, height: 16, opacity: fade }, style]} />;
+}
+export function SkeletonRows({ n = 4 }: { n?: number }) {
+  const tr = useT();
+  return (
+    <View accessible accessibilityLabel={tr('common.loading')} style={{ padding: 16, gap: 20, alignSelf: 'stretch' }}>
+      {Array.from({ length: n }, (_, i) => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <Skeleton style={{ width: 46, height: 46, borderRadius: 23 }} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Skeleton style={{ width: `${62 - i * 7}%` }} />
+            <Skeleton style={{ width: `${88 - i * 9}%`, height: 12 }} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** What a list or screen shows while it has nothing to show. */
 export function Blank({ loading, error, onRetry, text }: { loading: boolean; error?: unknown; onRetry?: () => void; text?: string }) {
   const tr = useT();
   const color = useColors();
   const box = { padding: 32, gap: 16, alignItems: 'center' as const };
-  if (loading && !error) return <ActivityIndicator color={color.main} style={{ margin: 40 }} />;
+  if (loading && !error) return <SkeletonRows />;
   if (error)
     return (
       <View style={box}>
@@ -304,11 +334,11 @@ export function confirm(question: string, yes: Key, then: () => void) {
 
 const page = { width: '100%', alignSelf: 'center' } as const;
 const shapes = (color: Colors) => ({
-  page: { ...page, padding: 20, paddingBottom: 48, gap: 24, maxWidth: 640 },
+  page: { ...page, padding: 16, paddingBottom: 40, gap: 24, maxWidth: 640 },
   widePage: { ...page, padding: 28, paddingBottom: 56, gap: 28, maxWidth: 1320 },
-  card: { backgroundColor: color.card, borderRadius: 18, overflow: 'hidden' as const, borderWidth: 1, borderColor: color.line },
+  card: { backgroundColor: color.card, borderRadius: 26, overflow: 'hidden' as const },
   row: {
-    flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10,
+    flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 64, paddingHorizontal: 18, paddingVertical: 12,
     borderBottomWidth: 1, borderColor: color.line,
   },
 });

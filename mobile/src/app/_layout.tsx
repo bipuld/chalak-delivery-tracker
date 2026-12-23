@@ -3,10 +3,10 @@ import '@/lib/tracking'; // registers the background location task before anythi
 import { Mukta_400Regular } from '@expo-google-fonts/mukta/400Regular';
 import { Mukta_600SemiBold } from '@expo-google-fonts/mukta/600SemiBold';
 import { Mukta_700Bold } from '@expo-google-fonts/mukta/700Bold';
-import { Overpass_400Regular } from '@expo-google-fonts/overpass/400Regular';
-import { Overpass_600SemiBold } from '@expo-google-fonts/overpass/600SemiBold';
-import { Overpass_700Bold } from '@expo-google-fonts/overpass/700Bold';
-import { Overpass_800ExtraBold } from '@expo-google-fonts/overpass/800ExtraBold';
+import { Onest_400Regular } from '@expo-google-fonts/onest/400Regular';
+import { Onest_600SemiBold } from '@expo-google-fonts/onest/600SemiBold';
+import { Onest_700Bold } from '@expo-google-fonts/onest/700Bold';
+import { Onest_800ExtraBold } from '@expo-google-fonts/onest/800ExtraBold';
 import NetInfo from '@react-native-community/netinfo';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
@@ -42,7 +42,7 @@ export default function Root() {
   const { ready, user } = useSession();
   const [fonts, fontError] = useFonts({
     Mukta400: Mukta_400Regular, Mukta600: Mukta_600SemiBold, Mukta700: Mukta_700Bold,
-    Overpass400: Overpass_400Regular, Overpass600: Overpass_600SemiBold, Overpass700: Overpass_700Bold, Overpass800: Overpass_800ExtraBold,
+    Onest400: Onest_400Regular, Onest600: Onest_600SemiBold, Onest700: Onest_700Bold, Onest800: Onest_800ExtraBold,
   });
   const tr = useT();
   const loaded = ready && (fonts || !!fontError);

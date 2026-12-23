@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { inkOf, Sky, usePhase } from '@/components/home';
 import { Button, Field, Notice, PasswordField, Text, errorText, useStyles } from '@/components/ui';
 import { ApiError, api, startSession } from '@/lib/api';
 import { API_URL, canChooseServer, chooseServer } from '@/lib/config';
@@ -17,6 +18,8 @@ export default function Login() {
   const tr = useT();
   const lang = useLang((s) => s.lang);
   const wide = useWide();
+  const phase = usePhase();
+  const ink = inkOf(phase);
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,7 +41,7 @@ export default function Login() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: color.sign }}>
+    <Sky phase={phase} right={wide ? '54%' : -24} style={{ flex: 1 }}><SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, flexDirection: wide ? 'row' : 'column' }}>
           <View style={{ padding: wide ? 48 : 24, paddingTop: 20, gap: 4, flexGrow: 1, flexBasis: wide ? '50%' : undefined }}>
@@ -46,17 +49,16 @@ export default function Login() {
               accessibilityRole="button" onPress={() => setLang(lang === 'en' ? 'ne' : 'en')}
               style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}
             >
-              <Text tint={color.onSign} weight={600}>{lang === 'en' ? 'नेपाली' : 'English'}</Text>
+              <Text tint={ink} weight={600}>{lang === 'en' ? 'नेपाली' : 'English'}</Text>
             </Pressable>
             <View style={{ flexGrow: 1, minHeight: 40 }} />
-            <View style={{ borderWidth: 3, borderColor: color.onSign, borderRadius: 22, padding: wide ? 32 : 22, gap: 8 }}>
-              <Text weight={800} tint={color.onSign} style={{ fontSize: wide ? 84 : 54, lineHeight: wide ? 108 : 74 }}>{lang === 'ne' ? 'चालक' : 'Chalak'}</Text>
-              <View style={{ height: 6, width: 72, borderRadius: 3, backgroundColor: color.lane }} />
-              <Text size="big" weight={600} tint={color.onSign}>{tr('app.tagline')}</Text>
+            <View style={{ gap: 8, paddingBottom: wide ? 0 : 20 }}>
+              <Text weight={800} tint={ink} style={{ fontSize: wide ? 96 : 64, lineHeight: wide ? 120 : 84, letterSpacing: -3 }}>{lang === 'ne' ? 'चालक' : 'Chalak'}</Text>
+              <Text size="big" weight={600} tint={ink}>{tr('app.tagline')}</Text>
             </View>
             {wide && <View style={{ flexGrow: 1 }} />}
           </View>
-          <View style={{ backgroundColor: color.page, borderTopLeftRadius: wide ? 0 : 24, borderTopRightRadius: wide ? 0 : 24, flexBasis: wide ? '50%' : undefined, justifyContent: 'center' }}>
+          <View style={{ backgroundColor: color.page, borderTopLeftRadius: 36, borderTopRightRadius: wide ? 0 : 36, borderBottomLeftRadius: wide ? 36 : 0, flexBasis: wide ? '50%' : undefined, justifyContent: 'center' }}>
             <View style={[styles.page, { gap: 16, maxWidth: 480 }]}>
               <Field
                 label={tr('login.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad"
@@ -69,7 +71,7 @@ export default function Login() {
               {!!error && (
                 <Notice tone="bad" text={loginError(error, tr)} />
               )}
-              <Button label={tr('login.go')} onPress={go} busy={busy} disabled={!phone || !password} />
+              <Button kind="lane" label={tr('login.go')} onPress={go} busy={busy} disabled={!phone || !password} />
               {canChooseServer && <Server />}
               <Link href="/forgot" asChild>
                 <Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
@@ -86,7 +88,7 @@ export default function Login() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </SafeAreaView></Sky>
   );
 }
 

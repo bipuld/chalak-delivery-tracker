@@ -75,6 +75,9 @@ export const usePhoto = (id: number, enabled: boolean) =>
     queryKey: ['photo', id], enabled, staleTime: Infinity, gcTime: 300000, meta: { keep: false },
     queryFn: () => dataUrl(`/api/deliveries/${id}/photo/`),
   });
+export interface Weather { temp: number; kind: 'clear' | 'partly' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'thunder' }
+export const useWeather = () =>
+  useQuery({ queryKey: ['weather'], staleTime: 1800000, refetchInterval: 1800000, queryFn: () => api<{ now: Weather | null }>('/api/weather/') });
 export const useCalls = () => useQuery({ queryKey: ['calls'], queryFn: () => api<Call[]>('/api/calls/') });
 export const useIdentity = (driver?: number) =>
   useQuery({ queryKey: ['identity', driver ?? 'me'], queryFn: () => api<Identity>(driver ? `/api/identity/${driver}/` : '/api/identity/') });

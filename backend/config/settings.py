@@ -231,9 +231,9 @@ UNFOLD = {
     "DASHBOARD_CALLBACK": "core.admin.dashboard",
     "COLORS": {
         "primary": {
-            "50": "#ecf8f3", "100": "#ddf0e8", "200": "#b5dfce", "300": "#7fc9ac", "400": "#3cc493",
-            "500": "#0b8a63", "600": "#00694b", "700": "#00573e", "800": "#0a4634", "900": "#0a3f2e",
-            "950": "#04251a",
+            "50": "#fff3ec", "100": "#ffe4d3", "200": "#ffc6a5", "300": "#ffa06a", "400": "#ff8a45",
+            "500": "#e8611a", "600": "#bf4a0c", "700": "#9c3a08", "800": "#7b300c", "900": "#642a0e",
+            "950": "#361304",
         }
     },
     "SIDEBAR": {"show_search": True, "navigation": "core.admin.navigation"},

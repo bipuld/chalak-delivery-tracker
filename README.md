@@ -61,10 +61,15 @@ All names and numbers are invented demo data.
 - Unlock the phone app with fingerprint, face or PIN
 - Each company sees only its own data
 
+**Look**
+- Greeting by name, a sky that follows the time of day, and the weather where the work is (from [MET Norway](https://www.met.no/en), CC BY 4.0)
+- Colleagues one tap away, with a ring when they are online
+- Skeletons instead of spinners; what was seen last shows at once
+- Day and night colours, English and Nepali
+
 **Also**
 - Control panel at `/admin/` with dashboard, filters, search and export
 - Machine learning for arrival times and failure warnings, and AI that reads customer messages
-- English and Nepali, day and night colours
 
 ## Built with
 

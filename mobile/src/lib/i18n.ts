@@ -173,6 +173,18 @@ const en = {
   'call.weak': 'Weak connection',
   'chat.cannotOpen': 'This file could not be opened',
   'chat.cannotOpenHint': 'Choose another one, or save it on the phone first.',
+  'hello.morning': 'Good morning',
+  'hello.afternoon': 'Good afternoon',
+  'hello.evening': 'Good evening',
+  'weather.clear': 'Clear sky',
+  'weather.partly': 'Partly cloudy',
+  'weather.cloudy': 'Cloudy',
+  'weather.fog': 'Fog, drive slowly',
+  'weather.rain': 'Rain, take care',
+  'weather.snow': 'Snow, take care',
+  'weather.thunder': 'Thunder, take care',
+  'common.loading': 'Loading',
+  'settings.weather': 'Weather data: MET Norway',
   'chat.empty': 'No messages yet. Say hello.',
   'chat.write': 'Write a message',
   'chat.send': 'Send',
@@ -574,6 +586,18 @@ const ne: Record<Key, string> = {
   'call.weak': 'कमजोर इन्टरनेट',
   'chat.cannotOpen': 'यो फाइल खुलेन',
   'chat.cannotOpenHint': 'अर्को छान्नुहोस्, वा पहिले फोनमा सुरक्षित गर्नुहोस्।',
+  'hello.morning': 'शुभ प्रभात',
+  'hello.afternoon': 'शुभ दिउँसो',
+  'hello.evening': 'शुभ साँझ',
+  'weather.clear': 'सफा आकाश',
+  'weather.partly': 'आंशिक बादल',
+  'weather.cloudy': 'बादल',
+  'weather.fog': 'कुहिरो, बिस्तारै चलाउनुहोस्',
+  'weather.rain': 'पानी, होसियार',
+  'weather.snow': 'हिउँ, होसियार',
+  'weather.thunder': 'चट्याङ, होसियार',
+  'common.loading': 'लोड हुँदै',
+  'settings.weather': 'मौसम: MET Norway',
   'chat.empty': 'अझै सन्देश छैन। नमस्ते भन्नुहोस्।',
   'chat.write': 'सन्देश लेख्नुहोस्',
   'chat.send': 'पठाउनुहोस्',
@@ -846,6 +870,8 @@ export const day = (iso: string) =>
 /** With the year, for dates far away: `date` is YYYY-MM-DD. */
 export const fullDay = (date: string) =>
   new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+/** Wednesday, 23 December. */
+export const today = () => new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 export function when(iso: string) {
   return new Date(iso).toDateString() === new Date().toDateString() ? clock(iso) : `${day(iso)}, ${clock(iso)}`;
 }

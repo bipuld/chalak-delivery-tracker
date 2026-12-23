@@ -54,8 +54,8 @@ function Picture({ m }: { m: ChatMessage }) {
         {!source && !!q.error && <Text size="small" tint="#FFFFFF">{tr('chat.gone')}</Text>}
         {!!source && m.media === 'photo' && <Image source={{ uri: source }} resizeMode="cover" style={{ position: 'absolute', inset: 0 }} />}
         {!!source && m.media === 'video' && (
-          <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: '#FFC20E', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="play" size={36} tint="#1B1700" />
+          <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: '#FF7A2F', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="play" size={36} tint="#1B0E05" />
           </View>
         )}
         {m.media === 'video' && m.media_seconds > 0 && (

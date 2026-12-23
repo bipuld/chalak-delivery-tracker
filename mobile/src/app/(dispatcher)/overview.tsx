@@ -1,8 +1,9 @@
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { Board } from '@/components/Board';
 import { FleetMap } from '@/components/FleetMap';
+import { Greeting, inkOf, People, Tiles, usePhase } from '@/components/home';
 import { Blank, Button, Icon, Section, Stars, Text, UrgentTag, useStyles, type IconName } from '@/components/ui';
 import { useSession } from '@/lib/api';
 import { digits, money, useT, type Key } from '@/lib/i18n';
@@ -28,48 +29,44 @@ export default function ControlRoom() {
   const open = useDeliveries('open', '');
   const toCheck = useDrivers().data?.filter((d) => d.identity === 'pending').length ?? 0;
   const o = q.data;
+  const ink = inkOf(usePhase());
 
   return (
     <ScrollView
-      contentContainerStyle={wide ? styles.widePage : styles.page}
+      contentContainerStyle={wide ? styles.widePage : { gap: 22, paddingBottom: 24 }}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}
     >
-      {/* The road sign: where we are, and how today is going. */}
-      <View style={{ backgroundColor: color.sign, borderRadius: 22, padding: 5 }}>
-        <View style={{ borderRadius: 18, borderWidth: 2.5, borderColor: color.onSign, padding: wide ? 24 : 18, gap: 20 }}>
-          <View style={{ flexDirection: wide ? 'row' : 'column', justifyContent: 'space-between', gap: 16 }}>
-            <View style={{ flexShrink: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: connected ? color.lane : color.signSoft }} />
-                <Text size="small" weight={600} tint={color.signSoft}>{connected ? tr('home.live') : tr('call.again')}</Text>
-              </View>
-              <Text weight={800} tint={color.onSign} style={{ fontSize: wide ? 38 : 30, lineHeight: wide ? 48 : 40 }}>{user?.company_name}</Text>
-            </View>
-            <Button kind="lane" icon="plus" label={tr('delivery.new')} onPress={() => router.push('/delivery/new')} style={{ alignSelf: wide ? 'center' : 'stretch' }} />
+      <Greeting>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+          <Button kind="lane" icon="plus" label={tr('delivery.new')} onPress={() => router.push('/delivery/new')} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: connected ? color.online : color.edge }} />
+            <Text size="small" weight={600} tint={ink}>{connected ? user?.company_name : tr('call.again')}</Text>
           </View>
-          {o && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, borderTopWidth: 1, borderColor: color.signLine, paddingTop: 18 }}>
-              <Figure wide={wide} label={tr('home.onDuty')} value={digits(String(o.on_duty))} to="/map" />
-              <Figure wide={wide} label={tr('home.open')} value={digits(String(o.open))} to="/deliveries" />
-              <Figure wide={wide} label={tr('home.way')} value={digits(String(o.on_the_way))} to="/deliveries" />
-              <Figure wide={wide} label={tr('home.delivered')} value={digits(String(o.delivered_today))} to="/reports" />
-              <Figure wide={wide} label={tr('home.failed')} value={digits(String(o.failed_today))} to="/reports" />
-              <Figure wide={wide} label={tr('home.cash')} value={money(o.cash_held)} to="/cash" />
-            </View>
-          )}
         </View>
-      </View>
+      </Greeting>
+      <People />
+      <Tiles
+        tiles={o ? [
+          { label: 'home.onDuty', value: digits(String(o.on_duty)), icon: 'account-hard-hat-outline', look: 'sign', to: '/map' },
+          { label: 'home.open', value: digits(String(o.open)), icon: 'package-variant-closed', look: 'lilac', to: '/deliveries' },
+          { label: 'home.way', value: digits(String(o.on_the_way)), icon: 'truck-fast-outline', look: 'butter', to: '/deliveries' },
+          { label: 'home.delivered', value: digits(String(o.delivered_today)), icon: 'check-circle-outline', look: 'mint', to: '/reports' },
+          { label: 'home.failed', value: digits(String(o.failed_today)), icon: 'alert-circle-outline', look: 'rose', to: '/reports' },
+          { label: 'home.cash', value: money(o.cash_held), icon: 'cash-multiple', look: 'sky', to: '/cash' },
+        ] : null}
+      />
 
       {!o ? (
-        <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} />
+        <View style={[styles.card, { marginHorizontal: wide ? 0 : 16 }]}><Blank loading={q.isPending} error={q.error} onRetry={q.refetch} /></View>
       ) : (
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 20 : 24 }}>
-          <View style={{ height: wide ? 440 : 260, flex: wide ? 1.7 : undefined, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: color.line }}>
+        <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 20 : 22, paddingHorizontal: wide ? 0 : 16 }}>
+          <View style={{ height: wide ? 440 : 260, flex: wide ? 1.7 : undefined, borderRadius: 28, overflow: 'hidden' }}>
             <FleetMap />
           </View>
           <View style={{ flex: wide ? 1 : undefined, gap: 16 }}>
             {toCheck > 0 && (
-              <Pressable accessibilityRole="button" onPress={() => router.push('/team')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.lanePale, borderRadius: 14, padding: 14 }}>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/team')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.lanePale, borderRadius: 22, padding: 16 }}>
                 <Icon name="shield-account-outline" />
                 <Text weight={600} style={{ flex: 1 }}>{tr('home.waiting', { n: toCheck })}</Text>
                 <Icon name="chevron-right" />
@@ -120,15 +117,5 @@ export default function ControlRoom() {
         </Section>
       )}
     </ScrollView>
-  );
-}
-
-function Figure({ label, value, to, wide }: { label: string; value: string; to: Href; wide: boolean }) {
-  const color = useColors();
-  return (
-    <Pressable onPress={() => router.push(to)} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} style={({ pressed }) => ({ width: wide ? '16.66%' : '50%', paddingRight: 10, opacity: pressed ? 0.6 : 1 })}>
-      <Text weight={800} tint={color.onSign} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: wide ? 32 : 25, lineHeight: wide ? 42 : 34 }}>{value}</Text>
-      <Text size="small" tint={color.signSoft}>{label}</Text>
-    </Pressable>
   );
 }

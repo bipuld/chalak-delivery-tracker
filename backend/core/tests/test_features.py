@@ -1,9 +1,11 @@
 import base64
+import json
 import re
 import tempfile
 import time
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -117,6 +119,25 @@ class PasswordWithoutSmsTests(Base):
     def test_matches_the_standard(self):
         secret = base64.b32encode(b"12345678901234567890").decode()  # RFC 6238 appendix B, last six digits
         self.assertEqual([accounts.totp(secret, t // 30) for t in (59, 1111111109, 2000000000)], ["287082", "081804", "279037"])
+
+
+class WeatherTests(Base):
+    ANSWER = {"properties": {"timeseries": [{"data": {
+        "instant": {"details": {"air_temperature": 18.6}}, "next_1_hours": {"summary": {"symbol_code": "lightrainshowers_day"}},
+    }}]}}
+
+    def test_weather_is_asked_once_and_never_breaks_anything(self):
+        self.assertIsNone(self.b.get("/api/weather/").data["now"])  # no place known yet
+        self.new_delivery(lat=27.69912, lng=84.42511)
+        with mock.patch("urllib.request.urlopen") as get:
+            get.return_value.__enter__.return_value = StringIO(json.dumps(self.ANSWER))
+            for _ in range(2):
+                self.assertEqual(self.b.get("/api/weather/").data["now"], {"temp": 19, "kind": "rain"})
+            self.assertEqual(get.call_count, 1)
+            self.assertIn("lat=27.7&lon=84.43", get.call_args.args[0].full_url)  # about a kilometre
+        cache.clear()
+        with mock.patch("urllib.request.urlopen", side_effect=OSError):
+            self.assertEqual((self.b.get("/api/weather/").status_code, self.b.get("/api/weather/").data["now"]), (200, None))
 
 
 class DeliveryFeatureTests(Base):

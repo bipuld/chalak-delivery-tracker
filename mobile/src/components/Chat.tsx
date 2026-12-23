@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 
 import { useSession } from '@/lib/api';
@@ -103,7 +103,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
         <Avatar name={name} on={chat.online} />
         <View style={{ flex: 1 }}>
           {!bare && <Text size="big" weight={700} numberOfLines={1}>{name}</Text>}
-          <Text size={bare ? undefined : 'small'} weight={typist || chat.online ? 600 : 400} tint={typist || chat.online ? color.main : color.soft} numberOfLines={1} accessibilityLiveRegion="polite">{status}</Text>
+          <Text size={bare ? undefined : 'small'} weight={typist || chat.online ? 600 : 400} tint={typist || chat.online ? color.green : color.soft} numberOfLines={1} accessibilityLiveRegion="polite">{status}</Text>
         </View>
         {chat.kind !== 'team' && (
           <>
@@ -114,6 +114,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
       </View>
       {rows.length ? (
         <FlatList
+          initialNumToRender={14} maxToRenderPerBatch={10} windowSize={9}
           inverted data={rows} keyExtractor={(m) => m.client_id} contentContainerStyle={{ padding: 16, gap: 4 }}
           keyboardShouldPersistTaps="handled" onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
           renderItem={({ item, index }) => <Bubble m={item} older={rows[index + 1]} mine={item.sender === me.id} got={got} read={read} ticks={chat.kind !== 'team' || !!item.local} names={chat.kind !== 'direct'} onRetry={() => (item.problem ? confirm(tr('chat.dropAsk'), 'chat.drop', () => drop(item)) : void say(key, item.text, item))} />}
@@ -155,9 +156,9 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
         />
         <Pressable
           onPress={send} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel={tr('chat.send')}
-          style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: color.main, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.4 }}
+          style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: color.lane, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.4 }}
         >
-          <Icon name="send" tint={color.onMain} />
+          <Icon name="send" tint={color.onLane} />
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -165,7 +166,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
 }
 
 interface BubbleProps { m: ChatMessage; older?: ChatMessage; mine: boolean; got: number; read: number; ticks: boolean; names: boolean; onRetry: () => void }
-function Bubble({ m, older, mine, got, read, ticks, names, onRetry }: BubbleProps) {
+const Bubble = memo(function Bubble({ m, older, mine, got, read, ticks, names, onRetry }: BubbleProps) {
   const tr = useT();
   const color = useColors();
   const newDay = !older || new Date(older.created_at).toDateString() !== new Date(m.created_at).toDateString();
@@ -178,18 +179,18 @@ function Bubble({ m, older, mine, got, read, ticks, names, onRetry }: BubbleProp
         style={{
           alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', marginTop: first ? 8 : 0, paddingHorizontal: m.media ? 6 : 15, paddingVertical: m.media ? 6 : 9, gap: m.media ? 4 : 0,
           borderRadius: 20, borderBottomRightRadius: mine ? 6 : 20, borderBottomLeftRadius: mine ? 20 : 6,
-          backgroundColor: mine ? color.main : color.card, 
+          backgroundColor: mine ? color.bubble : color.card, 
         }}
       >
         {first && !mine && names && <Text size="small" weight={700} tint={color.main} style={{ paddingHorizontal: m.media ? 8 : 0 }}>{m.sender_name}</Text>}
-        {!!m.media && <Media m={m} tint={mine ? color.onMain : color.text} />}
-        {!!m.text && <Text tint={mine ? color.onMain : color.text} selectable style={{ paddingHorizontal: m.media ? 8 : 0, maxWidth: m.media ? 250 : undefined }}>{m.text}</Text>}
+        {!!m.media && <Media m={m} tint={mine ? color.onBubble : color.text} />}
+        {!!m.text && <Text tint={mine ? color.onBubble : color.text} selectable style={{ paddingHorizontal: m.media ? 8 : 0, maxWidth: m.media ? 250 : undefined }}>{m.text}</Text>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', paddingHorizontal: m.media ? 8 : 0 }}>
-          <Text tint={mine ? color.onMain : color.soft} style={{ fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{clock(m.created_at)}</Text>
-          {mine && ticks && <Ticks m={m} got={got} read={read} tint={color.onMain} bright={color.dark ? '#0B4FA8' : '#FFC20E'} />}
+          <Text tint={mine ? color.onBubble : color.soft} style={{ fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{clock(m.created_at)}</Text>
+          {mine && ticks && <Ticks m={m} got={got} read={read} tint={color.onBubble} bright={color.dark ? '#9DCBFF' : '#1F57D6'} />}
         </View>
       </Pressable>
       {m.local === 'failed' && <Text size="small" weight={600} tint={color.red} style={{ alignSelf: 'flex-end' }}>{tr(m.problem === 'too_large' ? 'chat.tooLarge' : m.problem === 'not_supported' ? 'chat.notSupported' : m.problem === 'gone' ? 'chat.lost' : 'chat.failed')}</Text>}
     </View>
   );
-}
+}, (a, b) => a.m === b.m && a.older === b.older && a.got === b.got && a.read === b.read && a.ticks === b.ticks);

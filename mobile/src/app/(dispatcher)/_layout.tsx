@@ -4,7 +4,7 @@ export default function DispatcherTabs() {
   return (
     <AppTabs
       tabs={[
-        { name: 'overview', title: 'nav.overview', icon: 'view-dashboard-outline' },
+        { name: 'overview', title: 'nav.overview', icon: 'home-variant-outline', home: true },
         { name: 'map', title: 'nav.map', icon: 'map-outline' },
         { name: 'deliveries', title: 'nav.deliveries', icon: 'package-variant-closed' },
         { name: 'inbox', title: 'nav.messages', icon: 'message-text-outline', messages: true },

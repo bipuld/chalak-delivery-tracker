@@ -1,4 +1,5 @@
 import { router, usePathname } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { Tabs } from 'expo-router/js-tabs';
 import { useState, type ComponentProps } from 'react';
 import { Platform, Pressable, View } from 'react-native';
@@ -6,30 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/lib/api';
 import { useChats } from '@/lib/chat';
-import { digits, useT, type Key } from '@/lib/i18n';
-import { useUnread } from '@/lib/queries';
-import { useColors, useMode, setMode } from '@/lib/theme';
+import { useT, type Key } from '@/lib/i18n';
+import { useColors } from '@/lib/theme';
 import { useWide } from '@/lib/wide';
-import { Avatar, Count, Icon, IconButton, Text, useFont, type IconName } from './ui';
+import { HeaderButtons } from './HeaderButtons';
+import { Avatar, Count, Icon, Text, useFont, type IconName } from './ui';
 
-interface Tab { name: string; title: Key; icon: IconName; messages?: boolean }
-
-export function HeaderButtons() {
-  const tr = useT();
-  const color = useColors();
-  const mode = useMode((s) => s.mode);
-  const unread = useUnread().data?.count ?? 0;
-  return (
-    <View style={{ flexDirection: 'row', marginRight: 10 }}>
-      <IconButton
-        icon={color.dark ? 'weather-sunny' : 'weather-night'} label={tr(color.dark ? 'theme.light' : 'theme.dark')}
-        onPress={() => setMode(color.dark ? 'light' : 'dark')} key={mode}
-      />
-      <IconButton icon="bell-outline" label={tr('nav.notices')} badge={unread} onPress={() => router.push('/notices')} />
-      <IconButton icon="cog-outline" label={tr('nav.settings')} onPress={() => router.push('/settings')} />
-    </View>
-  );
-}
+interface Tab { name: string; title: Key; icon: IconName; messages?: boolean; home?: boolean }
 
 /** Tabs at the bottom of a phone, a road-sign green side menu on a computer. */
 export function AppTabs({ tabs }: { tabs: Tab[] }) {
@@ -37,7 +21,6 @@ export function AppTabs({ tabs }: { tabs: Tab[] }) {
   const color = useColors();
   const font = useFont();
   const wide = useWide();
-  const { bottom } = useSafeAreaInsets();
   const waiting = useChats().data?.unread ?? 0;
   // The tab on screen; it stays the same while another screen lies on top.
   const here = usePathname().slice(1);
@@ -52,26 +35,56 @@ export function AppTabs({ tabs }: { tabs: Tab[] }) {
     headerShadowVisible: false,
     // A browser would still let the keyboard reach the tabs underneath. Hidden, not removed, so maps keep their size.
     sceneStyle: [{ backgroundColor: color.page }, Platform.OS === 'web' && route.name !== shown && ({ visibility: 'hidden' } as object)],
-    tabBarActiveTintColor: color.main,
-    tabBarInactiveTintColor: color.soft,
-    tabBarLabelStyle: { fontFamily: font(600), fontSize: 11.5, lineHeight: 17 },
+    freezeOnBlur: true, // screens out of sight do no work
     tabBarPosition: wide ? 'left' : 'bottom',
-    tabBarStyle: { height: 62 + bottom, paddingTop: 5, backgroundColor: color.card, borderTopColor: color.line },
   });
   return (
-    <Tabs screenOptions={options} tabBar={wide ? () => <SideMenu tabs={tabs} waiting={waiting} /> : undefined}>
+    <Tabs screenOptions={options} tabBar={() => (wide ? <SideMenu tabs={tabs} waiting={waiting} /> : <Dock tabs={tabs} waiting={waiting} />)}>
       {tabs.map((tab) => (
         <Tabs.Screen
           key={tab.name} name={tab.name}
-          options={{
-            title: tr(tab.title),
-            tabBarBadge: tab.messages && waiting ? digits(String(waiting)) : undefined,
-            tabBarBadgeStyle: { backgroundColor: '#D5312B', color: '#FFFFFF', fontFamily: font(700), fontSize: 11 },
-            tabBarIcon: ({ color: tint }) => <Icon name={tab.icon} size={25} tint={String(tint)} />,
-          }}
+          // The home screen greets by itself.
+          options={{ title: tr(tab.title), headerShown: !tab.home }}
         />
       ))}
     </Tabs>
+  );
+}
+
+/** A floating dock: the open tab shows its name, the others their sign. */
+function Dock({ tabs, waiting }: { tabs: Tab[]; waiting: number }) {
+  const tr = useT();
+  const color = useColors();
+  const here = usePathname();
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <View style={{ backgroundColor: color.page, paddingHorizontal: 14, paddingTop: 6, paddingBottom: Math.max(bottom, 10) }}>
+      <View accessibilityRole="tablist" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: color.sign, borderRadius: 34, padding: 7 }}>
+        {tabs.map((tab) => {
+          const on = here === `/${tab.name}`;
+          return (
+            <Pressable
+              key={tab.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.messages && waiting ? `${tr(tab.title)} (${waiting})` : tr(tab.title)}
+              onPress={() => {
+                if (on) return;
+                if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => undefined);
+                router.navigate(`/${tab.name}` as never);
+              }}
+              style={({ pressed }) => ({
+                flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, height: 52, borderRadius: 26,
+                paddingHorizontal: on ? 14 : 0, flex: on ? undefined : 1, backgroundColor: on ? color.lane : undefined, transform: [{ scale: pressed ? 0.93 : 1 }],
+              })}
+            >
+              <View>
+                <Icon name={tab.icon} size={24} tint={on ? color.onLane : color.signSoft} />
+                {tab.messages && !on && <Count n={waiting} style={{ position: 'absolute', top: -9, left: 13 }} />}
+              </View>
+              {on && <Text size="small" weight={700} tint={color.onLane} numberOfLines={1}>{tr(tab.title)}</Text>}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -92,12 +105,12 @@ function SideMenu({ tabs, waiting }: { tabs: Tab[]; waiting: number }) {
           <Pressable
             key={tab.name} role="link" aria-current={on ? 'page' : undefined} onPress={() => router.navigate(`/${tab.name}` as never)}
             style={(s) => ({
-              flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 48, paddingHorizontal: 14, borderRadius: 14,
-              backgroundColor: on ? color.onSign : (s as { hovered?: boolean }).hovered ? color.signLine : undefined,
+              flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 48, paddingHorizontal: 14, borderRadius: 24,
+              backgroundColor: on ? color.lane : (s as { hovered?: boolean }).hovered ? color.signLine : undefined,
             })}
           >
-            <Icon name={tab.icon} size={23} tint={on ? '#00573E' : color.onSign} />
-            <Text weight={700} tint={on ? '#00573E' : color.onSign} style={{ flex: 1 }}>{tr(tab.title)}</Text>
+            <Icon name={tab.icon} size={23} tint={on ? color.onLane : color.onSign} />
+            <Text weight={700} tint={on ? color.onLane : color.onSign} style={{ flex: 1 }}>{tr(tab.title)}</Text>
             {tab.messages && <Count n={waiting} />}
           </Pressable>
         );

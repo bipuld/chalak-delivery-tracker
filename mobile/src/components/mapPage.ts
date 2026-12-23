@@ -31,14 +31,14 @@ html,body,#map{height:100%;margin:0;background:#e6eaec}
 .leaflet-container{font:13px system-ui,sans-serif}
 .m{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:44px;height:44px}
 .m i{display:block;box-sizing:border-box}
-body.dark,body.dark #map{background:#1a2420}
+body.dark,body.dark #map{background:#1A1E22}
 body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
-body.dark .leaflet-control-attribution{background:#17211cd9;color:#9dada5}body.dark .leaflet-control-attribution a{color:#9dada5}
-.driver i{width:24px;height:24px;border-radius:50%;background:#FFC20E;border:5px solid #00573E;box-shadow:0 0 0 2px #fff}
-.delivery i{width:18px;height:18px;border-radius:4px;background:#00694B;border:3px solid #fff;box-shadow:0 1px 4px #0007}
+body.dark .leaflet-control-attribution{background:#16191Cd9;color:#A0A8B0}body.dark .leaflet-control-attribution a{color:#A0A8B0}
+.driver i{width:24px;height:24px;border-radius:50%;background:#FF7A2F;border:5px solid #14171A;box-shadow:0 0 0 2px #fff}
+.delivery i{width:18px;height:18px;border-radius:4px;background:#14171A;border:3px solid #fff;box-shadow:0 1px 4px #0007}
 .faded i{width:14px;height:14px;border-radius:50%;background:#fff;border:4px solid #5C6770}
 .on i{transform:scale(1.35)}
-.m span{position:absolute;top:38px;white-space:nowrap;background:#00573E;color:#fff;font-weight:700;padding:2px 8px;border-radius:4px}
+.m span{position:absolute;top:38px;white-space:nowrap;background:#14171A;color:#fff;font-weight:700;padding:2px 8px;border-radius:4px}
 </style></head><body><div id="map"></div><script>${LEAFLET_JS}</script><script>
 var send=function(m){var s=JSON.stringify(m);window.ReactNativeWebView?window.ReactNativeWebView.postMessage(s):parent.postMessage(s,'*')};
 var map=L.map('map',{zoomControl:false}).setView([27.694,84.427],13);
@@ -56,7 +56,7 @@ function apply(s){
   else{k.at.setLatLng([m.lat,m.lng]);if(k.sig!==sig){k.at.setIcon(icon(m));k.sig=sig}}});
  Object.keys(shown).forEach(function(id){if(!keep[id]){shown[id].at.remove();delete shown[id]}});
  if(path){path.remove();path=null}
- if(s.path&&s.path.length>1)path=L.polyline(s.path,{color:s.dark?'#3CC493':'#00694B',weight:5,opacity:.9}).addTo(map);
+ if(s.path&&s.path.length>1)path=L.polyline(s.path,{color:s.dark?'#FF8A45':'#14171A',weight:5,opacity:.9}).addTo(map);
  var pts=(s.path||[]).concat(s.markers.map(function(m){return[m.lat,m.lng]}));
  if(pts.length&&fitted!==s.fitKey){fitted=s.fitKey;map.fitBounds(pts,{padding:[48,48],maxZoom:15,animate:false})}
 }

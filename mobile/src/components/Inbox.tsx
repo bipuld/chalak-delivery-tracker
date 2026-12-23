@@ -79,11 +79,11 @@ function Row({ c, on, onPress }: { c: ChatInfo; on: boolean; onPress: () => void
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
           <Text weight={700} numberOfLines={1} style={{ flex: 1 }}>{name}</Text>
-          {c.last && <Text size="small" tint={c.unread ? color.main : color.soft}>{when(c.last.created_at)}</Text>}
+          {c.last && <Text size="small" tint={c.unread ? color.green : color.soft}>{when(c.last.created_at)}</Text>}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           {mine && c.last && !typist && <Ticks m={c.last} got={c.got} read={c.read} tint={color.soft} />}
-          <Text size="small" weight={c.unread || typist ? 700 : 400} tint={typist ? color.main : c.unread ? color.text : color.soft} numberOfLines={1} style={{ flex: 1 }}>
+          <Text size="small" weight={c.unread || typist ? 700 : 400} tint={typist ? color.green : c.unread ? color.text : color.soft} numberOfLines={1} style={{ flex: 1 }}>
             {typist ? tr('chat.typing') : words}
           </Text>
         </View>

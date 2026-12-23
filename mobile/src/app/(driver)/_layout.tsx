@@ -4,7 +4,7 @@ export default function DriverTabs() {
   return (
     <AppTabs
       tabs={[
-        { name: 'today', title: 'nav.duty', icon: 'steering' },
+        { name: 'today', title: 'nav.duty', icon: 'home-variant-outline', home: true },
         { name: 'messages', title: 'nav.messages', icon: 'message-text-outline', messages: true },
         { name: 'trips', title: 'nav.trips', icon: 'map-marker-path' },
       ]}

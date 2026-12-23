@@ -62,6 +62,7 @@ export default function Settings() {
       {user.role === 'dispatcher' && <CompanyPhone />}
       <Authenticator />
       <ChangePassword />
+      <Text size="small" tint={color.soft} onPress={() => void Linking.openURL('https://www.met.no/en')} accessibilityRole="link">{tr('settings.weather')}</Text>
       <Button
         kind="danger" label={tr('settings.signOut')} busy={busy}
         onPress={() => (duty ? confirm(tr('settings.signOutDuty'), 'settings.signOut', leave) : leave())}

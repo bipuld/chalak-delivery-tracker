@@ -22,7 +22,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#00573E",
+        "backgroundColor": "#14171A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -54,7 +54,7 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 160,
-          "backgroundColor": "#00573E"
+          "backgroundColor": "#14171A"
         }
       ],
       [
@@ -84,7 +84,7 @@
         "expo-notifications",
         {
           "icon": "./assets/android-icon-monochrome.png",
-          "color": "#00694B",
+          "color": "#14171A",
           "defaultChannel": "deliveries"
         }
       ],

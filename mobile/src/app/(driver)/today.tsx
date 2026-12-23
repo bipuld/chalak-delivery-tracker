@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Linking, Platform, Pressable, RefreshControl, View } from 'react-native';
 
 import { DeliveryRow } from '@/components/DeliveryRow';
+import { Greeting, People } from '@/components/home';
 import { IdentityTag } from '@/components/identity';
 import { Blank, Button, IconButton, Notice, Plate, StatusTag, Text, UrgentTag, confirm } from '@/components/ui';
 import { useSession } from '@/lib/api';
@@ -38,10 +39,12 @@ export default function Today() {
     <FlatList
       data={rest} keyExtractor={(d) => String(d.id)} renderItem={({ item }) => <DeliveryRow d={item} forDriver />}
       refreshControl={<RefreshControl refreshing={mine.isRefetching} onRefresh={() => void mine.refetch()} />}
-      contentContainerStyle={{ paddingBottom: 32 }}
+      contentContainerStyle={{ paddingBottom: 20 }}
       ListHeaderComponent={
-        <View style={{ gap: 14, paddingBottom: 12 }}>
+        <View style={{ gap: 20, paddingBottom: 12 }}>
+          <Greeting />
           <DutyPanel />
+          <People />
           <View style={{ paddingHorizontal: 16, gap: 12 }}>
             {problem && (
               <Notice
@@ -52,12 +55,12 @@ export default function Today() {
             {waiting > 5 && <Notice text={tr('duty.waiting', { n: waiting })} />}
             {next && <NextStop d={next} />}
             {Number(held) > 0 && (
-              <View style={{ backgroundColor: color.card, borderRadius: 16, borderWidth: 1, borderColor: color.line, padding: 16 }}>
+              <View style={{ backgroundColor: color.sky, borderRadius: 26, padding: 18 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                  <Text weight={600} style={{ flex: 1 }}>{tr('cash.mine')}</Text>
-                  <Text size="big" weight={700}>{money(held!)}</Text>
+                  <Text weight={600} tint={color.onTile} style={{ flex: 1 }}>{tr('cash.mine')}</Text>
+                  <Text size="title" weight={800} tint={color.onTile}>{money(held!)}</Text>
                 </View>
-                <Text size="small" tint={color.soft}>{tr('cash.mineHint')}</Text>
+                <Text size="small" tint={color.onTile}>{tr('cash.mineHint')}</Text>
               </View>
             )}
             {rest.length > 0 && <Text size="big" weight={700} accessibilityRole="header">{tr('today.more')}</Text>}
@@ -91,14 +94,14 @@ function NextStop({ d }: { d: Delivery }) {
     void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}`);
   };
   return (
-    <View style={{ backgroundColor: color.card, borderRadius: 20, borderWidth: 1, borderColor: color.line, padding: 18, gap: 12 }}>
+    <View style={{ backgroundColor: color.card, borderRadius: 30, padding: 20, gap: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text weight={700} tint={color.main} style={{ flex: 1 }}>{tr(going ? 'today.current' : 'today.next')}</Text>
+        <Text weight={700} tint={color.soft} style={{ flex: 1 }}>{tr(going ? 'today.current' : 'today.next')}</Text>
         {d.urgent && <UrgentTag />}
         <StatusTag status={d.status} />
       </View>
       <View>
-        <Text weight={800} style={{ fontSize: 26, lineHeight: 36 }}>{d.address}</Text>
+        <Text weight={800} style={{ fontSize: 30, lineHeight: 39, letterSpacing: -0.7 }}>{d.address}</Text>
         <Text tint={color.soft}>{d.customer_name}</Text>
       </View>
       {Number(d.cod_amount) > 0 && <Text size="big" weight={700}>{tr('delivery.collect', { amount: money(d.cod_amount) })}</Text>}
@@ -157,7 +160,7 @@ function DutyPanel() {
 
   if (on)
     return (
-      <View style={{ backgroundColor: color.sign, margin: 16, marginBottom: 0, borderRadius: 22, borderWidth: 3, borderColor: color.onSign, padding: 18, gap: 14 }}>
+      <View style={{ backgroundColor: color.sign, marginHorizontal: 16, borderRadius: 30, padding: 20, gap: 14 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: color.lane }} />
@@ -175,7 +178,7 @@ function DutyPanel() {
       </View>
     );
 
-  const frame = { backgroundColor: color.card, margin: 16, marginBottom: 0, borderRadius: 20, borderWidth: 1, borderColor: color.line, padding: 18, gap: 14 };
+  const frame = { backgroundColor: color.card, marginHorizontal: 16, borderRadius: 30, padding: 20, gap: 14 };
   if (blocked)
     return (
       <View style={frame}>
@@ -200,7 +203,7 @@ function DutyPanel() {
                 key={v.id} onPress={() => setPicked(v.id)} accessibilityRole="radio" accessibilityState={{ checked: chosen }}
                 accessibilityLabel={`${tr(`kind.${v.kind}`)} ${v.plate}`}
                 style={{
-                  minHeight: 64, padding: 10, gap: 4, borderRadius: 10, borderWidth: 2,
+                  minHeight: 64, padding: 12, gap: 5, borderRadius: 18, borderWidth: 2,
                   borderColor: chosen ? color.main : color.line, backgroundColor: chosen ? color.mainPale : color.card,
                 }}
               >

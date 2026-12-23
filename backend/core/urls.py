@@ -33,6 +33,7 @@ urlpatterns = [
     path("identity/", talk.MyIdentityView.as_view()),
     path("identity/<int:driver>/", talk.IdentityView.as_view()),
     path("identity/<int:driver>/<str:kind>/", talk.DocumentPhotoView.as_view()),
+    path("weather/", views.WeatherView.as_view()),
     path("company/", views.CompanyView.as_view()),
     path("overview/", views.OverviewView.as_view()),
     path("cash/", views.CashView.as_view()),

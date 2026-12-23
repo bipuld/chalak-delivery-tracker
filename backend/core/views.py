@@ -22,7 +22,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import accounts, ai, importer, ml, services
+from . import accounts, ai, importer, ml, services, weather
 from .live import make_ticket
 from .models import CashHandover, Delivery, LocationPoint, Notification, PredictionModel, Proof, PushDevice, Trip, User, Vehicle
 from .serializers import (
@@ -222,6 +222,14 @@ class ChangePasswordView(APIView):
         check_password(new, phone=request.user.phone, name=request.user.name)
         accounts.set_password(request.user, new)
         return signed_in(request.user)
+
+
+class WeatherView(APIView):
+    permission_classes = [IsMember]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response({"now": weather.now(request.user), "credit": "MET Norway"})
 
 
 class CompanyView(APIView):
