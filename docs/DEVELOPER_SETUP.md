@@ -53,6 +53,7 @@ pip install -r requirements.txt
 set DEBUG=1
 python manage.py migrate
 python manage.py seed
+python manage.py train_models
 python manage.py runserver 0.0.0.0:8000
 ```
 
@@ -66,6 +67,7 @@ pip install -r requirements.txt
 export DEBUG=1
 python manage.py migrate
 python manage.py seed
+python manage.py train_models
 python manage.py runserver 0.0.0.0:8000
 ```
 
@@ -78,9 +80,10 @@ Copy `.env.example` to `.env` in the project root, change the two secret values,
 ```bash
 docker compose up --build
 docker compose exec api python manage.py seed
+docker compose exec api python manage.py train_models
 ```
 
-Run the second command in another terminal, once the first is running. Migrations run by themselves.
+Run the last two commands in another terminal, once the first is running. Migrations run by themselves.
 
 ### Check it
 
@@ -138,6 +141,8 @@ The backend reads environment variables. Docker Compose reads them from `.env`; 
 | `CSRF_TRUSTED_ORIGINS` | none | Needed for the admin site behind HTTPS |
 | `NUM_PROXIES` | `0` | Proxies in front of the server, for correct rate limits |
 | `PUSH_ENABLED` | `0` | `1` to send push notifications |
+| `ANTHROPIC_API_KEY` | none | Switches on reading customer messages. See [AI features](AI.md) |
+| `AI_MODEL` | `claude-haiku-5-5` | Model that reads the messages |
 | `TIME_ZONE` | `Asia/Kathmandu` | Decides where each day starts in reports |
 | `MAP_TILE_URL` | OpenStreetMap | Map tiles for the customer page |
 
@@ -178,6 +183,8 @@ In Windows Command Prompt, write each command on one line and use `\"` inside th
 | `POST /api/live/ticket/`, then `/ws/live/?ticket=` | dispatcher | Live updates |
 | `/api/notifications/` | everyone | Own notifications |
 | `GET /api/reports/`, `/api/reports/csv/` | dispatcher | Totals and spreadsheet |
+| `GET /api/ai/` | dispatcher | Which AI features are on, and how well the models did |
+| `POST /api/ai/read-message/` | dispatcher | Turn a customer's message into form values |
 | `GET /api/track/{token}/` | anyone with the link | Customer tracking |
 
 An access token lasts 30 minutes. A refresh token lasts 30 days and works once; each refresh returns a new pair.
@@ -189,6 +196,7 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 | Change a delivery or trip rule | `backend/core/services.py` |
 | Add a field | `core/models.py`, `core/serializers.py`, then `makemigrations` and `migrate` |
 | Add an endpoint | `core/views.py` and `core/urls.py` |
+| Change what the predictions look at | `core/ml.py`, then `train_models` |
 | Change notification wording | `core/notify.py` |
 | Add a screen | A new file in `mobile/src/app/`, and `_layout.tsx` to say who may open it |
 | Change or add text | `mobile/src/lib/i18n.ts`, in both languages |
@@ -204,6 +212,7 @@ cd backend
 python manage.py test
 
 cd ../mobile
+npm test
 npm run typecheck
 npx expo export --platform all
 ```
@@ -229,7 +238,7 @@ Open a pull request on GitHub.
 | Expo Go does not support this SDK | Use the browser, or make a development build |
 | Port 8000 is already in use | Stop the other program. The app expects port 8000 unless `EXPO_PUBLIC_API_URL` is set |
 | Too many sign-in attempts | Wait one minute |
-| Start again with clean data (SQLite) | Stop the server, delete `backend/db.sqlite3`, then `migrate` and `seed` |
+| Start again with clean data (SQLite) | Stop the server, delete `backend/db.sqlite3`, then `migrate`, `seed` and `train_models` |
 | Position stops when the screen is off | Expected in Expo Go. Make a development build |
 | No push notifications | They need a development build, an EAS project and `PUSH_ENABLED=1`. The list in the app still works |
 

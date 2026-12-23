@@ -20,6 +20,8 @@ urlpatterns = [
     path("push-device/", views.PushDeviceView.as_view()),
     path("live/", views.LiveView.as_view()),
     path("live/ticket/", views.LiveTicketView.as_view()),
+    path("ai/", views.AIView.as_view()),
+    path("ai/read-message/", views.ReadMessageView.as_view()),
     path("sync/", views.SyncView.as_view()),
     path("reports/", views.ReportView.as_view()),
     path("reports/csv/", views.ReportCsvView.as_view()),

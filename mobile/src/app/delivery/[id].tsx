@@ -38,10 +38,12 @@ export default function DeliveryScreen() {
       <Stack.Screen options={{ title }} />
       <View style={{ gap: 6 }}>
         <StatusTag status={d.status} />
+        {!!d.eta_minutes && d.status === 'on_the_way' && <Text size="big" weight={600}>{tr('delivery.eta', { n: d.eta_minutes })}</Text>}
         <Text size="title" weight={700} selectable>{d.address}</Text>
         <Text size="big">{d.customer_name}</Text>
         <Text size="big" weight={600}>{cash ? tr('delivery.collect', { amount: money(d.cod_amount) }) : tr('delivery.paid')}</Text>
         {!!d.notes && <Notice text={d.notes} />}
+        {d.risk && isOpen(d) && <Notice tone="bad" text={`${tr('risk.title')} ${tr(`risk.${d.risk.reason}`)}`} />}
         {role === 'dispatcher' && <Text tint={color.soft}>{`${tr('delivery.driver')}: ${d.driver_name ?? tr('common.none')}`}</Text>}
       </View>
       {d.lat != null && d.lng != null && (

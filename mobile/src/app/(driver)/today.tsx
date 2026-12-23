@@ -6,9 +6,10 @@ import { Blank, Button, Notice, Plate, Text, color, confirm } from '@/components
 import { useSession } from '@/lib/api';
 import { digits, distance, useT, type Key } from '@/lib/i18n';
 import { useMyDeliveries, useVehicles } from '@/lib/queries';
+import { bestOrder, routeLength } from '@/lib/route';
 import { useSync } from '@/lib/sync';
 import { endDuty, startDuty, useDuty } from '@/lib/tracking';
-import type { Status } from '@/lib/types';
+import type { Delivery, Status } from '@/lib/types';
 
 const order: Partial<Record<Status, number>> = { on_the_way: 0, assigned: 1 };
 
@@ -17,6 +18,9 @@ export default function Today() {
   const mine = useMyDeliveries();
   const { waiting, problems } = useSync();
   const list = [...(mine.data ?? [])].sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || a.id - b.id);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  if (plan) list.sort((a, b) => place(plan, a) - place(plan, b));
+  const canPlan = list.filter((d) => d.lat != null && order[d.status] != null).length > 1;
   const problem = problems[0];
   const problemKey = `problem.${problem?.code}`;
   const known = ['problem.not_yours', 'problem.already_closed', 'problem.vehicle_unavailable'].includes(problemKey);
@@ -38,12 +42,44 @@ export default function Today() {
             )}
             {waiting > 5 && <Notice text={tr('duty.waiting', { n: waiting })} />}
             <Text size="big" weight={600} accessibilityRole="header">{tr('duty.list')}</Text>
+            {plan && (
+              <Notice
+                text={[
+                  plan.saved >= 100
+                    ? tr('route.done', { km: distance(plan.length), saved: distance(plan.saved) })
+                    : tr('route.same'),
+                  plan.missing > 0 && tr('route.missing', { n: plan.missing }),
+                ].filter(Boolean).join(' ')}
+                action={{ label: tr('route.off'), onPress: () => setPlan(null) }}
+              />
+            )}
+            {canPlan && <Button kind="plain" icon="map-marker-path" label={tr('route.plan')} onPress={() => setPlan(makePlan(list))} />}
           </View>
         </View>
       }
       ListEmptyComponent={<Blank loading={mine.isPending && mine.fetchStatus !== 'paused'} error={mine.error} onRetry={mine.refetch} text={tr('duty.empty')} />}
     />
   );
+}
+
+interface Plan { ids: number[]; length: number; saved: number; missing: number }
+
+const place = (plan: Plan, d: Delivery) => {
+  const i = plan.ids.indexOf(d.id);
+  return i < 0 ? plan.ids.length : i; // new since the plan, or without a place on the map
+};
+
+/** Made when the driver asks, so the list never jumps while they are riding. */
+function makePlan(list: Delivery[]): Plan {
+  const open = list.filter((d) => order[d.status] != null);
+  const stops = open.flatMap((d) => (d.lat != null && d.lng != null ? [{ id: d.id, status: d.status, lat: d.lat, lng: d.lng }] : []));
+  const going = stops.filter((s) => s.status === 'on_the_way'); // already promised, so these stay first
+  const later = stops.filter((s) => s.status !== 'on_the_way');
+  const here = useDuty.getState().duty?.last ?? null;
+  const first = bestOrder(here, going);
+  const route = [...first, ...bestOrder(first.at(-1) ?? here, later)];
+  const length = routeLength(here, route);
+  return { ids: route.map((s) => s.id), length, saved: routeLength(here, stops) - length, missing: open.length - stops.length };
 }
 
 function DutyPanel() {

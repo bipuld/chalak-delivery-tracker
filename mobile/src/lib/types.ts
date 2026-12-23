@@ -13,7 +13,10 @@ export interface Delivery {
   lat: number | null; lng: number | null; notes: string; cod_amount: string;
   created_at: string; closed_at: string | null; tracking_url: string;
   events?: DeliveryEvent[];
+  eta_minutes?: number | null;
+  risk?: { reason: 'missed_before' | 'known_customer' | 'cash' | 'no_pin' } | null;
 }
+export interface MessageDraft { customer_name: string; customer_phone: string; address: string; cod_amount: string; notes: string }
 export interface Trip {
   id: string; driver: number; driver_name: string; plate: string;
   started_at: string; ended_at: string | null; distance_m: number;

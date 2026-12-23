@@ -46,6 +46,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "test": "node --test src/lib/route.test.ts",
     "typecheck": "tsc --noEmit",
     "leaflet": "node scripts/embed-leaflet.js",
     "build:web": "expo export --platform web"

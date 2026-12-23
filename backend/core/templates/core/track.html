@@ -45,7 +45,7 @@ const T = {
     delivered:["Delivered","Delivered on {time}."],
     failed:["We could not deliver this time","{company} will contact you about the next step."],
     cancelled:["This delivery was cancelled","Contact {company} if you did not expect this."],
-    seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
+    eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
   ne: { other:"English", steps:["तयारी हुँदै","बाटोमा","डेलिभरी भयो"],
     pending:["तपाईंको डेलिभरी दर्ता भयो","चाँडै चालकमार्फत पठाउनेछौं।"],
     assigned:["तपाईंको डेलिभरी पठाउन तयार छ","चालकको आजको सूचीमा छ।"],
@@ -53,7 +53,7 @@ const T = {
     delivered:["डेलिभरी भयो","{time} मा डेलिभरी भयो।"],
     failed:["यस पटक डेलिभरी हुन सकेन","{company} ले तपाईंलाई सम्पर्क गर्नेछ।"],
     cancelled:["यो डेलिभरी रद्द भयो","थाहा नभएको भए {company} लाई सम्पर्क गर्नुहोस्।"],
-    seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
+    eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
 };
 let lang = navigator.language.startsWith("ne") ? "ne" : "en", state, offline = false, map, car, home;
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
@@ -68,6 +68,7 @@ function draw() {
   $("company").textContent = `${state.company}  #${state.number}`;
   $("title").textContent = title;
   let line = fill(detail, { driver: state.driver, company: state.company, time: when(state.closed_at) });
+  if (state.eta_minutes) line += " " + fill(t.eta, { n: state.eta_minutes });
   if (state.position) line += " " + fill(t.seen, { time: when(state.position.at) });
   $("detail").textContent = offline ? t.offline : line;
   const at = { pending:0, assigned:0, on_the_way:1, delivered:3 }[state.status];

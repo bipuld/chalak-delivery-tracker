@@ -7,6 +7,7 @@ import { create } from 'zustand';
 
 import { currentUser, loadSession } from './api';
 import { t } from './i18n';
+import { metres } from './route';
 import { queue } from './sync';
 import type { Vehicle } from './types';
 
@@ -36,14 +37,6 @@ async function save(duty: Duty | null) {
   useDuty.setState({ duty });
   if (duty) await AsyncStorage.setItem(KEY, JSON.stringify(duty));
   else await AsyncStorage.removeItem(KEY);
-}
-
-export function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const rad = Math.PI / 180;
-  const h =
-    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
-    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
-  return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
 }
 
 let line: Promise<void> = Promise.resolve();

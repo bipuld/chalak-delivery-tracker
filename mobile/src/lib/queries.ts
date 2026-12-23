@@ -47,6 +47,9 @@ export const useReport = (from: string, to: string) =>
     queryKey: ['report', from, to], placeholderData: keepPreviousData,
     queryFn: () => api<Report>(`/api/reports/?from=${from}&to=${to}`),
   });
+/** Whether this server can read customer messages. */
+export const useAI = () =>
+  useQuery({ queryKey: ['ai'], staleTime: DAY, queryFn: () => api<{ read_message: boolean }>('/api/ai/') });
 export const useUnread = () =>
   useQuery({
     queryKey: ['notices', 'unread'], refetchInterval: 60000,
@@ -97,6 +100,8 @@ export const useDelivery = (id: number) =>
   useQuery({
     queryKey: ['delivery', id],
     queryFn: async () => (await withWaiting([await api<Delivery>(`/api/deliveries/${id}/`)]))[0],
+    // The arrival time changes while the driver moves.
+    refetchInterval: (q) => (q.state.data?.status === 'on_the_way' ? 30000 : false),
     // Opens at once, and without a signal, from the list.
     placeholderData: () => cache.getQueryData<Delivery[]>(['mine'])?.find((d) => d.id === id),
   });

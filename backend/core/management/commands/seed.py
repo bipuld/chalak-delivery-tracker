@@ -25,9 +25,24 @@ PLACES = [
 PEOPLE = ["Anita Poudel", "Bishnu Gurung", "Chandra Adhikari", "Deepa Thapa", "Ganesh Mahato",
           "Hira Chaudhary", "Isha Regmi", "Kamal Sapkota", "Laxmi Rana", "Manoj Kandel"]
 
+CASH = [0, 0, 450, 780, 1250, 2400, 3999]
+
+
+def near(rng):
+    place, lat, lng = rng.choice(PLACES)
+    return place, lat + rng.uniform(-0.002, 0.002), lng + rng.uniform(-0.002, 0.002)
+
+
+def travel_minutes(rng, here, there, at, kind):
+    km = geo.metres(*here, *there) / 1000 * 1.35  # roads are longer than a straight line
+    speed = 24 if kind == "bike" else 18
+    if timezone.localtime(at).hour in (9, 10, 16, 17, 18):
+        speed *= 0.65
+    return max(2, (4 + km / speed * 60) * rng.lognormvariate(0, 0.2))
+
 
 class Command(BaseCommand):
-    help = "Create an example company with two weeks of activity (development only)."
+    help = "Create an example company with three months of invented activity (development only)."
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -51,39 +66,50 @@ class Command(BaseCommand):
             for p, k in [("ना ५ प ४२१८", "bike"), ("ग १ च ७०३", "van"), ("ना २ ख ११५६", "pickup")]
         ]
 
-        def delivery(status, driver, created, closed=None):
-            place, lat, lng = rng.choice(PLACES)
+        # Invented patterns, so the predictions have something to find: a few
+        # customers are often out, and traffic is slower at rush hour.
+        customers = [
+            (rng.choice(PEOPLE), f"98{rng.randrange(10**7, 10**8)}", 0.5 if i < 8 else 0.05)
+            for i in range(60)
+        ]
+
+        def delivery(status, driver, created, closed=None, who=None, place=None, cod=None, out=None, origin=None):
+            name, phone, _ = who or rng.choice(customers)
+            address, lat, lng = place or near(rng)
             d = Delivery.objects.create(
-                company=company, driver=driver, status=status, customer_name=rng.choice(PEOPLE),
-                customer_phone=f"98{rng.randrange(10**7, 10**8)}", address=place,
-                lat=lat + rng.uniform(-0.002, 0.002), lng=lng + rng.uniform(-0.002, 0.002),
-                cod_amount=rng.choice([0, 0, 450, 780, 1250, 2400, 3999]),
+                company=company, driver=driver, status=status, customer_name=name,
+                customer_phone=phone, address=address, lat=lat, lng=lng,
+                cod_amount=rng.choice(CASH) if cod is None else cod,
                 created_at=created, closed_at=closed,
             )
             steps = [(S.ASSIGNED if driver else S.PENDING, boss, created, "")]
             if status in (S.ON_THE_WAY, S.DELIVERED, S.FAILED):
-                out = closed - timedelta(minutes=25) if closed else now - timedelta(minutes=12)
-                steps.append((S.ON_THE_WAY, driver, out, ""))
+                steps.append((S.ON_THE_WAY, driver, out or now - timedelta(minutes=12), ""))
             if closed:
                 steps.append((status, driver, closed, "Customer not home" if status == S.FAILED else ""))
-            for st, who, at, note in steps:
+            for st, actor, at, note in steps:
+                here = origin if st == S.ON_THE_WAY and origin else (None, None)
                 DeliveryEvent.objects.create(
-                    delivery=d, actor=who, status=st, note=note, occurred_at=at
+                    delivery=d, actor=actor, status=st, note=note, occurred_at=at, lat=here[0], lng=here[1]
                 )
             return d
 
         noon = timezone.localtime(now).replace(hour=12, minute=0, second=0, microsecond=0)
-        for back in range(1, 14):
+        for back in range(90, 0, -1):
             day = noon - timedelta(days=back)
             for driver, vehicle in zip(drivers, vehicles):
                 if rng.random() < 0.15:
                     continue
-                start = day - timedelta(hours=2, minutes=rng.randrange(40))
-                self.trip(rng, company, driver, vehicle, start, 36, open_=False)
-                for n in range(rng.randrange(2, 7)):
-                    done = start + timedelta(minutes=35 + n * 32)
-                    status = S.FAILED if rng.random() < 0.13 else S.DELIVERED
-                    delivery(status, driver, start - timedelta(hours=2), done)
+                start = day - timedelta(hours=3, minutes=rng.randrange(40))
+                # Full GPS routes only for the last two weeks, to keep this quick.
+                self.trip(rng, company, driver, vehicle, start, 110 if back < 14 else 0, open_=False)
+                at, here = start + timedelta(minutes=10), near(rng)[1:]
+                for _ in range(rng.randrange(3, 8)):
+                    place, who, cod = near(rng), rng.choice(customers), rng.choice(CASH)
+                    done = at + timedelta(minutes=travel_minutes(rng, here, place[1:], at, vehicle.kind))
+                    status = S.FAILED if rng.random() < who[2] + (cod > 2000) * 0.06 else S.DELIVERED
+                    delivery(status, driver, start - timedelta(hours=1), done, who, place, cod, at, here)
+                    at, here = done + timedelta(minutes=rng.randrange(5, 70)), place[1:]
 
         for i, driver in enumerate(drivers[:2]):
             self.trip(rng, company, driver, vehicles[i], now - timedelta(minutes=50), 10, open_=True)
@@ -124,7 +150,10 @@ class Command(BaseCommand):
                     LocationPoint(trip=trip, recorded_at=at, lat=a + (c - a) * f, lng=b + (d - b) * f,
                                   accuracy=8, speed=7)
                 )
-        LocationPoint.objects.bulk_create(points)
-        trip.distance_m = geo.path_length((p.recorded_at, p.lat, p.lng, 8) for p in points)
+        if points:
+            LocationPoint.objects.bulk_create(points)
+            trip.distance_m = geo.path_length((p.recorded_at, p.lat, p.lng, 8) for p in points)
+        else:
+            at, trip.distance_m = start + timedelta(hours=7), rng.randrange(9000, 24000)
         trip.ended_at = None if open_ else at + timedelta(minutes=2)
         trip.save()

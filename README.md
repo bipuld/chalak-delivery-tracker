@@ -8,6 +8,7 @@ Dispatchers assign deliveries and watch drivers move on a live map. Drivers work
 
 - **[Developer setup](docs/DEVELOPER_SETUP.md)**: install, run, settings, API, testing and common problems
 - **[Use cases](docs/USE_CASES.md)**: who uses it and how, step by step, with a ten-minute demo
+- **[AI features](docs/AI.md)**: what they do, how they are checked, and their limits
 
 ## Screenshots
 
@@ -28,6 +29,9 @@ Map backgrounds are blank in these screenshots because they were taken without a
 - **Customer**: a tracking link that opens in any browser, no app needed
 - **Offline first**: actions are stored on the phone and sent, in order, when the signal returns
 - **Notifications** in the app, with push notifications through Expo
+- **Machine learning**: predicts arrival times and warns about deliveries likely to fail, using the company's own history
+- **Best order of stops**, worked out on the phone without internet
+- **Generative AI**: paste a customer's message to fill in the delivery form
 - **English and Nepali**, switchable at any time
 - **Separate companies**: each one sees only its own data
 
@@ -38,6 +42,7 @@ Map backgrounds are blank in these screenshots because they were taken without a
 | Mobile app | React Native, Expo, TypeScript, Expo Router, TanStack Query, Zustand, SQLite |
 | Backend | Python, Django, Django REST Framework, Django Channels, JWT |
 | Data | PostgreSQL and Redis (SQLite for local development) |
+| AI | scikit-learn, Claude API (optional) |
 | Maps | Leaflet and OpenStreetMap, no API key needed |
 | Deployment | Docker Compose, EAS Build |
 
@@ -57,6 +62,7 @@ pip install -r requirements.txt
 set DEBUG=1
 python manage.py migrate
 python manage.py seed
+python manage.py train_models
 python manage.py runserver 0.0.0.0:8000
 ```
 
@@ -70,10 +76,11 @@ pip install -r requirements.txt
 export DEBUG=1
 python manage.py migrate
 python manage.py seed
+python manage.py train_models
 python manage.py runserver 0.0.0.0:8000
 ```
 
-Check it at <http://localhost:8000/healthz>. This uses SQLite and needs nothing else. `seed` adds an example company with two weeks of data.
+Check it at <http://localhost:8000/healthz>. This uses SQLite and needs nothing else. `seed` adds an example company with three months of invented data.
 
 For PostgreSQL and Redis, copy `.env.example` to `.env`, run `docker compose up --build`, then `docker compose exec api python manage.py seed`.
 
@@ -160,7 +167,7 @@ and a new driver password signs out their phone.
 
 ```bash
 cd backend && DEBUG=1 python manage.py test
-cd mobile && npm run typecheck
+cd mobile && npm test && npm run typecheck
 ```
 
 ## Before real use

@@ -129,6 +129,7 @@ REST_FRAMEWORK = {
         "login": os.environ.get("LOGIN_RATE", "10/min"),
         "register": os.environ.get("REGISTER_RATE", "10/hour"),
         "public": "60/min",
+        "ai": "20/min",
     },
     # How many proxies sit in front of the server, so rate limits see real clients.
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
@@ -163,6 +164,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Push goes out through Expo's push service. Off by default so tests and local
 # runs never call the network.
 PUSH_ENABLED = env_bool("PUSH_ENABLED", False)
+# Reading customer messages with a language model. Switched off without a key.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+AI_MODEL = os.environ.get("AI_MODEL", "claude-haiku-5-5")
 MAP_TILE_URL = os.environ.get("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
 
 if not DEBUG:
@@ -175,3 +179,4 @@ if not DEBUG:
 if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # speed only
     PUSH_ENABLED = False
+    ANTHROPIC_API_KEY = ""

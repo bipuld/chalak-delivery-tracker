@@ -39,6 +39,10 @@ What people do with Chalak, step by step. To run it first, see [Developer setup]
 | 14 | Read notifications | Dispatcher, driver |
 | 15 | Change language | Dispatcher, driver, customer |
 | 16 | Remove a driver's access | Dispatcher |
+| 17 | Create a delivery from a message | Dispatcher |
+| 18 | Avoid a wasted trip | Dispatcher |
+| 19 | Know when a parcel arrives | Dispatcher, customer |
+| 20 | Drive the shortest order | Driver |
 
 ## Life of a delivery
 
@@ -252,6 +256,42 @@ stateDiagram-v2
 
 **Result:** the old phone can no longer use the account. Past trips and deliveries stay in the reports. Give any open deliveries to another driver.
 
+## 17. Create a delivery from a message
+
+**Goal:** stop retyping what customers send on Messenger, Viber or SMS.
+
+1. Open **New delivery** and paste the message.
+2. Tap **Fill in the form**.
+3. Check every field, add the pin and driver, and save.
+
+**Result:** the name, phone, address, cash and notes are filled in, as far as the message has them.
+
+**Needs:** an API key on the server. Without one the box is not shown.
+
+## 18. Avoid a wasted trip
+
+**Goal:** call the customers who are most likely to miss the delivery.
+
+1. Open a delivery that has not left yet.
+2. If you see **Call the customer before sending this**, read the reason and call.
+
+**Example:** two earlier deliveries to this number failed. One call shows the customer is only home after 5.
+
+## 19. Know when a parcel arrives
+
+1. The driver taps **Set off**.
+2. The dispatcher's delivery screen and the customer's page show "about 11 min".
+
+**Result:** the time updates as the driver moves. It is hidden when it would be unreliable, such as when the position is old.
+
+## 20. Drive the shortest order
+
+1. In **Today**, tap **Best order**.
+2. Follow the list from top to bottom. The app shows how much shorter it is.
+3. Tap **Back to the usual order** to undo it.
+
+**Result:** less distance and fuel. This works without internet. How these features work and their limits are in [AI features](AI.md).
+
 ---
 
 ## Try it: ten-minute demo
@@ -272,5 +312,5 @@ Sign in as dispatcher `9800000000` in a browser and as driver `9800000001` on a 
 - "Forgot password" by SMS
 - Photo or signature as proof of delivery
 - Online payment
-- Finding the best order of stops automatically
+- Routes and arrival times based on real roads or live traffic
 - Editing a delivery inside the app (the API supports it)

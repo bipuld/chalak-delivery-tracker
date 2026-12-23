@@ -207,6 +207,25 @@ class Notification(models.Model):
         indexes = [models.Index(fields=["user", "read_at"])]
 
 
+class PredictionModel(models.Model):
+    """What was learned from one company's deliveries. Companies never share data."""
+
+    class Kind(models.TextChoices):
+        ETA = "eta"
+        RISK = "risk"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="models")
+    kind = models.CharField(max_length=4, choices=Kind)
+    params = models.JSONField()
+    metrics = models.JSONField()
+    trained_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "kind"], name="one_model_per_kind")
+        ]
+
+
 class PushDevice(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="devices")
     token = models.CharField(max_length=200, unique=True)

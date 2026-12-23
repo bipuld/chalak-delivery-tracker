@@ -21,9 +21,9 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import services
+from . import ai, ml, services
 from .live import make_ticket
-from .models import Delivery, LocationPoint, Notification, PushDevice, Trip, User, Vehicle
+from .models import Delivery, LocationPoint, Notification, PredictionModel, PushDevice, Trip, User, Vehicle
 from .serializers import (
     DeliveryDetailSerializer, DeliverySerializer, DriverSerializer, NotificationSerializer,
     PointOp, PointSerializer, RegisterSerializer, StatusOp, SyncOp, SyncSerializer, TripEndOp,
@@ -304,6 +304,45 @@ class LiveTicketView(APIView):
         return Response({"ticket": make_ticket(request.user)})
 
 
+# --- AI ---------------------------------------------------------------------
+
+
+class AIView(APIView):
+    """What is switched on, and how well each trained model did on unseen deliveries."""
+
+    permission_classes = [IsDispatcher]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        models = PredictionModel.objects.filter(company=request.user.company)
+        return Response(
+            {
+                "read_message": ai.available(),
+                "models": {m.kind: {"trained_at": m.trained_at, **m.metrics} for m in models},
+            }
+        )
+
+
+class ReadMessageView(APIView):
+    """Reads a customer's message and suggests form values. Saves nothing."""
+
+    permission_classes = [IsDispatcher]
+    throttle_scope = "ai"
+
+    @extend_schema(
+        request=inline_serializer("Message", {"text": serializers.CharField(max_length=ai.MAX_TEXT)}),
+        responses=OpenApiTypes.OBJECT,
+    )
+    def post(self, request):
+        text = serializers.CharField(max_length=ai.MAX_TEXT).run_validation(request.data.get("text"))
+        if not ai.available():
+            return Response({"code": "not_set_up"}, status=503)
+        try:
+            return Response(ai.draft_from_text(text))
+        except ai.AIError:
+            return Response({"code": "ai_failed"}, status=502)
+
+
 # --- Offline sync -----------------------------------------------------------
 
 OP_DATA = {"trip_start": TripStartOp, "trip_end": TripEndOp, "point": PointOp, "status": StatusOp}
@@ -533,7 +572,7 @@ def public_state(delivery):
     """Only what the customer needs. The driver shows on the map only while on the way."""
     state = {
         "number": delivery.pk, "status": delivery.status, "company": delivery.company.name,
-        "driver": None, "position": None, "destination": None,
+        "driver": None, "position": None, "destination": None, "eta_minutes": None,
         "closed_at": delivery.closed_at,
     }
     if delivery.status == Delivery.Status.ON_THE_WAY and delivery.driver:
@@ -546,6 +585,7 @@ def public_state(delivery):
         )
         if point:
             state["position"] = {"lat": point.lat, "lng": point.lng, "at": point.recorded_at}
+        state["eta_minutes"] = ml.predict_eta(delivery)
     return state
 
 

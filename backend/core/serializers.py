@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
+from . import ml
 from .models import (
     LAT, LNG, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Trip, User, Vehicle,
 )
@@ -134,9 +135,20 @@ class DeliverySerializer(serializers.ModelSerializer):
 
 class DeliveryDetailSerializer(DeliverySerializer):
     events = EventSerializer(many=True, read_only=True)
+    eta_minutes = serializers.SerializerMethodField()
+    risk = serializers.SerializerMethodField()
 
     class Meta(DeliverySerializer.Meta):
-        fields = [*DeliverySerializer.Meta.fields, "events"]
+        fields = [*DeliverySerializer.Meta.fields, "events", "eta_minutes", "risk"]
+
+    def _for_dispatcher(self):
+        return self.context["request"].user.role == User.Role.DISPATCHER
+
+    def get_eta_minutes(self, d) -> int | None:
+        return ml.predict_eta(d) if self._for_dispatcher() else None
+
+    def get_risk(self, d) -> dict | None:
+        return ml.predict_risk(d) if self._for_dispatcher() else None
 
 
 class TripSerializer(serializers.ModelSerializer):
