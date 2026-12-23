@@ -39,6 +39,10 @@ docs/               this guide, use cases, screenshots
 docker-compose.yml  backend with PostgreSQL and Redis
 ```
 
+**On Windows,** `setup.bat` does sections 3 and 4 for you, and `start.bat` runs everything. If something fails, look in `setup.log`.
+
+**In VS Code,** open the `chalak-delivery-tracker` folder. `Ctrl+Shift+B` starts the backend and the app. **Terminal > Run Task** has the other commands, and `F5` starts the backend with breakpoints (choose the project's Python first with **Python: Select Interpreter**).
+
 ## 3. Run the backend
 
 ### Option A: SQLite (quickest)

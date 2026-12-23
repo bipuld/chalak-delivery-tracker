@@ -1,2 +1,6 @@
 .env
 .DS_Store
+setup.log
+env/
+venv/
+.venv/

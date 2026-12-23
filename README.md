@@ -52,6 +52,12 @@ Map backgrounds are blank in these screenshots because they were taken without a
 
 You need [Python](https://www.python.org/downloads/) 3.12 or newer, [Node.js](https://nodejs.org/) 22 or newer, and a phone with Expo Go (or just a browser). Download the project with `git clone` or **Code > Download ZIP**.
 
+### Quick start on Windows
+
+Double-click **`setup.bat`** once, then **`start.bat`** whenever you want to run it. In VS Code, open the project folder and press `Ctrl+Shift+B`.
+
+To do it by hand, or on macOS and Linux, follow the steps below.
+
 ### 1. Backend
 
 Windows (Command Prompt):

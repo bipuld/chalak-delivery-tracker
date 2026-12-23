@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Chalak: setup", "type": "process", "command": "cmd", "args": ["/c", "${workspaceFolder}\\setup.bat"], "options": { "env": { "CI": "1" } }, "problemMatcher": [] },
+    { "label": "Chalak: backend", "type": "process", "command": "cmd", "args": ["/c", "${workspaceFolder}\\start.bat", "backend"], "isBackground": true, "presentation": { "panel": "dedicated" }, "problemMatcher": [] },
+    { "label": "Chalak: app", "type": "process", "command": "cmd", "args": ["/c", "${workspaceFolder}\\start.bat", "app"], "isBackground": true, "presentation": { "panel": "dedicated" }, "problemMatcher": [] },
+    { "label": "Chalak: start everything", "dependsOn": ["Chalak: backend", "Chalak: app"], "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+    { "label": "Chalak: move a demo vehicle", "type": "process", "command": "cmd", "args": ["/c", "${workspaceFolder}\\start.bat", "drive"], "problemMatcher": [] }
+  ]
+}

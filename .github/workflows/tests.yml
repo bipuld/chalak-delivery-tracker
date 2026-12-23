@@ -54,3 +54,32 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+
+  windows-setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: .\setup.bat
+        shell: cmd
+      - run: type setup.log
+        shell: cmd
+        if: always()
+      - name: Start and check both parts
+        shell: pwsh
+        run: |
+          cmd /c start.bat
+          foreach ($url in "http://localhost:8000/healthz", "http://localhost:8081") {
+            $ok = $false
+            for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+              Start-Sleep 2
+              try { $ok = (Invoke-WebRequest $url -TimeoutSec 60).StatusCode -eq 200 } catch {}
+            }
+            if (-not $ok) { throw "$url did not answer" }
+            "$url answered"
+          }

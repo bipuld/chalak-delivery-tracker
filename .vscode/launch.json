@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Backend with breakpoints",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/manage.py",
+      "args": ["runserver", "0.0.0.0:8000", "--noreload"],
+      "cwd": "${workspaceFolder}/backend",
+      "env": { "DEBUG": "1" },
+      "django": true
+    },
+    {
+      "name": "Backend tests",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/manage.py",
+      "args": ["test"],
+      "cwd": "${workspaceFolder}/backend",
+      "env": { "DEBUG": "1" },
+      "django": true
+    }
+  ]
+}
