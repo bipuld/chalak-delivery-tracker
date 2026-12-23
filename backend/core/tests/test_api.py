@@ -113,7 +113,7 @@ class IsolationTests(Base):
         self.assertEqual([x["id"] for x in self.d.get("/api/deliveries/").data["results"]], [mine])
         self.assertEqual(self.d.get(f"/api/deliveries/{theirs}/").status_code, 404)
         for method, url in [("post", "/api/deliveries/"), ("get", "/api/drivers/"), ("get", "/api/live/"),
-                            ("post", "/api/live/ticket/"), ("get", "/api/reports/"), ("get", "/api/reports/csv/"),
+                            ("get", "/api/reports/"), ("get", "/api/reports/csv/"),
                             ("post", "/api/vehicles/"), ("post", f"/api/deliveries/{mine}/assign/"),
                             ("patch", f"/api/deliveries/{mine}/")]:
             self.assertEqual(getattr(self.d, method)(url).status_code, 403, url)
@@ -297,16 +297,19 @@ class LiveTests(TransactionTestCase):
             ]}, format="json")
 
         async def go():
-            for bad in ("junk", make_ticket(driver)):
-                ws = WebsocketCommunicator(application, f"/ws/live/?ticket={bad}")
-                self.assertFalse((await ws.connect())[0])
+            ws = WebsocketCommunicator(application, "/ws/live/?ticket=junk")
+            self.assertFalse((await ws.connect())[0])
             mine = WebsocketCommunicator(application, f"/ws/live/?ticket={make_ticket(boss)}")
             theirs = WebsocketCommunicator(application, f"/ws/live/?ticket={make_ticket(stranger)}")
+            on_the_road = WebsocketCommunicator(application, f"/ws/live/?ticket={make_ticket(driver)}")
+            self.assertTrue((await on_the_road.connect())[0])
             self.assertTrue((await mine.connect())[0] and (await theirs.connect())[0])
             await sync_to_async(drive)()
             self.assertEqual((await mine.receive_json_from())["type"], "trip")
             self.assertEqual((await mine.receive_json_from())["lat"], 27.7)
             self.assertTrue(await theirs.receive_nothing())
+            self.assertTrue(await on_the_road.receive_nothing())  # positions are for the office
+            await on_the_road.disconnect()
             await mine.disconnect()
             await theirs.disconnect()
 

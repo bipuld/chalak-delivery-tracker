@@ -1,13 +1,20 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { FlatList, Pressable } from 'react-native';
 
-import { Blank, Text, color } from '@/components/ui';
+import { Blank, Text } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useT, when } from '@/lib/i18n';
 import { cache, useNotices } from '@/lib/queries';
+import { useColors } from '@/lib/theme';
+
+/** Where a notice without a delivery leads. */
+const elsewhere: Record<string, Href> = {
+  identity_new: '/team', reset_ask: '/team', identity_ok: '/identity', identity_no: '/identity',
+};
 
 export default function Notices() {
+  const color = useColors();
   const tr = useT();
   const q = useNotices();
   const loaded = q.isSuccess;
@@ -24,9 +31,9 @@ export default function Notices() {
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       renderItem={({ item: n }) => (
         <Pressable
-          accessibilityRole="button" disabled={n.delivery == null}
-          onPress={() => router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } })}
-          style={{ paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderColor: color.line, backgroundColor: n.read_at ? color.white : color.goldPale }}
+          accessibilityRole="button" disabled={n.delivery == null && !elsewhere[n.kind]}
+          onPress={() => router.push(n.delivery != null ? { pathname: '/delivery/[id]', params: { id: String(n.delivery) } } : elsewhere[n.kind])}
+          style={{ paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderColor: color.line, backgroundColor: n.read_at ? color.card : color.lanePale }}
         >
           <Text weight={600}>{n.title}</Text>
           <Text>{n.body}</Text>

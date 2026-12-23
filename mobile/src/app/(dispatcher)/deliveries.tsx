@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 
+import { Board } from '@/components/Board';
 import { DeliveryRow, DeliveryTableHead, DeliveryTableRow } from '@/components/DeliveryRow';
 import { Blank, Button, Choice, Field, Notice, errorText } from '@/components/ui';
 import { useT } from '@/lib/i18n';
@@ -19,13 +20,15 @@ export default function Deliveries() {
   }, [typed]);
   const [driver, setDriver] = useState<number | null>(null);
   const wide = useWide();
+  const [view, setView] = useState<'board' | 'table'>('board');
   const drivers = useDrivers(wide);
   const q = useDeliveries(status, search, driver);
 
+  const board = wide && view === 'board' && status === 'open';
   return (
     <View style={{ flex: 1 }}>
       <FlatList
-        data={q.rows} keyExtractor={(d) => String(d.id)} renderItem={({ item }) => (wide ? <DeliveryTableRow d={item} /> : <DeliveryRow d={item} />)}
+        data={board ? [] : q.rows} keyExtractor={(d) => String(d.id)} renderItem={({ item }) => (wide ? <DeliveryTableRow d={item} /> : <DeliveryRow d={item} />)}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => void q.refetch()} />}
         onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
@@ -33,24 +36,29 @@ export default function Deliveries() {
           <View>
           <View style={{ paddingHorizontal: 20, paddingVertical: 14, gap: 12 }}>
             {wide && <Actions wide />}
-            <Choice
-              value={status} onChange={setStatus}
-              options={[{ value: 'open', label: tr('list.open') }, { value: 'closed', label: tr('list.closed') }]}
-            />
-            {wide && drivers.data && (
-              <Choice<number | null>
-                value={driver} onChange={setDriver}
-                options={[{ value: null, label: tr('list.all') }, ...drivers.data.filter((d) => d.is_active).map((d) => ({ value: d.id, label: d.name }))]}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 10 }}>
+              {wide && status === 'open' && (
+                <Choice value={view} onChange={setView} options={[{ value: 'board', label: tr('list.board') }, { value: 'table', label: tr('list.table') }]} />
+              )}
+              <Choice
+                value={status} onChange={setStatus}
+                options={[{ value: 'open', label: tr('list.open') }, { value: 'closed', label: tr('list.closed') }]}
               />
-            )}
+              {wide && drivers.data && (
+                <Choice<number | null>
+                  value={driver} onChange={setDriver}
+                  options={[{ value: null, label: tr('list.all') }, ...drivers.data.filter((d) => d.is_active).map((d) => ({ value: d.id, label: d.name }))]}
+                />
+              )}
+            </View>
             <Field label={tr('list.search')} value={typed} onChangeText={setTyped} autoCorrect={false} returnKeyType="search" />
             {!!q.error && q.rows.length > 0 && <Notice tone="bad" text={errorText(q.error)} />}
           </View>
-          {wide && q.rows.length > 0 && <DeliveryTableHead />}
+          {wide && !board && q.rows.length > 0 && <DeliveryTableHead />}
           </View>
         }
         ListEmptyComponent={
-          <Blank
+          board && q.rows.length ? <View style={{ paddingHorizontal: 20 }}><Board rows={q.rows} /></View> : <Blank
             loading={q.isPending} error={q.error} onRetry={q.refetch}
             text={search ? tr('list.noMatch', { q: search }) : tr(status === 'open' ? 'list.emptyOpen' : 'list.emptyClosed')}
           />

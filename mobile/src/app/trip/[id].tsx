@@ -3,11 +3,13 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { Map } from '@/components/Map';
-import { Blank, Plate, Text, color } from '@/components/ui';
+import { Blank, Plate, Text } from '@/components/ui';
 import { clock, day, distance, useT } from '@/lib/i18n';
 import { usePoints, useTrip } from '@/lib/queries';
+import { useColors } from '@/lib/theme';
 
 export default function TripScreen() {
+  const color = useColors();
   const tr = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const trip = useTrip(id).data;
@@ -20,7 +22,7 @@ export default function TripScreen() {
   return (
     <View style={{ flex: 1 }}>
       {trip && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20, backgroundColor: color.white }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20, backgroundColor: color.card }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text size="big" weight={600}>{trip.driver_name}</Text>
             <Text size="small" tint={color.soft}>

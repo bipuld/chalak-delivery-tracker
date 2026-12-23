@@ -23,6 +23,8 @@ class Company(models.Model):
     name = models.CharField(max_length=120)
     # Shown to customers on the tracking page.
     phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
+    # Drivers may only start duty once the office has checked who they are.
+    require_verification = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -52,11 +54,28 @@ class User(AbstractUser):
         ENGLISH = "en"
         NEPALI = "ne"
 
+    class Identity(models.TextChoices):
+        NONE = "none"
+        PENDING = "pending"
+        VERIFIED = "verified"
+        REJECTED = "rejected"
+
     username = first_name = last_name = email = None
     phone = models.CharField(max_length=16, unique=True, validators=[phone_validator])
     name = models.CharField(max_length=120)
     role = models.CharField(max_length=12, choices=Role, default=Role.DISPATCHER)
     language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
+    identity = models.CharField(max_length=8, choices=Identity, default=Identity.NONE)
+    identity_note = models.CharField(max_length=255, blank=True)
+    identity_checked_at = models.DateTimeField(null=True, blank=True)
+    identity_checked_by = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # Codes from an authenticator app, to reset a forgotten password without SMS.
+    totp_secret = models.CharField(max_length=32, blank=True, editable=False)
+    totp_on = models.BooleanField("authenticator app", default=False)
+    totp_last = models.BigIntegerField(default=0, editable=False)  # a code works once
+    licence_expires = models.DateField(null=True, blank=True)
     company = models.ForeignKey(
         Company, on_delete=models.CASCADE, related_name="users", null=True, blank=True
     )
@@ -248,6 +267,11 @@ class Notification(models.Model):
         CANCELLED = "cancelled"
         DELIVERED = "delivered"
         FAILED = "failed"
+        MISSED_CALL = "missed_call"
+        IDENTITY_NEW = "identity_new"
+        IDENTITY_OK = "identity_ok"
+        IDENTITY_NO = "identity_no"
+        RESET_ASK = "reset_ask"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     kind = models.CharField(max_length=12, choices=Kind)
@@ -259,6 +283,75 @@ class Notification(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["user", "read_at"])]
+
+
+class Message(models.Model):
+    """Chat between one driver and the office. Every dispatcher sees the same thread."""
+
+    id = models.BigAutoField(primary_key=True)
+    client_id = models.UUIDField(unique=True, default=uuid.uuid4)  # a retry is not a second message
+    driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="thread")
+    sender = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    text = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        indexes = [models.Index(fields=["driver", "-id"])]
+
+
+class ThreadRead(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reads")
+    driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    last_id = models.BigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "driver"], name="one_read_mark")]
+
+
+class Call(models.Model):
+    """A voice or video call between a driver and the office. Only its times are kept, never sound or picture."""
+
+    class State(models.TextChoices):
+        RINGING = "ringing"
+        ACTIVE = "active"
+        ENDED = "ended"
+        DECLINED = "declined"
+        MISSED = "missed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="calls")
+    driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name="calls")
+    caller = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    answered_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    video = models.BooleanField(default=False)
+    state = models.CharField(max_length=8, choices=State, default=State.RINGING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class IdentityDocument(models.Model):
+    """Photos for the identity check. Only the driver and their own office can open them."""
+
+    class Kind(models.TextChoices):
+        LICENCE = "licence"
+        ID_CARD = "id_card"
+        SELFIE = "selfie"
+        VEHICLE = "vehicle"
+
+    REQUIRED = (Kind.LICENCE, Kind.ID_CARD, Kind.SELFIE)
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="documents")
+    kind = models.CharField(max_length=8, choices=Kind)
+    photo = models.BinaryField()
+    created_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "kind"], name="one_document_per_kind")]
 
 
 class PredictionModel(models.Model):

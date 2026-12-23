@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 
 import { ApiError } from '@/lib/api';
-import { Button, Notice, errorText, styles } from './ui';
+import { Button, Notice, errorText, useStyles } from './ui';
 
 /** Runs a save, keeps the button busy, and hands each field its own error. */
 export function useSave() {
@@ -29,6 +29,7 @@ export function useSave() {
 export function Form({
   children, save, label, onSave, ready, fields,
 }: { children: ReactNode; save: ReturnType<typeof useSave>; label: string; onSave: () => void; ready: boolean; fields: string[] }) {
+  const styles = useStyles();
   const shownInField = fields.some((f) => save.field(f));
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={90} style={{ flex: 1 }}>

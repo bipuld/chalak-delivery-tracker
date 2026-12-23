@@ -1,84 +1,139 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Switch, Text as RNText, TextInput, View,
+  ActivityIndicator, Alert, Platform, Pressable, Switch, Text as RNText, TextInput, View,
   type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 
 import { ApiError } from '@/lib/api';
-import { t, useT, type Key } from '@/lib/i18n';
+import { digits, t, useLang, useT, type Key } from '@/lib/i18n';
+import { useColors, type Colors } from '@/lib/theme';
 import type { Status, VehicleKind } from '@/lib/types';
 
-export const color = {
-  ink: '#1B2126', soft: '#5C6770', line: '#D9DEE2', paper: '#F3F5F6', white: '#FFFFFF',
-  gold: '#F0A202', goldPale: '#FDF1D6', green: '#1B7F4B', red: '#BF3326', blue: '#2B62B8',
-};
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 const sizes = {
-  title: { fontSize: 26, lineHeight: 34 }, big: { fontSize: 19, lineHeight: 26 },
+  title: { fontSize: 28, lineHeight: 36 }, big: { fontSize: 19, lineHeight: 26 },
   body: { fontSize: 16, lineHeight: 23 }, small: { fontSize: 14, lineHeight: 20 },
 };
-type Weight = 400 | 600 | 700;
+type Weight = 400 | 600 | 700 | 800;
 
-/** Mukta covers Latin and Devanagari, so both languages look like one app. */
-export function Text({
-  size = 'body', weight = 400, tint = color.ink, style, ...rest
-}: TextProps & { size?: keyof typeof sizes; weight?: Weight; tint?: string }) {
-  return <RNText {...rest} style={[sizes[size], { fontFamily: `Mukta${weight}`, color: tint }, style]} />;
+/** Overpass comes from American road signs. It has no Nepali letters, so Nepali uses Mukta. */
+export function useFont() {
+  const lang = useLang((s) => s.lang);
+  return (weight: Weight) => (lang === 'ne' ? `Mukta${weight === 800 ? 700 : weight}` : `Overpass${weight}`);
 }
 
-export function Icon({ name, size = 22, tint = color.ink }: { name: IconName; size?: number; tint?: string }) {
-  return <MaterialCommunityIcons name={name} size={size} color={tint} aria-hidden accessibilityElementsHidden importantForAccessibility="no" />;
+export function Text({
+  size = 'body', weight = 400, tint, style, ...rest
+}: TextProps & { size?: keyof typeof sizes; weight?: Weight; tint?: string }) {
+  const color = useColors();
+  const font = useFont();
+  return <RNText {...rest} style={[sizes[size], { fontFamily: font(weight), color: tint ?? color.text }, style]} />;
+}
+
+export function Icon({ name, size = 22, tint }: { name: IconName; size?: number; tint?: string }) {
+  const color = useColors();
+  return <MaterialCommunityIcons name={name} size={size} color={tint ?? color.text} aria-hidden accessibilityElementsHidden importantForAccessibility="no" />;
 }
 
 export function Button({
   label, onPress, kind = 'main', icon, busy = false, disabled = false, style,
 }: {
-  label: string; onPress: () => void; kind?: 'main' | 'gold' | 'plain' | 'danger';
+  label: string; onPress: () => void; kind?: 'main' | 'lane' | 'plain' | 'danger';
   icon?: IconName; busy?: boolean; disabled?: boolean; style?: ViewStyle;
 }) {
-  const tint = kind === 'main' ? color.white : kind === 'danger' ? color.red : color.ink;
+  const color = useColors();
+  const look = {
+    main: { back: color.main, front: color.onMain, edge: color.main },
+    lane: { back: color.lane, front: color.onLane, edge: color.lane },
+    plain: { back: color.card, front: color.text, edge: color.edge },
+    danger: { back: color.card, front: color.red, edge: color.red },
+  }[kind];
   const off = busy || disabled;
   return (
     <Pressable
-      onPress={onPress} disabled={off} accessibilityRole="button"
-      accessibilityState={{ disabled: off, busy }}
+      onPress={onPress} disabled={off} accessibilityRole="button" accessibilityState={{ disabled: off, busy }}
       style={({ pressed }) => [
-        styles.button,
-        kind === 'main' && { backgroundColor: color.ink },
-        kind === 'gold' && { backgroundColor: color.gold },
-        (kind === 'plain' || kind === 'danger') && styles.outlined,
-        (pressed || off) && { opacity: 0.6 },
+        {
+          minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: look.edge, backgroundColor: look.back,
+          paddingHorizontal: 18, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+          opacity: off ? 0.5 : pressed ? 0.75 : 1,
+        },
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={tint} /> : icon && <Icon name={icon} tint={tint} />}
-      <Text weight={600} tint={tint} style={styles.buttonText}>{label}</Text>
+      {busy ? <ActivityIndicator color={look.front} /> : icon && <Icon name={icon} tint={look.front} />}
+      <Text weight={700} tint={look.front} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );
 }
 
-export function IconButton({ icon, label, onPress, badge = 0 }: { icon: IconName; label: string; onPress: () => void; badge?: number }) {
+export function IconButton({
+  icon, label, onPress, badge = 0, tint, filled = false,
+}: { icon: IconName; label: string; onPress: () => void; badge?: number; tint?: string; filled?: boolean }) {
+  const color = useColors();
   return (
     <Pressable
       onPress={onPress} accessibilityRole="button"
       accessibilityLabel={badge ? `${label} (${badge})` : label}
-      style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.5 }]}
+      style={({ pressed }) => ({
+        width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22,
+        backgroundColor: filled ? color.mainPale : undefined, opacity: pressed ? 0.5 : 1,
+      })}
     >
-      <Icon name={icon} size={24} />
-      {badge > 0 && <View style={styles.badge} />}
+      <Icon name={icon} size={24} tint={tint ?? (filled ? color.main : color.text)} />
+      {badge > 0 && <Count n={badge} style={{ position: 'absolute', top: 3, right: 1 }} />}
     </Pressable>
   );
 }
 
-export function Field({ label, hint, error, style, ...rest }: TextInputProps & { label: string; hint?: string; error?: string }) {
+/** A number on a red dot. */
+export function Count({ n, style }: { n: number; style?: ViewStyle }) {
+  const color = useColors();
+  if (n < 1) return null;
   return (
-    <View style={{ gap: 4 }}>
+    <View style={[{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: color.dark ? '#D5312B' : color.red, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Text weight={700} tint="#FFFFFF" style={{ fontSize: 12, lineHeight: 16 }}>{digits(n > 99 ? '99+' : String(n))}</Text>
+    </View>
+  );
+}
+
+export function Avatar({ name, size = 44, on }: { name: string; size?: number; on?: boolean }) {
+  const color = useColors();
+  return (
+    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color.mainPale, alignItems: 'center', justifyContent: 'center' }}>
+      <Text weight={700} tint={color.main} style={{ fontSize: size * 0.4, lineHeight: size * 0.56 }}>{[...name][0]}</Text>
+      {on && <View style={{ position: 'absolute', right: 0, bottom: 0, width: size * 0.3, height: size * 0.3, borderRadius: size, backgroundColor: color.lane, borderWidth: 2, borderColor: color.card }} />}
+    </View>
+  );
+}
+
+export function Field({ label, hint, error, style, ...rest }: TextInputProps & { label: string; hint?: string; error?: string }) {
+  const color = useColors();
+  const font = useFont();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={{ gap: 5 }}>
       <Text size="small" weight={600}>{label}</Text>
       <TextInput
-        accessibilityLabel={label} placeholderTextColor={color.soft} {...rest}
-        style={[styles.input, rest.multiline && styles.multiline, !!error && { borderColor: color.red }, style]}
+        accessibilityLabel={label} placeholderTextColor={color.soft} keyboardAppearance={color.dark ? 'dark' : 'light'} {...rest}
+        onFocus={(e) => {
+          setFocused(true);
+          rest.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          rest.onBlur?.(e);
+        }}
+        style={[
+          {
+            minHeight: 52, borderWidth: 1.5, borderRadius: 14, backgroundColor: color.card, paddingHorizontal: 15, color: color.text,
+            borderColor: error ? color.red : focused ? color.main : color.edge, fontFamily: font(400), fontSize: 17,
+          },
+          rest.multiline && { minHeight: 90, paddingTop: 13, textAlignVertical: 'top' as const },
+          { outlineWidth: 0 }, style,
+        ]}
       />
       {(error || hint) && <Text size="small" tint={error ? color.red : color.soft}>{error || hint}</Text>}
     </View>
@@ -99,30 +154,33 @@ export function PasswordField(props: TextInputProps & { label: string; hint?: st
 }
 
 export function UrgentTag() {
+  const color = useColors();
   const tr = useT();
   return (
-    <View style={{ backgroundColor: color.red, borderRadius: 4, paddingHorizontal: 7 }}>
-      <Text size="small" weight={700} tint={color.white}>{tr('delivery.urgent')}</Text>
+    <View style={{ backgroundColor: color.dark ? '#D5312B' : color.red, borderRadius: 6, paddingHorizontal: 8 }}>
+      <Text size="small" weight={700} tint="#FFFFFF">{tr('delivery.urgent')}</Text>
     </View>
   );
 }
 
 export function Stars({ n }: { n: number }) {
+  const color = useColors();
   const tr = useT();
   return (
     <View style={{ flexDirection: 'row' }} accessible accessibilityLabel={tr('delivery.stars', { n })}>
-      {[1, 2, 3, 4, 5].map((i) => <Icon key={i} name={i <= Math.round(n) ? 'star' : 'star-outline'} size={20} tint="#C07F00" />)}
+      {[1, 2, 3, 4, 5].map((i) => <Icon key={i} name={i <= Math.round(n) ? 'star' : 'star-outline'} size={20} tint={color.dark ? color.lane : '#B97F00'} />)}
     </View>
   );
 }
 
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const color = useColors();
   return (
-    <View style={[styles.row, { minHeight: 48 }]}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}>
       <Text style={{ flex: 1 }}>{label}</Text>
       <Switch
         value={value} onValueChange={onChange} accessibilityLabel={label}
-        trackColor={{ true: color.green, false: '#AEB7BE' }} thumbColor={color.white}
+        trackColor={{ true: color.main, false: color.edge }} thumbColor="#FFFFFF" {...({ activeThumbColor: '#FFFFFF' } as object)}
       />
     </View>
   );
@@ -131,17 +189,21 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
 export function Choice<T extends string | number | null>({
   options, value, onChange,
 }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const color = useColors();
   return (
-    <View style={styles.choices} accessibilityRole="radiogroup">
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
       {options.map((o) => {
         const on = o.value === value;
         return (
           <Pressable
             key={String(o.value)} onPress={() => onChange(o.value)}
             accessibilityRole="radio" accessibilityState={{ checked: on }}
-            style={[styles.choice, on && { backgroundColor: color.ink, borderColor: color.ink }]}
+            style={{
+              minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5,
+              borderColor: on ? color.main : color.edge, backgroundColor: on ? color.main : color.card,
+            }}
           >
-            <Text weight={600} tint={on ? color.white : color.ink}>{o.label}</Text>
+            <Text weight={600} tint={on ? color.onMain : color.text}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -149,21 +211,22 @@ export function Choice<T extends string | number | null>({
   );
 }
 
-const statusLook: Record<Status, { icon: IconName; tint: string }> = {
-  pending: { icon: 'account-question-outline', tint: color.soft },
-  assigned: { icon: 'account-check-outline', tint: color.blue },
-  on_the_way: { icon: 'truck-fast-outline', tint: '#8F5D00' },
-  delivered: { icon: 'check-circle-outline', tint: color.green },
-  failed: { icon: 'alert-circle-outline', tint: color.red },
-  cancelled: { icon: 'cancel', tint: color.soft },
+const statusLook: Record<Status, { icon: IconName; tint: 'soft' | 'blue' | 'amber' | 'green' | 'red' }> = {
+  pending: { icon: 'account-question-outline', tint: 'soft' },
+  assigned: { icon: 'account-check-outline', tint: 'blue' },
+  on_the_way: { icon: 'truck-fast-outline', tint: 'amber' },
+  delivered: { icon: 'check-circle-outline', tint: 'green' },
+  failed: { icon: 'alert-circle-outline', tint: 'red' },
+  cancelled: { icon: 'cancel', tint: 'soft' },
 };
 export function StatusTag({ status }: { status: Status }) {
   const tr = useT();
+  const color = useColors();
   const { icon, tint } = statusLook[status];
   return (
-    <View style={[styles.row, { gap: 4 }]}>
-      <Icon name={icon} size={18} tint={tint} />
-      <Text size="small" weight={600} tint={tint}>{tr(`status.${status}`)}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <Icon name={icon} size={18} tint={color[tint]} />
+      <Text size="small" weight={700} tint={color[tint]}>{tr(`status.${status}`)}</Text>
     </View>
   );
 }
@@ -175,16 +238,17 @@ export const vehicleIcon: Record<VehicleKind, IconName> = {
 export function Plate({ plate, kind }: { plate: string; kind?: VehicleKind }) {
   const two = kind === 'bike' || kind === 'scooter';
   return (
-    <View style={[styles.plate, { backgroundColor: two ? '#B3202A' : '#111111' }]}>
-      <Text size="small" weight={700} tint={color.white} style={{ letterSpacing: 0.5 }}>{plate}</Text>
+    <View style={{ borderRadius: 5, borderWidth: 1.5, borderColor: '#FFFFFF', paddingHorizontal: 7, alignSelf: 'flex-start', outlineWidth: 1, outlineColor: '#111111', outlineStyle: 'solid', backgroundColor: two ? '#B3202A' : '#111111' }}>
+      <Text size="small" weight={700} tint="#FFFFFF" style={{ letterSpacing: 0.5 }}>{plate}</Text>
     </View>
   );
 }
 
 export function Notice({ text, tone = 'info', action }: { text: string; tone?: 'info' | 'bad'; action?: { label: string; onPress: () => void } }) {
+  const color = useColors();
   return (
-    <View style={[styles.notice, tone === 'bad' && { backgroundColor: '#FBE6E3' }]} accessibilityLiveRegion="polite">
-      <Icon name={tone === 'bad' ? 'alert-circle-outline' : 'information-outline'} size={20} tint={tone === 'bad' ? color.red : color.ink} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 13, backgroundColor: tone === 'bad' ? color.redPale : color.lanePale }} accessibilityLiveRegion="polite">
+      <Icon name={tone === 'bad' ? 'alert-circle-outline' : 'information-outline'} size={20} tint={tone === 'bad' ? color.red : color.text} />
       <Text size="small" style={{ flex: 1 }}>{text}</Text>
       {action && (
         <Pressable onPress={action.onPress} accessibilityRole="button" hitSlop={12}>
@@ -198,21 +262,23 @@ export function Notice({ text, tone = 'info', action }: { text: string; tone?: '
 /** What a list or screen shows while it has nothing to show. */
 export function Blank({ loading, error, onRetry, text }: { loading: boolean; error?: unknown; onRetry?: () => void; text?: string }) {
   const tr = useT();
-  if (loading && !error) return <ActivityIndicator color={color.ink} style={{ margin: 40 }} />;
+  const color = useColors();
+  const box = { padding: 32, gap: 16, alignItems: 'center' as const };
+  if (loading && !error) return <ActivityIndicator color={color.main} style={{ margin: 40 }} />;
   if (error)
     return (
-      <View style={styles.blank}>
+      <View style={box}>
         <Text tint={color.soft} style={{ textAlign: 'center' }}>{errorText(error, tr('error.load'))}</Text>
         {onRetry && <Button kind="plain" label={tr('common.retry')} onPress={onRetry} />}
       </View>
     );
-  return <View style={styles.blank}><Text tint={color.soft} style={{ textAlign: 'center' }}>{text}</Text></View>;
+  return <View style={box}><Text tint={color.soft} style={{ textAlign: 'center' }}>{text}</Text></View>;
 }
 
 export function Section({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <View style={{ gap: 10 }}>
-      {title && <Text size="big" weight={600} accessibilityRole="header">{title}</Text>}
+      {title && <Text size="big" weight={700} accessibilityRole="header">{title}</Text>}
       {children}
     </View>
   );
@@ -236,22 +302,19 @@ export function confirm(question: string, yes: Key, then: () => void) {
   ]);
 }
 
-export const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 48, gap: 24, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  widePage: { padding: 28, paddingBottom: 56, gap: 28, width: '100%', maxWidth: 1180, alignSelf: 'center' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  line: { height: StyleSheet.hairlineWidth, backgroundColor: '#B9C1C7' },
-  button: { minHeight: 52, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  buttonText: { flexShrink: 1, textAlign: 'center' },
-  outlined: { borderWidth: 1, borderColor: '#AEB7BE', backgroundColor: color.white },
-  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: 9, right: 9, width: 11, height: 11, borderRadius: 6, backgroundColor: color.red, borderWidth: 2, borderColor: color.white },
-  input: { minHeight: 50, borderWidth: 1, borderColor: '#AEB7BE', borderRadius: 10, backgroundColor: color.white, paddingHorizontal: 14, fontFamily: 'Mukta400', fontSize: 17, color: color.ink },
-  multiline: { minHeight: 90, paddingTop: 12, textAlignVertical: 'top' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#AEB7BE', backgroundColor: color.white },
-  plate: { borderRadius: 4, borderWidth: 1.5, borderColor: color.white, paddingHorizontal: 7, alignSelf: 'flex-start', outlineWidth: 1, outlineColor: '#111111', outlineStyle: 'solid' },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.goldPale, borderRadius: 10, padding: 12 },
-  blank: { padding: 32, gap: 16, alignItems: 'center' },
+const page = { width: '100%', alignSelf: 'center' } as const;
+const shapes = (color: Colors) => ({
+  page: { ...page, padding: 20, paddingBottom: 48, gap: 24, maxWidth: 640 },
+  widePage: { ...page, padding: 28, paddingBottom: 56, gap: 28, maxWidth: 1320 },
+  card: { backgroundColor: color.card, borderRadius: 18, overflow: 'hidden' as const, borderWidth: 1, borderColor: color.line },
+  row: {
+    flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10,
+    borderBottomWidth: 1, borderColor: color.line,
+  },
 });
+const made = new WeakMap<Colors, ReturnType<typeof shapes>>();
+export function useStyles() {
+  const color = useColors();
+  if (!made.has(color)) made.set(color, shapes(color));
+  return made.get(color)!;
+}

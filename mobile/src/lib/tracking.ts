@@ -98,7 +98,7 @@ async function startUpdates() {
         foregroundService: {
           notificationTitle: t('duty.noticeTitle'),
           notificationBody: t('duty.noticeBody'),
-          notificationColor: '#F0A202',
+          notificationColor: '#00694B',
         },
       });
       useDuty.setState({ background: true });

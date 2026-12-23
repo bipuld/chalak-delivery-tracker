@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
-import { Button, Notice, Text, color, errorText, styles } from '@/components/ui';
+import { Button, Notice, Text, errorText, useStyles } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { pickText } from '@/lib/pickText';
 import { cache } from '@/lib/queries';
+import { useColors } from '@/lib/theme';
 
 export default function ImportScreen() {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const save = useSave();
   const [csv, setCsv] = useState('');

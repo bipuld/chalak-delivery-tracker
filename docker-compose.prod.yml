@@ -15,5 +15,18 @@ services:
     volumes: ["caddy:/data"]
     depends_on: [api]
     restart: unless-stopped
+  # Carries calls when two phones cannot reach each other directly. Switched on with COMPOSE_PROFILES=calls.
+  turn:
+    image: coturn/coturn:4.7-alpine
+    profiles: [calls]
+    network_mode: host
+    command: >-
+      -n --log-file=stdout --fingerprint --use-auth-secret --static-auth-secret=${TURN_SECRET:-}
+      --realm=${DOMAIN} --listening-port=3478 --min-port=49160 --max-port=49260
+      --no-cli --no-tls --no-dtls --no-multicast-peers --user-quota=12 --total-quota=200
+      --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255
+      --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255
+      --denied-peer-ip=169.254.0.0-169.254.255.255
+    restart: unless-stopped
 volumes:
   caddy:

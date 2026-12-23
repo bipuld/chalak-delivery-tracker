@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
-import { Blank, Button, Field, Notice, Section, Text, color, errorText, styles } from '@/components/ui';
+import { Blank, Button, Field, Notice, Section, Text, errorText, useStyles } from '@/components/ui';
 import { api } from '@/lib/api';
 import { money, useT, when } from '@/lib/i18n';
 import { cache, useCash } from '@/lib/queries';
+import { useColors } from '@/lib/theme';
 
 export default function CashScreen() {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const q = useCash();
   const [open, setOpen] = useState<number | null>(null);

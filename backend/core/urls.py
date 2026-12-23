@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
 
-from . import views
+from . import talk, views
 
 router = DefaultRouter()
 router.register("drivers", views.DriverViewSet, "driver")
@@ -19,7 +19,17 @@ urlpatterns = [
     path("auth/options/", views.AuthOptionsView.as_view()),
     path("auth/forgot/", views.ForgotView.as_view()),
     path("auth/reset/", views.ResetView.as_view()),
+    path("auth/authenticator/", views.AuthenticatorView.as_view()),
     path("auth/change-password/", views.ChangePasswordView.as_view()),
+    path("threads/", talk.ThreadsView.as_view()),
+    path("threads/<int:driver>/", talk.MessagesView.as_view()),
+    path("threads/<int:driver>/read/", talk.ReadView.as_view()),
+    path("calls/", talk.CallsView.as_view()),
+    path("calls/<uuid:call>/setup/", talk.CallSetupView.as_view()),
+    path("calls/<uuid:call>/<str:action>/", talk.CallActionView.as_view()),
+    path("identity/", talk.MyIdentityView.as_view()),
+    path("identity/<int:driver>/", talk.IdentityView.as_view()),
+    path("identity/<int:driver>/<str:kind>/", talk.DocumentPhotoView.as_view()),
     path("company/", views.CompanyView.as_view()),
     path("overview/", views.OverviewView.as_view()),
     path("cash/", views.CashView.as_view()),

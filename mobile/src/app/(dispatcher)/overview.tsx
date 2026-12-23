@@ -1,18 +1,32 @@
 import { router, type Href } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
-import { Blank, Button, Icon, Section, Stars, Text, UrgentTag, color, styles, type IconName } from '@/components/ui';
+import { Board } from '@/components/Board';
+import { FleetMap } from '@/components/FleetMap';
+import { Blank, Button, Icon, Section, Stars, Text, UrgentTag, useStyles, type IconName } from '@/components/ui';
 import { useSession } from '@/lib/api';
-import { digits, money, useT } from '@/lib/i18n';
-import { useOverview } from '@/lib/queries';
+import { digits, money, useT, type Key } from '@/lib/i18n';
+import { useConnected } from '@/lib/live';
+import { useDeliveries, useDrivers, useOverview } from '@/lib/queries';
+import { useColors } from '@/lib/theme';
 import type { Overview } from '@/lib/types';
 import { useWide } from '@/lib/wide';
 
-export default function Home() {
+const reasonIcon: Record<Overview['attention'][number]['reason'], IconName> = {
+  failed: 'alert-circle-outline', late: 'clock-alert-outline', unassigned: 'account-question-outline',
+};
+const reasonText: Record<Overview['attention'][number]['reason'], Key> = { failed: 'home.failedReason', late: 'home.late', unassigned: 'home.unassigned' };
+
+export default function ControlRoom() {
   const tr = useT();
+  const color = useColors();
+  const styles = useStyles();
   const wide = useWide();
   const user = useSession((s) => s.user);
+  const connected = useConnected();
   const q = useOverview();
+  const open = useDeliveries('open', '');
+  const toCheck = useDrivers().data?.filter((d) => d.identity === 'pending').length ?? 0;
   const o = q.data;
 
   return (
@@ -20,43 +34,62 @@ export default function Home() {
       contentContainerStyle={wide ? styles.widePage : styles.page}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}
     >
-      <View style={{ backgroundColor: color.ink, borderRadius: 16, padding: wide ? 28 : 22, gap: 18 }}>
-        <View>
-          <Text tint="#C9D0D5">{user?.company_name}</Text>
-          <Text size="title" weight={700} tint={color.white}>{tr('home.hello', { name: user?.name.split(' ')[0] ?? '' })}</Text>
-        </View>
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 10 }}>
-          <Button kind="gold" icon="plus" label={tr('delivery.new')} onPress={() => router.push('/delivery/new')} />
-          <Button kind="plain" icon="map-outline" label={tr('home.seeMap')} onPress={() => router.push('/map')} />
+      {/* The road sign: where we are, and how today is going. */}
+      <View style={{ backgroundColor: color.sign, borderRadius: 22, padding: 5 }}>
+        <View style={{ borderRadius: 18, borderWidth: 2.5, borderColor: color.onSign, padding: wide ? 24 : 18, gap: 20 }}>
+          <View style={{ flexDirection: wide ? 'row' : 'column', justifyContent: 'space-between', gap: 16 }}>
+            <View style={{ flexShrink: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: connected ? color.lane : color.signSoft }} />
+                <Text size="small" weight={600} tint={color.signSoft}>{connected ? tr('home.live') : tr('call.again')}</Text>
+              </View>
+              <Text weight={800} tint={color.onSign} style={{ fontSize: wide ? 38 : 30, lineHeight: wide ? 48 : 40 }}>{user?.company_name}</Text>
+            </View>
+            <Button kind="lane" icon="plus" label={tr('delivery.new')} onPress={() => router.push('/delivery/new')} style={{ alignSelf: wide ? 'center' : 'stretch' }} />
+          </View>
+          {o && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, borderTopWidth: 1, borderColor: color.signLine, paddingTop: 18 }}>
+              <Figure wide={wide} label={tr('home.onDuty')} value={digits(String(o.on_duty))} to="/map" />
+              <Figure wide={wide} label={tr('home.open')} value={digits(String(o.open))} to="/deliveries" />
+              <Figure wide={wide} label={tr('home.way')} value={digits(String(o.on_the_way))} to="/deliveries" />
+              <Figure wide={wide} label={tr('home.delivered')} value={digits(String(o.delivered_today))} to="/reports" />
+              <Figure wide={wide} label={tr('home.failed')} value={digits(String(o.failed_today))} to="/reports" />
+              <Figure wide={wide} label={tr('home.cash')} value={money(o.cash_held)} to="/cash" />
+            </View>
+          )}
         </View>
       </View>
+
       {!o ? (
         <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} />
       ) : (
-        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 28 }}>
-          <View style={{ flex: wide ? 1.2 : undefined }}><Numbers o={o} /></View>
-          <View style={{ flex: wide ? 1 : undefined }}>
+        <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 20 : 24 }}>
+          <View style={{ height: wide ? 440 : 260, flex: wide ? 1.7 : undefined, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: color.line }}>
+            <FleetMap />
+          </View>
+          <View style={{ flex: wide ? 1 : undefined, gap: 16 }}>
+            {toCheck > 0 && (
+              <Pressable accessibilityRole="button" onPress={() => router.push('/team')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.lanePale, borderRadius: 14, padding: 14 }}>
+                <Icon name="shield-account-outline" />
+                <Text weight={600} style={{ flex: 1 }}>{tr('home.waiting', { n: toCheck })}</Text>
+                <Icon name="chevron-right" />
+              </Pressable>
+            )}
             <Section title={tr('home.attention')}>
               <View style={styles.card}>
                 {o.attention.length ? (
-                  o.attention.map((a) => (
+                  o.attention.slice(0, wide ? 5 : 8).map((a) => (
                     <Pressable
-                      key={a.id} accessibilityRole="button"
-                      onPress={() => router.push({ pathname: '/delivery/[id]', params: { id: String(a.id) } })}
-                      style={({ pressed }) => ({
-                        flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderBottomWidth: 1, borderColor: color.line,
-                        backgroundColor: pressed ? '#EDF0F2' : color.white,
-                      })}
+                      key={a.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/delivery/[id]', params: { id: String(a.id) } })}
+                      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? color.press : color.card }]}
                     >
                       <Icon name={reasonIcon[a.reason]} tint={a.reason === 'unassigned' ? color.soft : color.red} />
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Text weight={600} style={{ flexShrink: 1 }}>{a.customer_name}</Text>
+                          <Text weight={700} numberOfLines={1} style={{ flexShrink: 1 }}>{a.customer_name}</Text>
                           {a.urgent && <UrgentTag />}
                         </View>
-                        <Text size="small" tint={color.soft}>
-                          {`${tr(a.reason === 'failed' ? 'home.failedReason' : a.reason === 'late' ? 'home.late' : 'home.unassigned')}, ${a.address}`}
-                        </Text>
+                        <Text size="small" tint={color.soft} numberOfLines={1}>{`${tr(reasonText[a.reason])}, ${a.address}`}</Text>
                       </View>
                       <Icon name="chevron-right" tint={color.soft} />
                     </Pressable>
@@ -66,55 +99,36 @@ export default function Home() {
                 )}
               </View>
             </Section>
+            <View style={[styles.card, { padding: 16, gap: 6 }]}>
+              <Text size="small" weight={600} tint={color.soft}>{tr('home.rating')}</Text>
+              {o.rating ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Text size="title" weight={800}>{digits(o.rating.toFixed(1))}</Text>
+                  <Stars n={o.rating} />
+                  <Text size="small" tint={color.soft}>{tr('home.ratings', { n: o.ratings })}</Text>
+                </View>
+              ) : (
+                <Text>{tr('home.ratingNone')}</Text>
+              )}
+            </View>
           </View>
         </View>
+      )}
+      {wide && open.rows.length > 0 && (
+        <Section title={tr('home.board')}>
+          <Board rows={open.rows} short />
+        </Section>
       )}
     </ScrollView>
   );
 }
 
-const reasonIcon: Record<Overview['attention'][number]['reason'], IconName> = {
-  failed: 'alert-circle-outline', late: 'clock-alert-outline', unassigned: 'account-question-outline',
-};
-
-function Numbers({ o }: { o: Overview }) {
-  const tr = useT();
-  const n = (v: number) => digits(String(v));
+function Figure({ label, value, to, wide }: { label: string; value: string; to: Href; wide: boolean }) {
+  const color = useColors();
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        <Tile icon="steering" label={tr('home.onDuty')} value={n(o.on_duty)} to="/map" />
-        <Tile icon="package-variant-closed" label={tr('home.open')} value={n(o.open)} to="/deliveries" />
-        <Tile icon="truck-fast-outline" label={tr('home.way')} value={n(o.on_the_way)} to="/deliveries" />
-        <Tile icon="check-circle-outline" label={tr('home.delivered')} value={n(o.delivered_today)} to="/reports" />
-        <Tile icon="alert-circle-outline" label={tr('home.failed')} value={n(o.failed_today)} to="/reports" />
-        <Tile icon="cash-multiple" label={tr('home.cash')} value={money(o.cash_held)} to="/cash" />
-      </View>
-      <View style={[styles.card, { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }]}>
-        <Text weight={600}>{tr('home.rating')}</Text>
-        {o.rating ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text size="big" weight={700}>{digits(o.rating.toFixed(1))}</Text>
-            <Stars n={o.rating} />
-            <Text size="small" tint={color.soft}>{tr('home.ratings', { n: o.ratings })}</Text>
-          </View>
-        ) : (
-          <Text tint={color.soft}>{tr('home.ratingNone')}</Text>
-        )}
-      </View>
-    </View>
-  );
-}
-
-function Tile({ icon, label, value, to }: { icon: IconName; label: string; value: string; to: Href }) {
-  return (
-    <Pressable
-      onPress={() => router.push(to)} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}
-      style={({ pressed }) => [styles.card, { flexGrow: 1, flexBasis: '45%', padding: 16, gap: 4, opacity: pressed ? 0.6 : 1 }]}
-    >
-      <Icon name={icon} tint={color.soft} />
-      <Text weight={700} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 28, lineHeight: 38 }}>{value}</Text>
-      <Text size="small" tint={color.soft}>{label}</Text>
+    <Pressable onPress={() => router.push(to)} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} style={({ pressed }) => ({ width: wide ? '16.66%' : '50%', paddingRight: 10, opacity: pressed ? 0.6 : 1 })}>
+      <Text weight={800} tint={color.onSign} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: wide ? 32 : 25, lineHeight: wide ? 42 : 34 }}>{value}</Text>
+      <Text size="small" tint={color.signSoft}>{label}</Text>
     </Pressable>
   );
 }

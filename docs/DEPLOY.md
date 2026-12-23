@@ -49,6 +49,18 @@ Start it. The HTTPS certificate is made automatically.
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
+### Calls on mobile networks
+
+Calls go straight from one phone to the other. On many mobile networks that is blocked, and a TURN server has to pass the call on. To run one on the same server, open port 3478 (TCP and UDP) and ports 49160 to 49260 (UDP), add this to `.env` and start again:
+
+| Name | Value |
+|---|---|
+| `COMPOSE_PROFILES` | `calls` |
+| `TURN_URL` | `turn:` + your domain + `:3478` |
+| `TURN_SECRET` | Long and random: `openssl rand -hex 32` |
+
+If the server only knows its private address (as on AWS or Google Cloud), add `--external-ip=PUBLIC_IP` to the `turn` command. On Render, use a TURN service that supports a shared secret, or a small separate server. Relayed video uses the server's traffic, about 1 GB an hour for each call.
+
 **Update** later with `git pull` and the same command.
 
 **Back up** every day, and copy the file to another place:
@@ -61,6 +73,7 @@ docker compose exec -T db pg_dump -U chalak -Fc chalak > chalak-$(date +%F).dump
 
 ```bash
 docker compose exec -T api python manage.py purge_locations --days 90
+docker compose exec -T api python manage.py purge_documents --days 90
 docker compose exec -T api python manage.py train_models
 ```
 
@@ -82,7 +95,8 @@ The result is an APK to install on Android phones. Do the same with `--environme
 - [ ] `DEBUG` is `0`. The demo accounts do not exist on a server, because `seed` refuses to run there.
 - [ ] The control panel password is strong, and only people you trust have one. It shows **every** company.
 - [ ] Backups run, and you have restored one to check.
-- [ ] `SPARROW_SMS_TOKEN` and `SPARROW_SMS_FROM` are set, if people should reset passwords by SMS.
+- [ ] `SPARROW_SMS_TOKEN` and `SPARROW_SMS_FROM` are set, if codes should also come by SMS. This is optional.
 - [ ] A map tile provider is set (`MAP_TILE_URL`, `EXPO_PUBLIC_TILE_URL`). OpenStreetMap's free tiles are for light use.
-- [ ] You have a privacy policy. The app stores names, phone numbers, photos and positions.
+- [ ] You have a privacy policy and terms, checked by a lawyer. The app stores names, phone numbers, positions, messages and photos of identity documents.
+- [ ] A call between two phones on different mobile networks works (this needs TURN, above).
 - [ ] A driver has tested a whole day on a real phone.

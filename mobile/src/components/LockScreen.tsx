@@ -5,12 +5,14 @@ import { useSession } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { loadLock, unlock, useLock } from '@/lib/lock';
 import { signOut } from '@/lib/queries';
-import { Button, Icon, Text, color } from './ui';
+import { Button, Icon, Text } from './ui';
+import { useColors } from '@/lib/theme';
 
 const AWAY_MS = 60000;
 
 /** Covers the app until the owner of the phone is back. Sharing the position on duty carries on. */
 export function LockScreen() {
+  const color = useColors();
   const tr = useT();
   const { enabled, locked } = useLock();
   const signedIn = useSession((s) => !!s.user);
@@ -30,10 +32,10 @@ export function LockScreen() {
 
   if (!locked || !signedIn) return null;
   return (
-    <View style={{ position: 'absolute', inset: 0, backgroundColor: color.ink, justifyContent: 'center', alignItems: 'center', gap: 20, padding: 32 }} accessibilityViewIsModal>
-      <Icon name="lock-outline" size={48} tint={color.gold} />
-      <Text size="title" weight={700} tint={color.white}>{tr('lock.title')}</Text>
-      <Button kind="gold" icon="fingerprint" label={tr('lock.open')} onPress={() => void unlock(tr('lock.reason'))} style={{ alignSelf: 'stretch', maxWidth: 420 }} />
+    <View style={{ position: 'absolute', inset: 0, backgroundColor: color.sign, justifyContent: 'center', alignItems: 'center', gap: 20, padding: 32 }} accessibilityViewIsModal>
+      <Icon name="lock-outline" size={48} tint={color.lane} />
+      <Text size="title" weight={700} tint={color.onSign}>{tr('lock.title')}</Text>
+      <Button kind="lane" icon="fingerprint" label={tr('lock.open')} onPress={() => void unlock(tr('lock.reason'))} style={{ alignSelf: 'stretch', maxWidth: 420 }} />
       <Button kind="plain" label={tr('settings.signOut')} onPress={() => void signOut().then(() => useLock.setState({ locked: false }))} style={{ alignSelf: 'stretch', maxWidth: 420 }} />
     </View>
   );

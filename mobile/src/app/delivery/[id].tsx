@@ -4,16 +4,20 @@ import { Image, Linking, RefreshControl, ScrollView, Share, View } from 'react-n
 
 import { useSave } from '@/components/Form';
 import { Map } from '@/components/Map';
-import { Blank, Button, Notice, Field, Section, Stars, StatusTag, Text, UrgentTag, color, confirm, errorText, styles } from '@/components/ui';
+import { Blank, Button, Notice, Field, IconButton, Section, Stars, StatusTag, Text, UrgentTag, confirm, errorText, useStyles } from '@/components/ui';
 import { ApiError, api, useSession } from '@/lib/api';
+import { startCall } from '@/lib/calls';
 import { day, digits, money, t, useT, when, type Key } from '@/lib/i18n';
 import { cache, markDelivery, useDelivery, useDrivers, usePhoto } from '@/lib/queries';
 import { takePhoto } from '@/lib/photo';
 import type { Delivery } from '@/lib/types';
+import { useColors } from '@/lib/theme';
 
 const isOpen = (d: Delivery) => ['pending', 'assigned', 'on_the_way'].includes(d.status);
 
 export default function DeliveryScreen() {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const role = useSession((s) => s.user?.role);
@@ -50,7 +54,18 @@ export default function DeliveryScreen() {
         {!!d.recipient_name && <Text>{tr('delivery.tookIt', { name: d.recipient_name })}</Text>}
         {!!d.notes && <Notice text={d.notes} />}
         {d.risk && isOpen(d) && <Notice tone="bad" text={`${tr('risk.title')} ${tr(`risk.${d.risk.reason}`)}`} />}
-        {role === 'dispatcher' && <Text tint={color.soft}>{`${tr('delivery.driver')}: ${d.driver_name ?? tr('common.none')}`}</Text>}
+        {role === 'dispatcher' && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text tint={color.soft} style={{ flex: 1 }}>{`${tr('delivery.driver')}: ${d.driver_name ?? tr('common.none')}`}</Text>
+            {d.driver != null && (
+              <>
+                <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: String(d.driver) } })} />
+                <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(d.driver!, false)} />
+                <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(d.driver!, true)} />
+              </>
+            )}
+          </View>
+        )}
       </View>
       {d.lat != null && d.lng != null && (
         <View style={{ height: 200, borderRadius: 12, overflow: 'hidden' }}>
@@ -71,7 +86,7 @@ export default function DeliveryScreen() {
       {d.has_photo && <Photo id={d.id} />}
       {!!d.events?.length && (
         <Section title={tr('delivery.history')}>
-          <View style={{ borderLeftWidth: 2, borderColor: '#AEB7BE', paddingLeft: 16, gap: 14 }}>
+          <View style={{ borderLeftWidth: 2, borderColor: color.edge, paddingLeft: 16, gap: 14 }}>
             {d.events.map((e) => (
               <View key={e.id}>
                 <Text weight={600}>{tr(`status.${e.status}`)}</Text>
@@ -87,12 +102,13 @@ export default function DeliveryScreen() {
 }
 
 function Photo({ id }: { id: number }) {
+  const color = useColors();
   const tr = useT();
   const q = usePhoto(id, true);
   return (
     <Section title={tr('delivery.photoTitle')}>
       {q.data ? (
-        <Image source={{ uri: q.data }} resizeMode="contain" accessibilityLabel={tr('delivery.photoTitle')} style={{ width: '100%', height: 320, borderRadius: 12, backgroundColor: '#E6EAEC' }} />
+        <Image source={{ uri: q.data }} resizeMode="contain" accessibilityLabel={tr('delivery.photoTitle')} style={{ width: '100%', height: 320, borderRadius: 12, backgroundColor: color.map }} />
       ) : (
         <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} />
       )}
@@ -151,7 +167,7 @@ function DriverActions({ d }: { d: Delivery }) {
   return (
     <View style={{ gap: 10 }}>
       {d.status === 'assigned' ? (
-        <Button kind="gold" icon="truck-fast-outline" label={tr('delivery.start')} busy={busy} onPress={() => void mark('on_the_way')} />
+        <Button kind="lane" icon="truck-fast-outline" label={tr('delivery.start')} busy={busy} onPress={() => void mark('on_the_way')} />
       ) : (
         <Button icon="check" label={tr('delivery.done')} onPress={() => setFinishing(true)} />
       )}

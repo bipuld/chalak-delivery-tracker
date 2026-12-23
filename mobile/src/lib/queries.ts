@@ -11,7 +11,7 @@ import { statusOps } from './outbox';
 import { unregisterPush } from './push';
 import { flush, queue, useSync } from './sync';
 import { endDuty, useDuty } from './tracking';
-import type { Cash, Customer, Delivery, Driver, LiveDriver, MyCash, Notice, Overview, Page, Point, Report, Status, Trip, Vehicle } from './types';
+import type { Call, Cash, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Point, Report, Status, Trip, Vehicle } from './types';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -29,6 +29,17 @@ export const persister = createAsyncStoragePersister({ storage: AsyncStorage, ke
 if (Platform.OS !== 'web') {
   onlineManager.setEventListener((set) => NetInfo.addEventListener((s) => set(s.isConnected !== false)));
   AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active'));
+}
+
+/** A signed-in request for a photo, as an address an image can show. */
+async function dataUrl(path: string) {
+  const blob = await (await request(path)).blob();
+  return new Promise<string>((done, failed) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result));
+    reader.onerror = () => failed(new ApiError(0));
+    reader.readAsDataURL(blob);
+  });
 }
 
 // --- Reading ---
@@ -62,16 +73,14 @@ export const useSmsReset = () =>
 export const usePhoto = (id: number, enabled: boolean) =>
   useQuery({
     queryKey: ['photo', id], enabled, staleTime: Infinity, gcTime: 300000, meta: { keep: false },
-    queryFn: async () => {
-      const blob = await (await request(`/api/deliveries/${id}/photo/`)).blob();
-      return new Promise<string>((done, failed) => {
-        const reader = new FileReader();
-        reader.onload = () => done(String(reader.result));
-        reader.onerror = () => failed(new ApiError(0));
-        reader.readAsDataURL(blob);
-      });
-    },
+    queryFn: () => dataUrl(`/api/deliveries/${id}/photo/`),
   });
+export const useCalls = () => useQuery({ queryKey: ['calls'], queryFn: () => api<Call[]>('/api/calls/') });
+export const useIdentity = (driver?: number) =>
+  useQuery({ queryKey: ['identity', driver ?? 'me'], queryFn: () => api<Identity>(driver ? `/api/identity/${driver}/` : '/api/identity/') });
+/** Identity photos are fetched when shown and never kept on the device. */
+export const useDocument = (driver: number, kind: string, version: number) =>
+  useQuery({ queryKey: ['document', driver, kind, version], meta: { keep: false }, gcTime: 0, queryFn: () => dataUrl(`/api/identity/${driver}/${kind}/`) });
 /** Whether this server can read customer messages. */
 export const useAI = () =>
   useQuery({ queryKey: ['ai'], staleTime: DAY, queryFn: () => api<{ read_message: boolean }>('/api/ai/') });

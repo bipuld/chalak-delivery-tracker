@@ -3,16 +3,18 @@ import { Pressable, View } from 'react-native';
 
 import { day, digits, money, useT, when } from '@/lib/i18n';
 import type { Delivery } from '@/lib/types';
-import { Icon, StatusTag, Text, UrgentTag, color } from './ui';
+import { Icon, StatusTag, Text, UrgentTag } from './ui';
+import { useColors } from '@/lib/theme';
 
 export function DeliveryRow({ d, forDriver = false }: { d: Delivery; forDriver?: boolean }) {
+  const color = useColors();
   const cash = Number(d.cod_amount) > 0;
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/delivery/[id]', params: { id: String(d.id) } })}
       accessibilityRole="button"
       style={({ pressed }) => ({
-        backgroundColor: pressed ? '#EDF0F2' : color.white, paddingHorizontal: 20, paddingVertical: 14, gap: 4,
+        backgroundColor: pressed ? color.press : color.card, paddingHorizontal: 20, paddingVertical: 14, gap: 4,
         borderBottomWidth: 1, borderColor: color.line,
       })}
     >
@@ -41,6 +43,7 @@ const columns = { number: 70, customer: 3, status: 1.6, driver: 1.6, cash: 1, wh
 
 /** The same facts as a table, where there is room for one. */
 export function DeliveryTableHead() {
+  const color = useColors();
   const tr = useT();
   const head = (text: string, flex: number) => <Text size="small" weight={600} tint={color.soft} style={{ flex }}>{text}</Text>;
   return (
@@ -57,13 +60,14 @@ export function DeliveryTableHead() {
 }
 
 export function DeliveryTableRow({ d }: { d: Delivery }) {
+  const color = useColors();
   const cash = Number(d.cod_amount) > 0;
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/delivery/[id]', params: { id: String(d.id) } })} accessibilityRole="button"
       style={(s) => ({
         flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderColor: color.line,
-        backgroundColor: s.pressed || (s as { hovered?: boolean }).hovered ? '#F3F5F6' : color.white,
+        backgroundColor: s.pressed || (s as { hovered?: boolean }).hovered ? color.press : color.card,
       })}
     >
       <Text tint={color.soft} style={{ width: columns.number }}>{digits(String(d.id))}</Text>

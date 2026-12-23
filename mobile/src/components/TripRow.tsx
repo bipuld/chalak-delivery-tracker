@@ -3,9 +3,11 @@ import { Pressable, View } from 'react-native';
 
 import { clock, day, distance, useT } from '@/lib/i18n';
 import type { Trip } from '@/lib/types';
-import { Text, color } from './ui';
+import { Text } from './ui';
+import { useColors } from '@/lib/theme';
 
 export function TripRow({ trip, showDriver = false }: { trip: Trip; showDriver?: boolean }) {
+  const color = useColors();
   const tr = useT();
   const time = trip.ended_at ? `${clock(trip.started_at)} – ${clock(trip.ended_at)}` : tr('trips.now');
   return (
@@ -14,7 +16,7 @@ export function TripRow({ trip, showDriver = false }: { trip: Trip; showDriver?:
       onPress={() => router.push({ pathname: '/trip/[id]', params: { id: trip.id } })}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10,
-        backgroundColor: pressed ? '#EDF0F2' : color.white, borderBottomWidth: 1, borderColor: color.line,
+        backgroundColor: pressed ? color.press : color.card, borderBottomWidth: 1, borderColor: color.line,
       })}
     >
       <View style={{ flex: 1 }}>

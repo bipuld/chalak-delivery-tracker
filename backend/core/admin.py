@@ -19,7 +19,7 @@ from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationFo
 
 from . import services
 from .models import (
-    CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Notification, PredictionModel, Proof,
+    Call, CashHandover, Company, Delivery, DeliveryEvent, LocationPoint, Notification, PredictionModel, Proof,
     PushDevice, Trip, User, Vehicle,
 )
 from .views import csv_safe
@@ -45,7 +45,7 @@ def navigation(request):
             "title": "Work", "separator": True,
             "items": [
                 item("Deliveries", "package_2", "delivery"), item("Trips", "route", "trip"),
-                item("Cash handovers", "payments", "cashhandover"),
+                item("Cash handovers", "payments", "cashhandover"), item("Calls", "call", "call"),
             ],
         },
         {
@@ -154,24 +154,29 @@ admin.site.unregister(Group)
 class PersonAdmin(UserAdmin, ModelAdmin):
     form, add_form, change_password_form = UserChangeForm, UserCreationForm, AdminPasswordChangeForm
     ordering = ["name"]
-    list_display = ["name", "phone", "role_label", "company", "is_active", "last_login"]
-    list_filter = ["role", "is_active", "is_staff", "company"]
+    list_display = ["name", "phone", "role_label", "identity_label", "company", "is_active", "last_login"]
+    list_filter = ["role", "identity", "is_active", "is_staff", "company"]
     search_fields = ["name", "phone"]
     autocomplete_fields = ["company"]
     filter_horizontal = ["user_permissions"]
     fieldsets = [
         (None, {"fields": ["phone", "password"]}),
         ("Profile", {"fields": ["name", "role", "company", "language"]}),
+        ("Identity check", {"fields": ["identity", "identity_note", "licence_expires", "identity_checked_at", "identity_checked_by"]}),
         ("Access", {"fields": ["is_active", "is_staff", "is_superuser", "user_permissions"]}),
         ("Dates", {"fields": ["last_login", "date_joined"]}),
     ]
-    readonly_fields = ["last_login", "date_joined"]
+    readonly_fields = ["last_login", "date_joined", "identity_checked_at", "identity_checked_by"]
     add_fieldsets = [(None, {"classes": ["wide"], "fields": ["phone", "name", "role", "company", "password1", "password2"]})]
     actions = ["switch_off", "switch_on"]
 
     @display(description="Role", ordering="role", label={"dispatcher": "primary", "driver": "info"})
     def role_label(self, user):
         return user.role
+
+    @display(description="Identity", ordering="identity", label={"verified": "success", "pending": "warning", "rejected": "danger"})
+    def identity_label(self, user):
+        return user.identity if user.role == User.Role.DRIVER else None
 
     @admin.action(description="Switch off access")
     def switch_off(self, request, qs):
@@ -319,6 +324,18 @@ class CashAdmin(NoAdd, ModelAdmin):
     list_filter_submit = True
     search_fields = ["driver__name", "note"]
     readonly_fields = ["company", "driver", "amount", "received_by", "created_at"]
+
+
+@admin.register(Call)
+class CallAdmin(NoAdd, ModelAdmin):
+    """Who called whom and for how long. Calls are never recorded, and chats are not shown here."""
+
+    list_display = ["driver", "caller", "answered_by", "video", "state", "created_at", "answered_at", "ended_at"]
+    list_filter = ["state", "video", "company"]
+    list_select_related = ["driver", "caller", "answered_by"]
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Notification)

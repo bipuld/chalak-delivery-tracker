@@ -2,18 +2,22 @@ import { router } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { TripRow } from '@/components/TripRow';
-import { Blank, Button, Icon, Plate, Section, Text, color, styles, vehicleIcon } from '@/components/ui';
+import { IdentityTag } from '@/components/identity';
+import { Avatar, Blank, Button, Icon, Plate, Section, Text, vehicleIcon, useStyles } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { useWide } from '@/lib/wide';
 import { useDrivers, useTrips, useVehicles } from '@/lib/queries';
+import { useColors } from '@/lib/theme';
 
 export default function Team() {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const drivers = useDrivers();
   const vehicles = useVehicles();
   const trips = useTrips();
   const wide = useWide();
-  const box = { backgroundColor: color.white, borderRadius: 12, overflow: 'hidden' as const };
+  const box = styles.card;
 
   return (
     <ScrollView
@@ -31,13 +35,24 @@ export default function Team() {
         <View style={box}>
           {drivers.data?.length ? (
             drivers.data.map((d) => (
-              <Pressable key={d.id} accessibilityRole="button" style={row} onPress={() => router.push({ pathname: '/driver-form', params: { id: String(d.id) } })}>
-                <View style={{ flex: 1 }}>
-                  <Text weight={600} tint={d.is_active ? color.ink : color.soft}>{d.name}</Text>
-                  <Text size="small" tint={color.soft}>{d.is_active ? d.phone : tr('team.off')}</Text>
-                </View>
-                <Icon name="chevron-right" tint={color.soft} />
-              </Pressable>
+              <View key={d.id} style={[styles.row, { paddingRight: 6 }]}>
+                <Pressable
+                  accessibilityRole="button" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                  onPress={() => router.push({ pathname: '/driver-form', params: { id: String(d.id) } })}
+                >
+                  <Avatar name={d.name} />
+                  <View style={{ flex: 1 }}>
+                    <Text weight={700} tint={d.is_active ? color.text : color.soft}>{d.name}</Text>
+                    <Text size="small" tint={color.soft}>{d.is_active ? d.phone : tr('team.off')}</Text>
+                  </View>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button" accessibilityLabel={`${tr('id.review')}, ${d.name}, ${tr(`id.${d.identity}`)}`} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}
+                  onPress={() => router.push({ pathname: '/identity-check/[id]', params: { id: String(d.id) } })}
+                >
+                  <IdentityTag state={d.identity} />
+                </Pressable>
+              </View>
             ))
           ) : (
             <Blank loading={drivers.isPending} error={drivers.error} onRetry={drivers.refetch} text={tr('team.noDrivers')} />
@@ -53,8 +68,8 @@ export default function Team() {
         <View style={box}>
           {vehicles.data?.length ? (
             vehicles.data.map((v) => (
-              <Pressable key={v.id} accessibilityRole="button" style={row} onPress={() => router.push({ pathname: '/vehicle-form', params: { id: String(v.id) } })}>
-                <Icon name={vehicleIcon[v.kind]} tint={v.active ? color.ink : color.soft} />
+              <Pressable key={v.id} accessibilityRole="button" style={styles.row} onPress={() => router.push({ pathname: '/vehicle-form', params: { id: String(v.id) } })}>
+                <Icon name={vehicleIcon[v.kind]} tint={v.active ? color.text : color.soft} />
                 <View style={{ flex: 1, opacity: v.active ? 1 : 0.5 }}><Plate plate={v.plate} kind={v.kind} /></View>
                 <Text size="small" tint={color.soft}>{v.active ? tr(`kind.${v.kind}`) : tr('team.off')}</Text>
                 <Icon name="chevron-right" tint={color.soft} />
@@ -82,8 +97,3 @@ export default function Team() {
     </ScrollView>
   );
 }
-
-const row = {
-  flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingHorizontal: 16, paddingVertical: 8,
-  borderBottomWidth: 1, borderColor: color.line,
-} as const;

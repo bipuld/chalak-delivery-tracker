@@ -3,8 +3,8 @@ export type Lang = 'en' | 'ne';
 export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
 export type VehicleKind = 'bike' | 'scooter' | 'van' | 'pickup' | 'truck';
 
-export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string }
-export interface Driver { id: number; name: string; phone: string; language: Lang; is_active: boolean }
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; identity: IdentityState; must_verify: boolean }
+export interface Driver { id: number; name: string; phone: string; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
 export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
 export interface Delivery {
@@ -48,3 +48,21 @@ export interface Handover { id: number; driver: number; driver_name: string; amo
 export interface Cash { drivers: { id: number; name: string; held: string }[]; history: Handover[] }
 export interface MyCash { held: string; history: Handover[] }
 export interface Customer { customer_name: string; customer_phone: string; address: string; lat: number | null; lng: number | null }
+export type IdentityState = 'none' | 'pending' | 'verified' | 'rejected';
+export type DocumentKind = 'licence' | 'id_card' | 'selfie' | 'vehicle';
+export interface Identity {
+  state: IdentityState; note: string; licence_expires: string | null; checked_at: string | null; checked_by: string;
+  documents: DocumentKind[]; required: DocumentKind[];
+}
+export interface ChatMessage {
+  id: number; client_id: string; driver: number; sender: number | null; sender_name: string; text: string; created_at: string;
+  /** Only on this device, while on its way. */
+  local?: 'sending' | 'failed';
+}
+export interface Thread { driver: number; name: string; on_duty: number; unread: number; last: ChatMessage | null }
+export interface Call {
+  id: string; driver: number; driver_name: string; caller: number; caller_name: string; video: boolean;
+  state: 'ringing' | 'active' | 'ended' | 'declined' | 'missed'; answered_by: number | null; answered_by_name: string;
+  created_at: string; seconds: number;
+}
+export interface CallSetup { ticket: string; ice: unknown[]; video: boolean; first: boolean }

@@ -5,6 +5,7 @@ export default function DriverTabs() {
     <AppTabs
       tabs={[
         { name: 'today', title: 'nav.duty', icon: 'steering' },
+        { name: 'messages', title: 'nav.messages', icon: 'message-text-outline', messages: true },
         { name: 'trips', title: 'nav.trips', icon: 'map-marker-path' },
       ]}
     />

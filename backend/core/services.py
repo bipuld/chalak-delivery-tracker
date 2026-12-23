@@ -183,6 +183,8 @@ def start_trip(driver, at, trip_id, vehicle_id):
     ).first()
     if vehicle is None:
         raise Rejected("vehicle_unavailable")
+    if driver.company.require_verification and driver.identity != User.Identity.VERIFIED:
+        raise Rejected("not_verified")
     at = sane_time(at)
     # A trip left open (dead battery, reinstalled app) ends where its data ends.
     for old in Trip.objects.select_for_update().filter(driver=driver, ended_at=None):

@@ -1,6 +1,7 @@
 import base64
 import re
 import tempfile
+import time
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -21,7 +22,7 @@ JPEG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"x" * 50).decode()
 NEW = "brave-mountain-77"
 
 
-@override_settings(DEBUG=True)
+@override_settings(SPARROW_SMS_TOKEN="t", SPARROW_SMS_FROM="f")
 class PasswordTests(Base):
     def forgot(self, phone="9822222222"):
         with mock.patch.object(accounts, "send_sms") as sms:
@@ -74,10 +75,48 @@ class PasswordTests(Base):
         self.assertEqual(r.status_code, 429)
         self.assertTrue(self.client.login(username="9811111111", password=PW))
 
-    def test_no_sms_service_on_a_server(self):
-        with override_settings(DEBUG=False):
-            self.assertFalse(client().get("/api/auth/options/").data["sms_reset"])
-            self.assertEqual(client().post("/api/auth/forgot/", {"phone": "9822222222"}, format="json").status_code, 503)
+
+class PasswordWithoutSmsTests(Base):
+    """Everything works inside the app when no SMS service is set up."""
+
+    reset = PasswordTests.reset
+
+    def test_office_gives_a_driver_a_code(self):
+        for _ in range(2):
+            self.assertEqual(client().post("/api/auth/forgot/", {"phone": "9822222222"}, format="json").status_code, 204)
+        n = self.boss.notifications.get()  # asked twice, told once
+        self.assertEqual((n.kind, n.params["name"]), ("reset_ask", "Dri"))
+        url = f"/api/drivers/{self.driver.pk}/reset-code/"
+        self.assertEqual(self.d.post(url).status_code, 403)
+        self.assertEqual(self.b.post(f"/api/drivers/{self.stranger.pk}/reset-code/").status_code, 404)
+        r = self.b.post(url)
+        self.assertEqual(self.reset(r.data["code"]).status_code, 200)
+        self.assertEqual(self.reset(r.data["code"]).status_code, 400)
+
+    def test_authenticator_app(self):
+        url = "/api/auth/authenticator/"
+        self.assertEqual(self.b.post(url, {"password": "no"}, format="json").status_code, 400)
+        secret = self.b.post(url, {"password": PW}, format="json").data["secret"]
+        step = int(time.time()) // 30
+        code = accounts.totp(secret, step)
+        self.assertEqual(self.reset(code, phone=self.boss.phone).status_code, 400)  # not confirmed yet
+        self.assertEqual(self.b.put(url, {"code": code}, format="json").status_code, 200)
+        self.assertEqual(self.b.post(url, {"password": PW}, format="json").status_code, 409)
+        self.assertEqual(self.reset(code, phone=self.boss.phone).status_code, 400)  # used already
+        after = accounts.totp(secret, step + 1)
+        self.assertEqual(self.reset(after, phone=self.boss.phone).status_code, 200)
+
+    def test_authenticator_guessing_stops(self):
+        secret = accounts.new_totp_secret()
+        User.objects.filter(pk=self.boss.pk).update(totp_secret=secret, totp_on=True)
+        good = accounts.totp(secret, int(time.time()) // 30)
+        for _ in range(accounts.TOTP_TRIES_PER_DAY):
+            accounts.use_code(self.boss.phone, "abcdef")
+        self.assertIsNone(accounts.use_code(self.boss.phone, good))
+
+    def test_matches_the_standard(self):
+        secret = base64.b32encode(b"12345678901234567890").decode()  # RFC 6238 appendix B, last six digits
+        self.assertEqual([accounts.totp(secret, t // 30) for t in (59, 1111111109, 2000000000)], ["287082", "081804", "279037"])
 
 
 class DeliveryFeatureTests(Base):

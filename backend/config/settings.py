@@ -193,7 +193,14 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Push goes out through Expo's push service. Off by default so tests and local
 # runs never call the network.
 PUSH_ENABLED = env_bool("PUSH_ENABLED", False)
-# Text messages for password reset (sparrowsms.com). With DEBUG they are printed instead.
+# Voice and video calls. STUN finds a direct path; TURN carries the call when
+# there is none, which is common on mobile networks. See docs/DEPLOY.md.
+STUN_URL = os.environ.get("STUN_URL", "stun:stun.l.google.com:19302")
+TURN_URL = os.environ.get("TURN_URL", "")
+TURN_SECRET = os.environ.get("TURN_SECRET", "")
+
+# Optional: password reset codes by text message (sparrowsms.com). Without it the office
+# gives drivers a code in the app, and everyone can use an authenticator app.
 SPARROW_SMS_TOKEN = os.environ.get("SPARROW_SMS_TOKEN", "")
 SPARROW_SMS_FROM = os.environ.get("SPARROW_SMS_FROM", "")
 
@@ -220,9 +227,9 @@ UNFOLD = {
     "DASHBOARD_CALLBACK": "core.admin.dashboard",
     "COLORS": {
         "primary": {
-            "50": "#fdf6e3", "100": "#fbeabd", "200": "#f8dc8f", "300": "#f5cb5a", "400": "#f2b62b",
-            "500": "#f0a202", "600": "#c07f00", "700": "#8f5d00", "800": "#6b4600", "900": "#4a3000",
-            "950": "#2b1c00",
+            "50": "#ecf8f3", "100": "#ddf0e8", "200": "#b5dfce", "300": "#7fc9ac", "400": "#3cc493",
+            "500": "#0b8a63", "600": "#00694b", "700": "#00573e", "800": "#0a4634", "900": "#0a3f2e",
+            "950": "#04251a",
         }
     },
     "SIDEBAR": {"show_search": True, "navigation": "core.admin.navigation"},

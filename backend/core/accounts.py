@@ -1,7 +1,13 @@
-"""Password guessing protection and password reset by SMS."""
+"""Password guessing protection, and three ways back in after a forgotten password:
+a code from the office, a code from an authenticator app, or a code by SMS."""
+import base64
+import hashlib
+import hmac
 import logging
 import secrets
+import struct
 import threading
+import time
 import urllib.parse
 import urllib.request
 from datetime import timedelta
@@ -14,6 +20,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import ResetCode, User
+from .notify import notify
 
 log = logging.getLogger(__name__)
 
@@ -52,14 +59,10 @@ class LockingBackend(ModelBackend):
 
 
 def sms_ready():
-    return settings.DEBUG or bool(settings.SPARROW_SMS_TOKEN)
+    return bool(settings.SPARROW_SMS_TOKEN and settings.SPARROW_SMS_FROM)
 
 
 def send_sms(phone, text):
-    if not settings.SPARROW_SMS_TOKEN:
-        if settings.DEBUG:
-            print(f"\n  SMS to {phone}: {text}\n", flush=True)  # local development only
-        return
     data = urllib.parse.urlencode(
         {
             "token": settings.SPARROW_SMS_TOKEN, "from": settings.SPARROW_SMS_FROM,
@@ -82,21 +85,28 @@ SMS_TEXT = {
 }
 
 
-def send_code(phone):
+def forgot(phone):
     """Says nothing about whether the number has an account."""
     user = User.objects.filter(phone=phone, is_active=True).first()
     if user is None:
         return
-    hour_ago = timezone.now() - timedelta(hours=1)
-    if user.reset_codes.filter(created_at__gte=hour_ago).count() >= CODES_PER_HOUR:
-        return
+    if sms_ready():
+        hour_ago = timezone.now() - timedelta(hours=1)
+        if user.reset_codes.filter(created_at__gte=hour_ago).count() < CODES_PER_HOUR:
+            send_sms(user.phone, SMS_TEXT[user.language].format(code=new_code(user)))
+    elif user.role == User.Role.DRIVER and cache.add(f"reset-ask:{user.pk}", 1, 10 * 60):
+        office = User.objects.filter(company=user.company, role=User.Role.DISPATCHER, is_active=True)
+        notify(office, "reset_ask", name=user.name)
+
+
+def new_code(user):
     code = f"{secrets.randbelow(10**6):06d}"
     ResetCode.objects.create(user=user, code_hash=make_password(code))
-    send_sms(user.phone, SMS_TEXT[user.language].format(code=code))
+    return code
 
 
 def use_code(phone, code):
-    """The user, if this is their newest code and it is still good."""
+    """The user, if this is their newest code or one from their authenticator app."""
     with transaction.atomic():
         entry = (
             ResetCode.objects.select_for_update()
@@ -106,11 +116,55 @@ def use_code(phone, code):
             )
             .order_by("-created_at").first()
         )
-        if entry is None or entry.used or entry.tries >= CODE_TRIES:
-            return None
-        entry.tries += 1
-        entry.save(update_fields=["tries"])
-        return entry if check_password(code, entry.code_hash) else None
+        if entry and not entry.used and entry.tries < CODE_TRIES:
+            entry.tries += 1
+            entry.save(update_fields=["tries"])
+            if check_password(code, entry.code_hash):
+                return entry.user
+    user = User.objects.filter(phone=phone, is_active=True, totp_on=True).first()
+    if user is None:
+        return None
+    # Few tries a day, because these codes alone open the account.
+    key = f"totp-tries:{user.pk}"
+    cache.add(key, 0, 24 * 3600)
+    try:
+        tries = cache.incr(key)
+    except ValueError:
+        return None  # expired in between: try again
+    if tries > TOTP_TRIES_PER_DAY or not check_totp(user, code):
+        return None
+    cache.delete(key)
+    return user
+
+
+# --- Authenticator app (RFC 6238: SHA-1, 6 digits, 30 seconds, as every such app expects) ---
+
+TOTP_TRIES_PER_DAY = 10
+
+
+def new_totp_secret():
+    return base64.b32encode(secrets.token_bytes(20)).decode()
+
+
+def totp(secret, step):
+    digest = hmac.new(base64.b32decode(secret), struct.pack(">Q", step), hashlib.sha1).digest()
+    at = digest[-1] & 15
+    return f"{(struct.unpack('>I', digest[at:at + 4])[0] & 0x7FFFFFFF) % 10**6:06d}"
+
+
+def check_totp(user, code):
+    """Allows a clock that is half a minute off. The same code never works twice."""
+    now = int(time.time()) // 30
+    for step in (now - 1, now, now + 1):
+        if hmac.compare_digest(totp(user.totp_secret, step).encode(), code.encode()):
+            # The database decides, so two requests at once cannot both win.
+            return bool(User.objects.filter(pk=user.pk, totp_last__lt=step).update(totp_last=step))
+    return False
+
+
+def totp_link(user):
+    label = urllib.parse.quote(f"Chalak:{user.phone}")
+    return f"otpauth://totp/{label}?secret={user.totp_secret}&issuer=Chalak"
 
 
 def set_password(user, password):

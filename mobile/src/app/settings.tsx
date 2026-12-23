@@ -1,21 +1,30 @@
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Image, Linking, Platform, ScrollView, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
-import { Button, Choice, Field, Notice, PasswordField, Section, Text, Toggle, color, confirm, errorText, styles } from '@/components/ui';
+import { IdentityTag } from '@/components/identity';
+import { Button, Choice, Field, Notice, PasswordField, Section, Text, Toggle, confirm, errorText, useStyles } from '@/components/ui';
 import { api, setUser, startSession, useSession } from '@/lib/api';
 import { setLang, useLang, useT } from '@/lib/i18n';
 import { canLock, setLock, useLock } from '@/lib/lock';
-import { cache, signOut } from '@/lib/queries';
+import { cache, signOut, useIdentity } from '@/lib/queries';
 import { useDuty } from '@/lib/tracking';
 import type { Lang, User } from '@/lib/types';
+import { setMode, useColors, useMode, type Mode } from '@/lib/theme';
+import { askBrowser, canAskBrowser } from '@/lib/toasts';
 
 export default function Settings() {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const user = useSession((s) => s.user);
   const lang = useLang((s) => s.lang);
   const duty = useDuty((s) => s.duty);
   const [busy, setBusy] = useState(false);
+  const mode = useMode((s) => s.mode);
+  const [ask, setAsk] = useState(canAskBrowser);
   const lock = useLock((s) => s.enabled);
   const [lockable, setLockable] = useState(false);
   useEffect(() => void canLock().then(setLockable), []);
@@ -40,17 +49,51 @@ export default function Settings() {
         <Text tint={color.soft}>{`${tr(`settings.role.${user.role}`)}, ${user.company_name}`}</Text>
         <Text tint={color.soft}>{user.phone}</Text>
       </View>
+      {user.role === 'driver' && <MyIdentity />}
+      <Section title={tr('theme.title')}>
+        <Choice<Mode> value={mode} onChange={setMode} options={[{ value: 'auto', label: tr('theme.auto') }, { value: 'light', label: tr('theme.light') }, { value: 'dark', label: tr('theme.dark') }]} />
+      </Section>
+      {ask && <Button kind="plain" icon="bell-ring-outline" label={tr('settings.browser')} onPress={() => void askBrowser().then(() => setAsk(false))} />}
       <Section title={tr('settings.language')}>
         <Choice<Lang> value={lang} onChange={(l) => void change(l)} options={[{ value: 'en', label: 'English' }, { value: 'ne', label: 'नेपाली' }]} />
       </Section>
       {lockable && <Toggle label={tr('lock.setting')} value={lock} onChange={(v) => void setLock(v, tr('lock.reason'))} />}
+      {user.role === 'dispatcher' && <RequireIdentity />}
       {user.role === 'dispatcher' && <CompanyPhone />}
+      <Authenticator />
       <ChangePassword />
       <Button
         kind="danger" label={tr('settings.signOut')} busy={busy}
         onPress={() => (duty ? confirm(tr('settings.signOutDuty'), 'settings.signOut', leave) : leave())}
       />
     </ScrollView>
+  );
+}
+
+function MyIdentity() {
+  const tr = useT();
+  const state = useIdentity().data?.state;
+  return (
+    <Section title={tr('id.title')}>
+      {state && <IdentityTag state={state} />}
+      <Button kind="plain" icon="shield-account-outline" label={tr('id.title')} onPress={() => router.push('/identity')} />
+    </Section>
+  );
+}
+
+function RequireIdentity() {
+  const tr = useT();
+  const save = useSave();
+  const company = useQuery({ queryKey: ['company'], queryFn: () => api<{ require_verification: boolean }>('/api/company/') });
+  if (!company.data) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <Toggle
+        label={tr('id.require')} value={company.data.require_verification}
+        onChange={(v) => void save.run(async () => void cache.setQueryData(['company'], await api('/api/company/', { method: 'PATCH', body: { require_verification: v } })))}
+      />
+      {!!save.error && <Notice tone="bad" text={errorText(save.error)} />}
+    </View>
   );
 }
 
@@ -77,6 +120,53 @@ function CompanyPhone() {
       />
       {done && <Notice text={tr('account.saved')} />}
       <Button kind="plain" label={tr('common.save')} busy={save.busy} onPress={go} />
+    </Section>
+  );
+}
+
+/** Links an authenticator app, so a forgotten password can be reset without anyone's help. */
+function Authenticator() {
+  const tr = useT();
+  const save = useSave();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [link, setLink] = useState<{ secret: string; link: string; qr: string } | null>(null);
+  const [code, setCode] = useState('');
+  const q = useQuery({ queryKey: ['authenticator'], queryFn: () => api<{ on: boolean }>('/api/auth/authenticator/') });
+  if (!q.data) return null;
+  const on = q.data.on;
+  const done = (x: { on: boolean }) => {
+    cache.setQueryData(['authenticator'], x);
+    setOpen(false);
+    setLink(null);
+    setPassword('');
+    setCode('');
+  };
+  const start = () => save.run(async () => setLink(await api('/api/auth/authenticator/', { method: 'POST', body: { password } })));
+  const confirmCode = () => save.run(async () => done(await api('/api/auth/authenticator/', { method: 'PUT', body: { code: code.replace(/\s/g, '') } })));
+  const off = () => save.run(async () => done(await api('/api/auth/authenticator/', { method: 'DELETE', body: { password } })));
+  return (
+    <Section title={tr('totp.title')}>
+      <Text>{tr(on ? 'totp.on' : 'totp.why')}</Text>
+      {link ? (
+        <>
+          <Text>{tr('totp.scan')}</Text>
+          <Image source={{ uri: link.qr }} accessibilityLabel={tr('totp.scan')} resizeMode="contain" style={{ width: 220, height: 220, borderRadius: 12, backgroundColor: '#FFFFFF' }} />
+          {Platform.OS !== 'web' && <Button kind="plain" icon="open-in-new" label={tr('totp.open')} onPress={() => void Linking.openURL(link.link).catch(() => undefined)} />}
+          <Text size="small">{tr('totp.key')}</Text>
+          <Text weight={600} selectable>{link.secret.replace(/(.{4})(?=.)/g, '$1 ')}</Text>
+          <Field label={tr('totp.code')} value={code} onChangeText={setCode} error={save.field('code')} keyboardType="number-pad" maxLength={7} />
+          <Button label={tr('totp.confirm')} busy={save.busy} disabled={code.replace(/\s/g, '').length !== 6} onPress={confirmCode} />
+        </>
+      ) : open ? (
+        <>
+          <PasswordField label={tr('account.old')} value={password} onChangeText={setPassword} error={save.field('password')} autoComplete="current-password" />
+          <Button kind={on ? 'danger' : 'main'} label={tr(on ? 'totp.off' : 'totp.next')} busy={save.busy} disabled={!password} onPress={on ? off : start} />
+        </>
+      ) : (
+        <Button kind="plain" icon="cellphone-key" label={tr(on ? 'totp.off' : 'totp.start')} onPress={() => setOpen(true)} />
+      )}
+      {!!save.error && !save.field('password') && !save.field('code') && <Notice tone="bad" text={errorText(save.error)} />}
     </Section>
   );
 }

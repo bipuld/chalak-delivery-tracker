@@ -1,37 +1,26 @@
-import { useMemo, useState } from 'react';
-import { FlatList, Linking, Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { FlatList, Pressable, View } from 'react-native';
 
-import { Map } from '@/components/Map';
-import type { Marker } from '@/components/mapPage';
-import { Blank, Button, Notice, Plate, Text, color } from '@/components/ui';
+import { FleetMap } from '@/components/FleetMap';
+import { Blank, IconButton, Notice, Plate, Text } from '@/components/ui';
 import { clock, digits, distance, useT } from '@/lib/i18n';
-import { useDeliveries, useLiveDrivers } from '@/lib/queries';
+import { useLiveDrivers } from '@/lib/queries';
 import type { LiveDriver } from '@/lib/types';
 import { router } from 'expo-router';
 import { useConnected } from '@/lib/live';
+import { startCall } from '@/lib/calls';
 import { useWide } from '@/lib/wide';
+import { useColors } from '@/lib/theme';
 
 export default function LiveMap() {
+  const color = useColors();
   const tr = useT();
   const connected = useConnected();
   const wide = useWide();
   const live = useLiveDrivers(connected);
-  const open = useDeliveries('open', '');
   const [chosen, setChosen] = useState<number | null>(null);
   const [fit, setFit] = useState(0);
   const drivers = live.data;
-  const deliveries = open.data;
-
-  const markers = useMemo<Marker[]>(() => {
-    const out: Marker[] = [];
-    for (const d of deliveries?.pages.flatMap((p) => p.results) ?? [])
-      if (d.lat != null && d.lng != null && (chosen == null || d.driver === chosen))
-        out.push({ id: `d${d.id}`, lat: d.lat, lng: d.lng, look: d.status === 'pending' ? 'faded' : 'delivery' });
-    for (const d of drivers ?? [])
-      if (d.lat != null && d.lng != null)
-        out.push({ id: `v${d.driver}`, lat: d.lat, lng: d.lng, look: 'driver', label: d.driver_name.split(' ')[0], selected: d.driver === chosen });
-    return out;
-  }, [drivers, deliveries, chosen]);
 
   const choose = (id: number) => {
     setChosen(id === chosen ? null : id);
@@ -41,18 +30,12 @@ export default function LiveMap() {
   return (
     <View style={{ flex: 1, flexDirection: wide ? 'row-reverse' : 'column' }}>
       <View style={{ flex: 1 }}>
-        <Map
-          label={tr('nav.map')} markers={markers}
-          fitKey={`${fit}-${markers.length > 0}`}
-          onMarker={(id) =>
-            id[0] === 'v' ? choose(Number(id.slice(1))) : router.push({ pathname: '/delivery/[id]', params: { id: id.slice(1) } })
-          }
-        />
+        <FleetMap chosen={chosen} fit={fit} onDriver={choose} />
         {!connected && !live.isPending && (
           <View style={{ position: 'absolute', top: 10, left: 12, right: 12 }}><Notice text={tr('map.reconnecting')} /></View>
         )}
       </View>
-      <View style={[{ backgroundColor: color.white }, wide ? { width: 340 } : { maxHeight: '46%' }]}>
+      <View style={[{ backgroundColor: color.card }, wide ? { width: 340 } : { maxHeight: '46%' }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, minHeight: 52 }}>
           <Text size="big" weight={600}>{tr('map.onDuty', { n: drivers?.length ?? 0 })}</Text>
           {chosen != null && (
@@ -72,6 +55,7 @@ export default function LiveMap() {
 }
 
 function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: () => void }) {
+  const color = useColors();
   const tr = useT();
   const speed = Math.round((d.speed ?? 0) * 3.6);
   const fresh = d.at && Date.now() - Date.parse(d.at) < 120000;
@@ -83,7 +67,7 @@ function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: ()
         ? tr('map.stopped')
         : `${digits(String(speed))} km/h`;
   return (
-    <View style={{ borderTopWidth: 1, borderColor: color.line, backgroundColor: on ? color.goldPale : color.white }}>
+    <View style={{ borderTopWidth: 1, borderColor: color.line, backgroundColor: on ? color.lanePale : color.card }}>
       <Pressable
         onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 }}
@@ -97,7 +81,9 @@ function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: ()
       {on && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12 }}>
           <Text size="small" style={{ flex: 1 }}>{tr('map.kmToday', { km: distance(d.distance_m) })}</Text>
-          <Button kind="plain" icon="phone" label={tr('map.call')} onPress={() => void Linking.openURL(`tel:${d.phone}`)} style={{ minHeight: 44 }} />
+          <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: String(d.driver) } })} />
+          <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(d.driver, false)} />
+          <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(d.driver, true)} />
         </View>
       )}
     </View>

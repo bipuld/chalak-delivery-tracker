@@ -6,11 +6,13 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.bipul.chalak",
-      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.bipul.chalak",
@@ -20,14 +22,28 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#1B2126",
+        "backgroundColor": "#00573E",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
-    "web": { "favicon": "./assets/favicon.png", "bundler": "metro", "output": "single" },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
     "plugins": [
-      ["expo-router", { "asyncRoutes": false }],
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
       "expo-secure-store",
       "expo-sqlite",
       "expo-sharing",
@@ -35,7 +51,11 @@
       "expo-font",
       [
         "expo-splash-screen",
-        { "image": "./assets/splash-icon.png", "imageWidth": 160, "backgroundColor": "#1B2126" }
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#00573E"
+        }
       ],
       [
         "expo-location",
@@ -46,9 +66,35 @@
           "isAndroidForegroundServiceEnabled": true
         }
       ],
-      ["expo-image-picker", { "cameraPermission": "Chalak takes a photo of the delivered parcel as proof.", "microphonePermission": false, "photosPermission": false }],
-      ["expo-local-authentication", { "faceIDPermission": "Chalak can use Face ID to unlock the app." }],
-      ["expo-notifications", { "icon": "./assets/android-icon-monochrome.png", "color": "#F0A202", "defaultChannel": "deliveries" }]
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Chalak uses the camera for delivery photos, your identity check and video calls.",
+          "microphonePermission": "Chalak uses the microphone when you call your dispatcher or driver.",
+          "photosPermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Chalak can use Face ID to unlock the app."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#00694B",
+          "defaultChannel": "deliveries"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Chalak uses the microphone when you call your dispatcher or driver.",
+          "enableBackgroundPlayback": false
+        }
+      ]
     ]
   }
 }

@@ -4,14 +4,16 @@ import { WebView } from 'react-native-webview';
 
 import { API_URL } from '@/lib/config';
 import { MAP_PAGE, toScript, type MapMessage, type MapProps } from './mapPage';
+import { useColors } from '@/lib/theme';
 
 // The base address gives map tiles a referrer, which OpenStreetMap asks for.
 const source = { html: MAP_PAGE, baseUrl: API_URL };
 
 export function Map({ markers, path, fitKey, onMarker, onPress, label }: MapProps) {
+  const { dark, map } = useColors();
   const view = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
-  const state = toScript({ markers, path, fitKey });
+  const state = toScript({ markers, path, fitKey, dark });
 
   useEffect(() => {
     if (ready) view.current?.injectJavaScript(`apply(${state});true;`);
@@ -20,7 +22,7 @@ export function Map({ markers, path, fitKey, onMarker, onPress, label }: MapProp
   return (
     <View style={{ flex: 1 }} accessible accessibilityLabel={label}>
       <WebView<object>
-        ref={view} source={source} originWhitelist={['*']} style={{ backgroundColor: '#E6EAEC' }}
+        ref={view} source={source} originWhitelist={['*']} style={{ backgroundColor: map }}
         setSupportMultipleWindows={false} scrollEnabled={false} overScrollMode="never"
         onMessage={(e) => {
           const m: MapMessage = JSON.parse(e.nativeEvent.data);

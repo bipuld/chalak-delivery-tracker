@@ -3,14 +3,19 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Field, Notice, PasswordField, Text, color, errorText, styles } from '@/components/ui';
+import { Button, Field, Notice, PasswordField, Text, errorText, useStyles } from '@/components/ui';
 import { ApiError, api, startSession } from '@/lib/api';
 import { setLang, useLang, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
+import { useColors } from '@/lib/theme';
+import { useWide } from '@/lib/wide';
 
 export default function Login() {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const lang = useLang((s) => s.lang);
+  const wide = useWide();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,21 +37,25 @@ export default function Login() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: color.ink }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.sign }}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-          <View style={{ padding: 24, paddingTop: 20, gap: 4, flexGrow: 1 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, flexDirection: wide ? 'row' : 'column' }}>
+          <View style={{ padding: wide ? 48 : 24, paddingTop: 20, gap: 4, flexGrow: 1, flexBasis: wide ? '50%' : undefined }}>
             <Pressable
               accessibilityRole="button" onPress={() => setLang(lang === 'en' ? 'ne' : 'en')}
               style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}
             >
-              <Text tint={color.white} weight={600}>{lang === 'en' ? 'नेपाली' : 'English'}</Text>
+              <Text tint={color.onSign} weight={600}>{lang === 'en' ? 'नेपाली' : 'English'}</Text>
             </Pressable>
             <View style={{ flexGrow: 1, minHeight: 40 }} />
-            <Text weight={700} tint={color.gold} style={{ fontSize: 52, lineHeight: 72 }}>{lang === 'ne' ? 'चालक' : 'Chalak'}</Text>
-            <Text size="big" tint={color.white}>{tr('app.tagline')}</Text>
+            <View style={{ borderWidth: 3, borderColor: color.onSign, borderRadius: 22, padding: wide ? 32 : 22, gap: 8 }}>
+              <Text weight={800} tint={color.onSign} style={{ fontSize: wide ? 84 : 54, lineHeight: wide ? 108 : 74 }}>{lang === 'ne' ? 'चालक' : 'Chalak'}</Text>
+              <View style={{ height: 6, width: 72, borderRadius: 3, backgroundColor: color.lane }} />
+              <Text size="big" weight={600} tint={color.onSign}>{tr('app.tagline')}</Text>
+            </View>
+            {wide && <View style={{ flexGrow: 1 }} />}
           </View>
-          <View style={{ backgroundColor: color.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>
+          <View style={{ backgroundColor: color.page, borderTopLeftRadius: wide ? 0 : 24, borderTopRightRadius: wide ? 0 : 24, flexBasis: wide ? '50%' : undefined, justifyContent: 'center' }}>
             <View style={[styles.page, { gap: 16, maxWidth: 480 }]}>
               <Field
                 label={tr('login.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad"

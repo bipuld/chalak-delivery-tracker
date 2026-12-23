@@ -4,14 +4,17 @@ import { Pressable, View } from 'react-native';
 
 import { Form, useSave } from './Form';
 import { Map } from './Map';
-import { Button, Choice, Field, Notice, Text, Toggle, color, errorText, styles } from './ui';
+import { Button, Choice, Field, Notice, Text, Toggle, errorText, useStyles } from './ui';
 import { ApiError, api } from '@/lib/api';
 import { day, isoDay, useT } from '@/lib/i18n';
 import { cache, useAI, useCustomers, useDrivers } from '@/lib/queries';
 import type { Delivery, MessageDraft } from '@/lib/types';
+import { useColors } from '@/lib/theme';
 
 /** Makes a new delivery, or changes `old`. */
 export function DeliveryForm({ old }: { old?: Delivery }) {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const save = useSave();
   const drivers = useDrivers();

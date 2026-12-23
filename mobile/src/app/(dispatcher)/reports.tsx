@@ -2,15 +2,18 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
-import { Blank, Button, Choice, Notice, Section, Text, color, errorText, styles } from '@/components/ui';
+import { Blank, Button, Choice, Notice, Section, Text, errorText, useStyles } from '@/components/ui';
 import { request } from '@/lib/api';
 import { shareCsv } from '@/lib/exportCsv';
 import { digits, distance, isoDay, money, useLang, useT } from '@/lib/i18n';
 import { useReport } from '@/lib/queries';
 import { useWide } from '@/lib/wide';
 import type { Report } from '@/lib/types';
+import { useColors } from '@/lib/theme';
 
 export default function Reports() {
+  const color = useColors();
+  const styles = useStyles();
   const tr = useT();
   const [days, setDays] = useState(7);
   const from = isoDay(days - 1);
@@ -43,7 +46,7 @@ export default function Reports() {
             {data.totals.delivered + data.totals.failed ? <Days days={data.days} /> : <Text tint={color.soft}>{tr('report.none')}</Text>}
           </Section>
           <Section title={tr('report.byDriver')}>
-            <View style={{ backgroundColor: color.white, borderRadius: 12 }}>
+            <View style={{ backgroundColor: color.card, borderRadius: 12 }}>
               {data.drivers.map((d) => (
                 <View key={d.id} style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 2, borderBottomWidth: 1, borderColor: color.line }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
@@ -69,6 +72,7 @@ export default function Reports() {
 }
 
 function Total({ label, value }: { label: string; value: string }) {
+  const color = useColors();
   return (
     <View style={{ width: useWide() ? '25%' : '50%', paddingRight: 12 }}>
       <Text size="title" weight={700}>{value}</Text>
@@ -80,6 +84,7 @@ function Total({ label, value }: { label: string; value: string }) {
 const HEIGHT = 130;
 
 function Days({ days }: { days: Report['days'] }) {
+  const color = useColors();
   const tr = useT();
   const lang = useLang((s) => s.lang);
   const top = Math.max(1, ...days.map((d) => d.delivered + d.failed));
@@ -90,9 +95,9 @@ function Days({ days }: { days: Report['days'] }) {
     return date.toLocaleDateString(lang === 'ne' ? 'ne-NP' : 'en-GB', few ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
   };
   return (
-    <View style={{ backgroundColor: color.white, borderRadius: 12, padding: 16, gap: 12 }}>
+    <View style={{ backgroundColor: color.card, borderRadius: 12, padding: 16, gap: 12 }}>
       <View style={{ flexDirection: 'row', gap: 16 }}>
-        <Legend tint={color.ink} text={tr('report.delivered')} />
+        <Legend tint={color.main} text={tr('report.delivered')} />
         <Legend tint={color.red} text={tr('report.failed')} />
       </View>
       <View style={{ flexDirection: 'row', gap: few ? 10 : 2 }}>
@@ -106,9 +111,9 @@ function Days({ days }: { days: Report['days'] }) {
                 <Text size="small" weight={600} style={{ textAlign: 'center' }}>{digits(String(d.delivered + d.failed))}</Text>
               )}
               {d.failed > 0 && <View style={{ height: (d.failed / top) * HEIGHT, backgroundColor: color.red, borderRadius: 2 }} />}
-              {d.delivered > 0 && <View style={{ height: (d.delivered / top) * HEIGHT, backgroundColor: color.ink, borderRadius: 2 }} />}
+              {d.delivered > 0 && <View style={{ height: (d.delivered / top) * HEIGHT, backgroundColor: color.main, borderRadius: 2 }} />}
             </View>
-            <View style={{ borderTopWidth: 1, borderColor: '#AEB7BE', height: 24, alignItems: 'center' }}>
+            <View style={{ borderTopWidth: 1, borderColor: color.edge, height: 24, alignItems: 'center' }}>
               {i % every === 0 && (
                 <Text numberOfLines={1} tint={color.soft} style={{ fontSize: 12, lineHeight: 22, width: 60, textAlign: 'center' }}>{label(d.day)}</Text>
               )}

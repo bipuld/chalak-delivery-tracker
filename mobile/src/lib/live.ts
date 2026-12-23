@@ -1,26 +1,34 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
+import { create } from 'zustand';
 
-import { api } from './api';
+import { api, currentUser } from './api';
+import { checkRinging, onCall } from './calls';
+import { open as openChat, place } from './chat';
 import { API_URL } from './config';
-import type { LiveDriver } from './types';
+import { toast } from './toasts';
+import type { Call, ChatMessage, LiveDriver } from './types';
 
 type Message =
   | { type: 'location'; driver: number; lat: number; lng: number; speed: number | null; at: string; distance_m: number }
   | { type: 'trip'; driver: number; active: boolean }
-  | { type: 'delivery'; id: number };
+  | { type: 'delivery'; id: number }
+  | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null }
+  | { type: 'message'; message: ChatMessage; thread_name: string }
+  | { type: 'call'; call: Call };
 
-/** Whether the live link is up, for every dispatcher screen. */
-export const Connected = createContext(false);
-export const useConnected = () => useContext(Connected);
+const useLink = create<{ connected: boolean }>(() => ({ connected: false }));
+const setConnected = (connected: boolean) => useLink.setState({ connected });
+export const useConnected = () => useLink((s) => s.connected);
 
-/** Keeps the dispatcher's screens up to date. Returns whether the live link is up. */
-export function useLive() {
+/** Keeps this app up to date while someone is signed in: once, at the top of the app. */
+export function useLive(signedIn: boolean) {
   const cache = useQueryClient();
-  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
+    if (!signedIn) return;
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait = 1000;
@@ -45,6 +53,7 @@ export function useLive() {
           wait = 1000;
           setConnected(true);
           void cache.invalidateQueries(); // catch up on what was missed
+          void checkRinging();
         };
         ws.onmessage = (e) => handle(JSON.parse(e.data));
         ws.onclose = () => {
@@ -58,6 +67,9 @@ export function useLive() {
     }
 
     function handle(m: Message) {
+      if (m.type === 'call') return onCall(m.call);
+      if (m.type === 'message') return onMessage(m.message, m.thread_name);
+      if (m.type === 'notice') return onNotice(m);
       if (m.type === 'location') {
         const known = cache.getQueryData<LiveDriver[]>(['live'])?.some((d) => d.driver === m.driver);
         if (!known) return void cache.invalidateQueries({ queryKey: ['live'] });
@@ -76,6 +88,26 @@ export function useLive() {
         for (const key of ['deliveries', 'delivery', 'notices', 'report', 'overview', 'cash'])
           void cache.invalidateQueries({ queryKey: [key] });
       }
+    }
+
+    function onMessage(message: ChatMessage, name: string) {
+      const me = currentUser();
+      place(message);
+      void cache.invalidateQueries({ queryKey: ['threads'] });
+      if (message.sender === me?.id || openChat.driver === message.driver) return;
+      toast(me?.role === 'driver' ? message.sender_name : name, message.text, () =>
+        me?.role === 'driver' ? router.push('/messages') : router.push({ pathname: '/chat/[id]', params: { id: String(message.driver) } }),
+      );
+    }
+
+    function onNotice(n: Extract<Message, { type: 'notice' }>) {
+      for (const key of ['notices', 'mine', 'deliveries', 'delivery', 'drivers', 'identity', 'calls']) void cache.invalidateQueries({ queryKey: [key] });
+      toast(n.title, n.body, () => {
+        if (n.delivery) router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } });
+        else if (n.kind === 'identity_new' || n.kind === 'reset_ask') router.push('/team');
+        else if (n.kind.startsWith('identity')) router.push('/identity');
+        else router.push('/messages');
+      });
     }
 
     function close() {
@@ -101,7 +133,5 @@ export function useLive() {
       sub.remove();
       close();
     };
-  }, [cache]);
-
-  return connected;
+  }, [cache, signedIn]);
 }

@@ -244,11 +244,16 @@ stateDiagram-v2
 | Who | Is told when |
 |---|---|
 | Driver | A delivery is assigned, moved to someone else, or cancelled |
-| Dispatcher | A delivery is delivered or failed |
+| Dispatcher | A delivery is delivered or failed, or a driver sent identity documents |
+| Both | A new message or a missed call |
+
+While the app is open, news appears at once as a card with a sound. In a browser, switch on **Show notifications in this browser** in Settings to see it from other tabs.
 
 ## 15. Change language
 
 1. Tap the gear, then **English** or **नेपाली**.
+
+For day or night colours, tap the sun or moon at the top, or choose in Settings.
 
 **Result:** the whole app, its numbers and future notifications change at once. The sign-in screen and the customer's page have their own language button.
 
@@ -329,13 +334,38 @@ After delivery, the tracking link asks for one to five stars and a comment. The 
 ## 25. Reset a forgotten password
 
 1. Tap **Forgot password?** and enter the phone number.
-2. Type the code from the SMS and a new password.
+2. **Driver:** the office gets a notice. The dispatcher opens **Team**, the driver, **Make a code for this driver**, and tells the driver the code.
+3. **Anyone with an authenticator app** (set up once in Settings): type the code from that app.
+4. Type the code and a new password.
 
-**Needs:** an SMS service on the server. Without one, a dispatcher sets a new password for a driver in **Team**, and an administrator does it for a dispatcher in the control panel.
+No SMS service is needed. If one is set up on the server, the code comes by SMS instead. A dispatcher without an authenticator app gets a new password from the administrator in the control panel, so dispatchers should set one up on the first day.
 
 ## 26. Run the whole system
 
 The administrator signs in at `/admin/` and sees every company: people, deliveries, trips, cash and notifications, with search, filters and CSV export. Give this access only to people who run the service.
+
+## 27. Send a message
+
+Driver and office each have one conversation, seen by every dispatcher of the company.
+
+1. **Driver:** open **Messages** and write. **Dispatcher:** open **Messages** and choose the driver.
+2. A message that could not be sent stays in the list. Tap it to try again.
+
+## 28. Call over the internet
+
+1. Tap the phone or camera next to the driver's name (drivers: next to the company's name).
+2. The other side rings for 45 seconds. If a driver calls, every dispatcher rings and the first to answer gets the call.
+3. During the call: microphone, camera, switch camera, end.
+
+**Result:** a voice or video call without phone charges. It goes straight between the two and is never recorded. Missed calls appear in the notifications.
+
+## 29. Verify who is driving
+
+1. **Driver:** Settings, **Identity check**. Take photos of the face, the driving licence and citizenship or national ID, enter the licence's last day, and send.
+2. **Dispatcher:** open **Team** and tap the state next to the driver. Compare the photos, then accept or send back with a reason.
+3. To make this a rule, switch on **Drivers must be verified to start duty** in Settings.
+
+**Result:** the driver is told at once. A new photo needs a new check. The check is made by a person: Chalak does not ask any government register. Delete the photos when you no longer need them; the result is kept.
 
 ---
 
@@ -350,7 +380,8 @@ Sign in as dispatcher `9800000000` in a browser and as driver `9800000001` on a 
 5. **Driver:** turn on flight mode, tap **Mark delivered** and **Delivered**. The update waits on the phone.
 6. **Driver:** turn flight mode off. The dispatcher sees "Delivered" and gets a notification.
 7. **Dispatcher:** open **Reports**. Rs 500 has been added.
-8. Switch the language to **नेपाली**.
+8. **Driver:** send a message, then call the office.
+9. Switch the language to **नेपाली**.
 
 ## Not included yet
 

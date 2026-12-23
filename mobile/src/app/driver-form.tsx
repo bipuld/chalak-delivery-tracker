@@ -1,10 +1,11 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { Form, useSave } from '@/components/Form';
-import { Field, Toggle } from '@/components/ui';
+import { Button, Field, Notice, Section, Text, Toggle, errorText } from '@/components/ui';
 import { api } from '@/lib/api';
-import { useT } from '@/lib/i18n';
+import { digits, useT } from '@/lib/i18n';
 import { cache, useDrivers } from '@/lib/queries';
 import type { Driver } from '@/lib/types';
 
@@ -42,7 +43,29 @@ function Inner({ driver }: { driver?: Driver }) {
         label={tr(driver ? 'team.newPassword' : 'team.password')} value={password} onChangeText={setPassword} error={save.field('password')}
         hint={tr(driver ? 'team.passwordKeep' : 'register.hint')} autoCapitalize="none" autoCorrect={false} autoComplete="off"
       />
+      {driver?.is_active && <ResetCode id={driver.id} name={driver.name} />}
       {driver && <Toggle label={tr('team.active')} value={active} onChange={setActive} />}
     </Form>
+  );
+}
+
+/** For a driver who forgot the password: read this code to them, face to face or in a call you made. */
+function ResetCode({ id, name }: { id: number; name: string }) {
+  const tr = useT();
+  const save = useSave();
+  const [code, setCode] = useState('');
+  const go = () => save.run(async () => setCode((await api<{ code: string }>(`/api/drivers/${id}/reset-code/`, { method: 'POST' })).code));
+  return (
+    <Section title={tr('forgot.title')}>
+      {code ? (
+        <View style={{ gap: 6 }}>
+          <Text weight={800} selectable style={{ fontSize: 40, lineHeight: 54, letterSpacing: 6 }}>{digits(code)}</Text>
+          <Text>{tr('forgot.tell', { name })}</Text>
+        </View>
+      ) : (
+        <Button kind="plain" icon="lock-reset" label={tr('forgot.make')} busy={save.busy} onPress={go} />
+      )}
+      {!!save.error && <Notice tone="bad" text={errorText(save.error)} />}
+    </Section>
   );
 }

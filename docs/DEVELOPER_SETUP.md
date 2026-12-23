@@ -151,8 +151,10 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 | `PUSH_ENABLED` | `0` | `1` to send push notifications |
 | `ANTHROPIC_API_KEY` | none | Switches on reading customer messages. See [AI features](AI.md) |
 | `AI_MODEL` | `claude-haiku-5-5` | Model that reads the messages |
-| `SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM` | none | Password reset codes by SMS. With `DEBUG=1` the code is printed in the backend window instead |
+| `SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM` | none | Optional: password reset codes by SMS. Without them the office or an authenticator app gives the code |
 | `ADMIN_PHONE`, `ADMIN_PASSWORD` | none | First control panel account, in Docker |
+| `STUN_URL` | Google's public server | Helps two phones find each other for a call |
+| `TURN_URL`, `TURN_SECRET` | none | Passes calls on when networks block a direct path. See [Deploy](DEPLOY.md) |
 | `TIME_ZONE` | `Asia/Kathmandu` | Decides where each day starts in reports |
 | `MAP_TILE_URL` | OpenStreetMap | Map tiles for the customer page |
 
@@ -196,7 +198,14 @@ In Windows Command Prompt, write each command on one line and use `\"` inside th
 | `POST /api/sync/` | driver | Everything a driver does, in batches |
 | `GET /api/trips/`, `/api/trips/{id}/points/` | everyone (drivers see their own) | Trips and routes |
 | `GET /api/live/` | dispatcher | Current positions |
-| `POST /api/live/ticket/`, then `/ws/live/?ticket=` | dispatcher | Live updates |
+| `POST /api/live/ticket/`, then `/ws/live/?ticket=` | everyone | Live updates, messages, notices and ringing |
+| `GET /api/threads/`, `GET, POST /api/threads/{driver}/` | dispatcher, own driver | Messages |
+| `GET, POST /api/calls/`, `POST /api/calls/{id}/answer/`, `decline/`, `end/`, `setup/` | dispatcher, own driver | Voice and video calls |
+| `GET, PUT, POST /api/identity/` | driver | Own identity documents |
+| `GET, POST, DELETE /api/identity/{driver}/` | dispatcher | Check a driver's documents |
+| `GET, POST, PUT, DELETE /api/auth/authenticator/` | everyone | Authenticator app for password reset |
+| `POST /api/drivers/{id}/reset-code/` | dispatcher | A code for a driver who forgot the password |
+| `GET, PATCH /api/company/` | dispatcher | Company phone and rules |
 | `/api/notifications/` | everyone | Own notifications |
 | `GET /api/reports/`, `/api/reports/csv/` | dispatcher | Totals and spreadsheet |
 | `GET /api/ai/` | dispatcher | Which AI features are on, and how well the models did |
@@ -217,7 +226,8 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 | Change notification wording | `core/notify.py` |
 | Add a screen | A new file in `mobile/src/app/`, and `_layout.tsx` to say who may open it |
 | Change or add text | `mobile/src/lib/i18n.ts`, in both languages |
-| Change colours, buttons or fields | `mobile/src/components/ui.tsx` |
+| Change colours, for day and night | `mobile/src/lib/theme.ts` |
+| Change buttons or fields | `mobile/src/components/ui.tsx` |
 | Change how often positions are recorded | `startUpdates` in `mobile/src/lib/tracking.ts` |
 
 TypeScript reports an error if a text exists in English but not in Nepali.
@@ -257,6 +267,8 @@ Open a pull request on GitHub.
 | Too many sign-in attempts | Wait one minute |
 | Start again with clean data (SQLite) | Stop the server, delete `backend/db.sqlite3`, then `migrate`, `seed` and `train_models` |
 | Position stops when the screen is off | Expected in Expo Go. Make a development build |
+| Calls say a secure address is needed | Browsers give the microphone only to `https://` and `localhost`. On a phone, test calls against a server with HTTPS |
+| A call rings but never connects | One network blocks direct calls. Set up TURN, see [Deploy](DEPLOY.md) |
 | No push notifications | They need a development build, an EAS project and `PUSH_ENABLED=1`. The list in the app still works |
 
 Building for phones and preparing a server are covered in the [README](../README.md).

@@ -23,7 +23,8 @@ export async function registerPush() {
     const N = await import('expo-notifications');
     N.setNotificationHandler({
       handleNotification: async () => ({
-        shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false,
+        // While the app is open it shows its own card, which also knows what is on screen.
+        shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false,
       }),
     });
     if (Platform.OS === 'android')
@@ -51,8 +52,10 @@ export function listenForTaps(onArrive: () => void) {
   void import('expo-notifications').then((N) => {
     if (gone) return;
     const go = (r: { notification: { request: { content: { data?: Record<string, unknown> } } } } | null) => {
-      const id = r?.notification.request.content.data?.deliveryId;
-      if (typeof id === 'number') router.push({ pathname: '/delivery/[id]', params: { id: String(id) } });
+      const data = r?.notification.request.content.data;
+      if (typeof data?.deliveryId === 'number') router.push({ pathname: '/delivery/[id]', params: { id: String(data.deliveryId) } });
+      else if (data?.thread || data?.call) router.push('/messages');
+      else if (data) router.push('/notices');
     };
     go(N.getLastNotificationResponse());
     N.clearLastNotificationResponse();

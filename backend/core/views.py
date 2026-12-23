@@ -2,6 +2,7 @@ import csv
 from datetime import datetime, time, timedelta
 from itertools import groupby
 
+import segno
 from django.conf import settings
 from django.db import connection
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum
@@ -111,7 +112,7 @@ class AuthOptionsView(APIView):
 
 
 class ForgotView(APIView):
-    """Texts a code. The answer is the same whether or not the number has an account."""
+    """Texts a code, or asks the driver's office to give one. The answer is the same whether or not the number has an account."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -120,9 +121,7 @@ class ForgotView(APIView):
     @extend_schema(request=inline_serializer("Forgot", {"phone": serializers.CharField()}), responses={204: None})
     def post(self, request):
         phone = serializers.CharField(max_length=16).run_validation(request.data.get("phone"))
-        if not accounts.sms_ready():
-            return Response({"code": "not_set_up"}, status=503)
-        accounts.send_code(phone)
+        accounts.forgot(phone)
         return Response(status=204)
 
 
@@ -142,11 +141,70 @@ class ResetView(APIView):
         text = serializers.CharField(max_length=128)
         phone, code, password = (text.run_validation(request.data.get(k)) for k in ("phone", "code", "password"))
         check_password(password, phone=phone)  # before the code, so a weak password costs no try
-        entry = accounts.use_code(phone, code)
-        if entry is None:
+        user = accounts.use_code(phone, code)
+        if user is None:
             raise ValidationError({"code": ["This code is wrong or too old."]})
-        accounts.set_password(entry.user, password)
-        return signed_in(entry.user)
+        accounts.set_password(user, password)
+        return signed_in(user)
+
+
+class AuthenticatorView(APIView):
+    """Links an authenticator app, to reset a forgotten password with its codes."""
+
+    throttle_scope = "login"
+
+    def initial(self, request, *args, **kwargs):
+        if request.method == "GET":
+            self.throttle_scope = None
+        super().initial(request, *args, **kwargs)
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response({"on": request.user.totp_on})
+
+    @extend_schema(
+        request=inline_serializer("AuthenticatorStart", {"password": serializers.CharField()}),
+        responses=OpenApiTypes.OBJECT,
+    )
+    def post(self, request):
+        """A new secret. It counts only after a first code (PUT)."""
+        user = self.owner(request)
+        if user.totp_on:
+            return Response({"code": "already_on"}, status=409)
+        user.totp_secret, user.totp_last = accounts.new_totp_secret(), 0
+        user.save(update_fields=["totp_secret", "totp_last"])
+        link = accounts.totp_link(user)
+        return Response(
+            {"secret": user.totp_secret, "link": link, "qr": segno.make(link, error="m").png_data_uri(scale=6, border=4)}
+        )
+
+    @extend_schema(
+        request=inline_serializer("AuthenticatorCode", {"code": serializers.CharField()}), responses=OpenApiTypes.OBJECT
+    )
+    def put(self, request):
+        code = serializers.CharField(max_length=10).run_validation(request.data.get("code"))
+        if not request.user.totp_secret or not accounts.check_totp(request.user, code):
+            raise ValidationError({"code": ["This code is wrong or too old."]})
+        request.user.totp_on = True
+        request.user.save(update_fields=["totp_on"])
+        return Response({"on": True})
+
+    @extend_schema(
+        request=inline_serializer("AuthenticatorOff", {"password": serializers.CharField()}),
+        responses=OpenApiTypes.OBJECT,
+    )
+    def delete(self, request):
+        user = self.owner(request)
+        user.totp_secret, user.totp_on = "", False
+        user.save(update_fields=["totp_secret", "totp_on"])
+        return Response({"on": False})
+
+    @staticmethod
+    def owner(request):
+        password = serializers.CharField(max_length=128).run_validation(request.data.get("password"))
+        if not request.user.check_password(password):
+            raise ValidationError({"password": ["This is not your current password."]})
+        return request.user
 
 
 class ChangePasswordView(APIView):
@@ -168,6 +226,10 @@ class ChangePasswordView(APIView):
 
 class CompanyView(APIView):
     permission_classes = [IsDispatcher]
+
+    @extend_schema(responses=CompanySerializer)
+    def get(self, request):
+        return Response(CompanySerializer(request.user.company).data)
 
     @extend_schema(request=CompanySerializer, responses=CompanySerializer)
     def patch(self, request):
@@ -227,6 +289,15 @@ class DriverViewSet(
     serializer_class = DriverSerializer
     permission_classes = [IsDispatcher]
     pagination_class = None
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["post"], url_path="reset-code")
+    def reset_code(self, request, pk=None):
+        """A code to tell a driver who forgot the password. Shown once, good for ten minutes."""
+        driver = self.get_object()
+        if not driver.is_active:
+            raise ValidationError({"detail": "This driver cannot sign in."})
+        return Response({"code": accounts.new_code(driver), "minutes": accounts.CODE_MINUTES})
 
 
 class VehicleViewSet(
@@ -411,7 +482,7 @@ class LiveView(APIView):
 
 
 class LiveTicketView(APIView):
-    permission_classes = [IsDispatcher]
+    permission_classes = [IsMember]
 
     @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):

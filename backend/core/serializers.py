@@ -24,10 +24,12 @@ class UserSerializer(serializers.ModelSerializer):
     company_name = serializers.CharField(source="company.name", read_only=True, default="")
     company_phone = serializers.CharField(source="company.phone", read_only=True, default="")
 
+    must_verify = serializers.BooleanField(source="company.require_verification", read_only=True, default=False)
+
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "role", "language", "company_name", "company_phone"]
-        read_only_fields = ["phone", "role"]
+        fields = ["id", "name", "phone", "role", "language", "company_name", "company_phone", "identity", "must_verify"]
+        read_only_fields = ["phone", "role", "identity"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -53,7 +55,8 @@ class DriverSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "password", "language", "is_active"]
+        fields = ["id", "name", "phone", "password", "language", "is_active", "identity", "licence_expires"]
+        read_only_fields = ["identity", "licence_expires"]
 
     def validate(self, data):
         if not self.instance and not data.get("password"):
@@ -221,18 +224,23 @@ class StatusOp(serializers.Serializer):
     lng = serializers.FloatField(min_value=-180, max_value=180, allow_null=True, default=None)
 
 
+def jpeg(text):
+    """Bytes of a base64 JPEG."""
+    try:
+        data = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        raise serializers.ValidationError("Not base64.")
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise serializers.ValidationError("Not a JPEG.")
+    return data
+
+
 class ProofOp(serializers.Serializer):
     delivery = serializers.IntegerField()
     photo = serializers.CharField(max_length=900_000)
 
     def validate_photo(self, text):
-        try:
-            data = base64.b64decode(text, validate=True)
-        except (binascii.Error, ValueError):
-            raise serializers.ValidationError("Not base64.")
-        if not data.startswith(b"\xff\xd8\xff"):
-            raise serializers.ValidationError("Not a JPEG.")
-        return data
+        return jpeg(text)
 
 
 class SyncOp(serializers.Serializer):
@@ -252,7 +260,7 @@ class SyncSerializer(serializers.Serializer):
 class CompanySerializer(serializers.ModelSerializer):
     class Meta:
         model = Company
-        fields = ["name", "phone"]
+        fields = ["name", "phone", "require_verification"]
 
 
 class HandoverSerializer(serializers.ModelSerializer):

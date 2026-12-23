@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml)
 
-A full-stack delivery and vehicle tracking system: one React Native app for **iOS and Android**, with a **Django REST** backend and live updates over WebSockets.
+A full-stack delivery and vehicle tracking system: one React Native app for **iOS, Android and the web**, with a **Django REST** backend and live updates over WebSockets.
 
 Dispatchers assign deliveries and watch drivers move on a live map. Drivers work from their phone, even without internet. Customers follow their parcel from a link.
 
@@ -17,7 +17,9 @@ Dispatchers assign deliveries and watch drivers move on a live map. Drivers work
 
 **For the office, in a browser**
 
-<img src="docs/screenshots/desktop-overview.png" width="420" alt="Overview"> <img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Deliveries">
+<img src="docs/screenshots/desktop-overview.png" width="420" alt="Overview"> <img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Dispatch board">
+
+<img src="docs/screenshots/desktop-night.png" width="420" alt="Overview at night"> <img src="docs/screenshots/desktop-messages.png" width="420" alt="Messages">
 
 **Control panel (Django admin)**
 
@@ -25,7 +27,7 @@ Dispatchers assign deliveries and watch drivers move on a live map. Drivers work
 
 **On the phone**
 
-<img src="docs/screenshots/driver-on-duty.png" width="200" alt="Driver's day"> <img src="docs/screenshots/proof-of-delivery.png" width="200" alt="Photo proof"> <img src="docs/screenshots/rating.png" width="200" alt="Customer rating"> <img src="docs/screenshots/reports-nepali.png" width="200" alt="Reports in Nepali">
+<img src="docs/screenshots/driver-on-duty.png" width="200" alt="Driver's day"> <img src="docs/screenshots/driver-night.png" width="200" alt="Driver's day at night"> <img src="docs/screenshots/call.png" width="200" alt="Incoming video call"> <img src="docs/screenshots/proof-of-delivery.png" width="200" alt="Photo proof"> <img src="docs/screenshots/rating.png" width="200" alt="Customer rating"> <img src="docs/screenshots/reports-nepali.png" width="200" alt="Reports in Nepali">
 
 All names and numbers are invented demo data.
 
@@ -47,15 +49,20 @@ All names and numbers are invented demo data.
 **Customer (any browser)**
 - Live tracking link with arrival time, call button and star rating
 
+**Between office and driver**
+- Messages, and voice and video calls over the internet
+- Notifications the moment something happens, with sound
+- Identity check: licence, ID and face photo, approved by the office
+
 **Accounts and security**
-- Password reset by SMS, change password, accounts rest after ten wrong passwords
+- Password reset with a code from the office or an authenticator app (SMS optional), change password, accounts rest after ten wrong passwords
 - Unlock the phone app with fingerprint, face or PIN
 - Each company sees only its own data
 
 **Also**
 - Control panel at `/admin/` with dashboard, filters, search and export
 - Machine learning for arrival times and failure warnings, and AI that reads customer messages
-- English and Nepali
+- English and Nepali, day and night colours
 
 ## Built with
 
@@ -65,6 +72,7 @@ All names and numbers are invented demo data.
 | Backend | Python, Django, Django REST Framework, Django Channels, JWT, Unfold |
 | Data | PostgreSQL and Redis (SQLite for local development) |
 | AI | Linear models trained in plain Python, Claude API (optional) |
+| Calls | WebRTC, directly between the two people |
 | Maps | Leaflet and OpenStreetMap, no API key needed |
 | Deployment | Docker Compose, EAS Build |
 
@@ -169,7 +177,8 @@ npx eas-cli@latest build --profile preview       # an APK you can send to people
 |---|---|
 | `backend/core/services.py` | The rules: who may do what to a delivery or trip |
 | `backend/core/views.py` | API endpoints |
-| `backend/core/live.py` | WebSocket for the live map |
+| `backend/core/live.py` | WebSockets: live updates and call signals |
+| `backend/core/talk.py` | Messages, calls and identity checks |
 | `backend/core/geo.py` | Distance from noisy GPS |
 | `mobile/src/app/` | Screens; the file name is the route |
 | `mobile/src/lib/outbox.ts`, `sync.ts` | Offline queue |
