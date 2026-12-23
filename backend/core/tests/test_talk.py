@@ -6,6 +6,7 @@ from io import StringIO
 from urllib.parse import urlencode
 
 from asgiref.sync import async_to_sync, sync_to_async
+from channels.layers import channel_layers
 from channels.testing import WebsocketCommunicator
 from unittest import mock
 
@@ -311,6 +312,10 @@ class IdentityTests(Base):
 
 
 class LiveTalkTests(TransactionTestCase):
+    def setUp(self):
+        super().setUp()
+        channel_layers.backends.clear()  # each test has its own event loop, so its own connection
+
     def test_message_notice_and_signalling_reach_the_right_people(self):
         co = Company.objects.create(name="A")
         boss = User.objects.create_user("9811111111", PW, name="B", company=co)

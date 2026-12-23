@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from asgiref.sync import async_to_sync, sync_to_async
+from channels.layers import channel_layers
 from channels.testing import WebsocketCommunicator
 from django.core.cache import cache
 from django.test import TransactionTestCase, override_settings
@@ -281,6 +282,10 @@ class NotificationTests(Base):
 
 
 class LiveTests(TransactionTestCase):
+    def setUp(self):
+        super().setUp()
+        channel_layers.backends.clear()  # each test has its own event loop, so its own connection
+
     def test_dispatcher_gets_updates_for_own_company_only(self):
         co, other = Company.objects.create(name="A"), Company.objects.create(name="B")
         boss = User.objects.create_user("9811111111", PW, name="B", company=co)
