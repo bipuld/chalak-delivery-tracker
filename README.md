@@ -1,5 +1,7 @@
 # Chalak (चालक)
 
+[![Tests](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml)
+
 A full-stack delivery and vehicle tracking system: one React Native app for **iOS and Android**, with a **Django REST** backend and live updates over WebSockets.
 
 Dispatchers assign deliveries and watch drivers move on a live map. Drivers work from their phone, even without internet. Customers follow their parcel from a link.
