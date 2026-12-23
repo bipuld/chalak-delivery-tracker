@@ -96,9 +96,23 @@ function chalakMap(el, opt) {
       var field = l.layout && l.layout['text-field'];
       if (field && JSON.stringify(field).indexOf('name') >= 0) map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], '']);
     });
+    if (look === 'dark' && !plain) st.layers.forEach(brighter);
     if (!solid && source) map.addLayer({ id: 'c-buildings', type: 'fill-extrusion', source: source, 'source-layer': 'building', minzoom: 14.5, paint: { 'fill-extrusion-color': look === 'dark' ? '#2B3138' : '#DAD7D2', 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.85 } });
     line();
     if (deep) relief(true);
+  }
+  // The night map as it comes is hard to read on a phone in a car: clearer roads, water and names.
+  function brighter(l) {
+    var set = function (name, value) { try { map.setPaintProperty(l.id, name, value); } catch (e) { /* this layer has no such colour */ } };
+    var part = l['source-layer'] || '';
+    if (l.type === 'background') set('background-color', '#171B1F');
+    if (l.type === 'fill' && part === 'water') set('fill-color', '#1D3F63');
+    if (l.type === 'line' && part === 'waterway') set('line-color', '#28527E');
+    if (l.type === 'fill' && (part === 'landcover' || part === 'park')) set('fill-color', '#1B2A22');
+    if (l.type === 'fill' && part === 'building') set('fill-color', '#22282D');
+    if (l.type === 'line' && part === 'transportation' && !/casing/.test(l.id)) set('line-color', ['match', ['get', 'class'], ['motorway', 'trunk'], '#B98A4A', ['primary', 'secondary'], '#8C7A5E', ['tertiary'], '#6C747C', '#4A525A']);
+    if (l.type === 'line' && part === 'boundary') set('line-color', '#7D8791');
+    if (l.type === 'symbol') { set('text-color', '#D5DCE2'); set('text-halo-color', '#14171A'); set('text-halo-width', 1.4); }
   }
   function line() {
     var on = state && state.path && state.path.length > 1;
