@@ -1,5 +1,6 @@
 """Settings. Everything that differs between machines comes from environment variables."""
 import os
+import re
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -20,6 +21,25 @@ def load_env_file(path):
             os.environ.setdefault(name.strip(), value.strip().strip('"'))
 
 
+def load_secret_files(folder):
+    """One file for each setting, named after it: Render's Secret Files and Docker secrets."""
+    try:
+        files = [f for f in folder.iterdir() if re.fullmatch(r"[A-Z][A-Z0-9_]+", f.name) and f.is_file()]
+    except OSError:
+        return
+    for file in files:
+        try:
+            value = file.read_text(encoding="utf-8-sig").strip()
+        except (OSError, UnicodeDecodeError) as problem:
+            print(f"Can't read the secret file {file.name}: {type(problem).__name__}", file=sys.stderr)
+            continue
+        value = value.removeprefix(f"{file.name}=").strip().strip("\"'")
+        if value:
+            os.environ.setdefault(file.name, value)
+
+
+if "test" not in sys.argv:
+    load_secret_files(Path("/etc/secrets"))
 load_env_file(BASE_DIR / ".env")
 # On Windows, lets the database driver find the libraries that came with PostgreSQL.
 if os.environ.get("POSTGRES_BIN"):

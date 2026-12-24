@@ -105,6 +105,8 @@ Invitations, address checks and forgotten passwords use email. Set it on the ser
 | Gmail | Your own server, or a paid Render plan | `EMAIL_HOST_USER`: your Gmail address. `EMAIL_HOST_PASSWORD`: an [app password](https://myaccount.google.com/apppasswords), not your normal one; Google shows it once and needs 2-Step Verification |
 | [Brevo](https://www.brevo.com) | Everywhere, also on Render's free plan | `BREVO_API_KEY`: from Brevo, under SMTP & API. `EMAIL_FROM`: the sender address you confirmed there, which may be your Gmail |
 
+On Render add them under **Environment > Environment Variables**. A Secret File with the setting's name as its filename works too.
+
 Then try it in the server's shell: `python manage.py testmail you@example.com`. With both set, Brevo is used.
 
 As soon as email is set up, a new company has to confirm its address, **Invite by email** appears under Team, and people can confirm their address in their profile. Accounts from before go on working. An address that nobody has confirmed cannot reset a password.
