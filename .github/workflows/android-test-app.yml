@@ -23,6 +23,20 @@ jobs:
       CHALAK_TEST_BUILD: "1"
       EXPO_PUBLIC_API_URL: ${{ inputs.server }}
     steps:
+      - name: Check the server address
+        if: ${{ inputs.server != '' }}
+        working-directory: .
+        run: |
+          case "$EXPO_PUBLIC_API_URL" in
+            https://*) ;;
+            *) echo "::error::Start the address with https://"; exit 1 ;;
+          esac
+          # A free server may need a minute to wake up.
+          for i in 1 2 3 4 5 6; do
+            curl -fsS --max-time 60 "${EXPO_PUBLIC_API_URL%/}/healthz" && exit 0
+            sleep 10
+          done
+          echo "::error::No Chalak server answers at $EXPO_PUBLIC_API_URL"; exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }

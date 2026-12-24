@@ -232,6 +232,11 @@ class ReportTests(Base):
         for q in ("?from=nope", "?from=2026-02-31", "?from=2026-05-02&to=2026-05-01"):
             self.assertEqual(self.b.get("/api/reports/" + q).status_code, 400, q)
 
+    def test_health_check_by_an_inner_address(self):
+        with self.settings(ALLOWED_HOSTS=["chalak.example.com"]):
+            self.assertEqual(self.client.get("/healthz", headers={"host": "10.1.2.3:10000"}).status_code, 200)
+            self.assertEqual(self.client.get("/track/x", headers={"host": "10.1.2.3:10000"}).status_code, 400)
+
     def test_day_boundary_is_kathmandu(self):
         pk = self.new_delivery(driver=self.driver.pk)
         # 19:00 UTC on the 1st is 00:45 on the 2nd in Nepal
