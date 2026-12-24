@@ -4,3 +4,8 @@ setup.log
 env/
 venv/
 .venv/
+
+# Databases and their copies never belong here: they hold people's data.
+*.sqlite3*
+*.dump
+*.sql.gz
