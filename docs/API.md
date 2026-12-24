@@ -29,7 +29,7 @@ curl "http://localhost:8000/api/deliveries/?status=open" \
 
 In Windows Command Prompt, write each command on one line and use `\"` inside the JSON.
 
-An access token lasts 30 minutes. A refresh token lasts 30 days and works once; each refresh returns a new pair. A new password signs out every device.
+An access token lasts 30 minutes. A refresh token lasts 30 days and works once; each refresh returns a new pair. A new password signs out every device, and a driver's sign-in ends the one before.
 
 ## Accounts
 
@@ -41,7 +41,7 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 | `POST /api/auth/join/` | anyone with the link | Make the account. Company, role and email come from the invitation |
 | `GET, POST /api/invitations/` | office | People invited and not here yet. `POST {id}/` sends again, `DELETE {id}/` withdraws |
 | `POST, PUT /api/me/email/` | staff | A code to a new address (needs the password), and the code back |
-| `POST /api/auth/login/` | anyone | Sign in with phone or email |
+| `POST /api/auth/login/` | anyone | Sign in with phone or email. The office only with email, once the address is confirmed: 400 otherwise |
 | `POST /api/auth/refresh/`, `logout/` | anyone with a refresh token | New tokens, or end the session |
 | `GET /api/app/` | anyone | Newest Android app: its build number and address |
 | `GET /api/auth/options/` | anyone | Whether reset codes come by SMS or email |

@@ -15,6 +15,8 @@ Codes work once, for ten minutes, with five tries. Without email set up on the s
 
 ## What a driver could try
 
+<img src="screenshots/customer-code.png" width="200" alt="The customer has a 4-digit code"> <img src="screenshots/door-code.png" width="200" alt="The driver types the code at the door"> <img src="screenshots/not-received.png" width="200" alt="The customer can say that the parcel never came"> <img src="screenshots/to-check.png" width="200" alt="The office looks at a delivery that does not fit">
+
 | Trick | What happens |
 |---|---|
 | Says "delivered" from somewhere else | Closed more than 500 m from the pin: marked, with the distance |

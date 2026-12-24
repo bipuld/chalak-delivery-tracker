@@ -47,6 +47,10 @@ The people and deliveries are invented demo data. In these pictures the streets 
 
 <img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Dispatch board"> <img src="docs/screenshots/desktop-messages.png" width="420" alt="Messages">
 
+**Trust: the customer's code, and deliveries the office should look at**
+
+<img src="docs/screenshots/customer-code.png" width="200" alt="The customer has a 4-digit code"> <img src="docs/screenshots/door-code.png" width="200" alt="The driver types the code at the door"> <img src="docs/screenshots/not-received.png" width="200" alt="The customer can say that the parcel never came"> <img src="docs/screenshots/to-check.png" width="200" alt="The office looks at a delivery that does not fit">
+
 **Cash, from the door to the office**
 
 <img src="docs/screenshots/cash-at-the-door.png" width="200" alt="Driver writes the cash really received"> <img src="docs/screenshots/cash-give.png" width="200" alt="Driver gives cash to the office"> <img src="docs/screenshots/cash-office.png" width="200" alt="Office counts and confirms"> <img src="docs/screenshots/cash-book.png" width="200" alt="Cash book">
@@ -104,9 +108,11 @@ The people and deliveries are invented demo data. In these pictures the streets 
 - On Android, notifications like those of a messenger: photo, conversation, Reply, and calls that keep ringing with Answer and Decline
 
 ### Accounts and trust
-- Sign in with phone number or email
-- Invite people by email; they choose their own password
-- Email addresses count only after a code from them
+- Every account has an email address proven with a code; the office signs in with it, drivers also with their phone number
+- Drivers join by invitation and choose their own password
+- Deliveries that do not fit together are marked for the office: far from the address, a made-up location, or "I did not receive this" from the customer
+- Optional 4-digit code from the customer to finish a delivery
+- One device at a time for each driver
 - Forgotten password: a code by email, from the office or an authenticator app, or SMS if you set it up
 - Unlock the phone app with fingerprint, face or PIN; accounts rest after ten wrong passwords
 - Profiles with a photo that changes everywhere at once
@@ -272,6 +278,7 @@ GitHub runs them on every push, together with the Windows setup and the cloud im
 - **Maps** come from [OpenFreeMap](https://openfreemap.org), free also for business but without a guarantee. Search for streets uses the public [Photon](https://photon.komoot.io) server, meant for modest use. Both can be replaced in the settings.
 - **Battery saving** on some Android phones stops background apps. Drivers may need to turn it off for Chalak.
 - **Nepali and Spanish text** should be read by a native speaker before real use.
+- **Marks on deliveries** are hints, not proof, and people who work together can get around them. See [Accounts and trust](docs/TRUST.md#what-it-cannot-do).
 - **Rules of each country**, such as tax, labour and privacy law, are not part of the app.
 
 Before real customers use it, follow the checklist in [Deploy](docs/DEPLOY.md#before-real-customers).

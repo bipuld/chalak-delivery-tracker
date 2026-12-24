@@ -52,6 +52,7 @@ flowchart TB
 | `models.py` | All data |
 | `services.py` | The rules for deliveries and trips: who may do what, and when |
 | `cash.py` | The cash ledger and handovers |
+| `trust.py` | What does not fit about a delivery, and the customer's code |
 | `views.py`, `serializers.py`, `urls.py` | API |
 | `live.py` | WebSockets: live updates and call signals |
 | `rooms.py` | Conversations: members, ticks, who is online |
@@ -227,7 +228,8 @@ Every notification is also in the list behind the bell.
 - **Passwords:** at least 8 characters and not a common one. After ten wrong ones an account rests for 15 minutes. A new password signs out every device.
 - **Tokens:** 30 minutes for access. Refresh tokens work once.
 - **Reset codes** are stored as hashes, work once for 10 minutes, and allow five tries.
-- **Email** counts only after a code from it. An unconfirmed address cannot reset a password, and gives way to whoever proves it.
+- **One device for a driver:** each sign-in puts a new mark in the tokens, and older tokens stop working.
+- **Email** counts only after a code from it, and every account needs one. An unconfirmed address cannot reset a password, and gives way to whoever proves it.
 - **Drivers** join only by invitation once email is set up, and choose the password themselves. With *Drivers must be verified*, a driver whose identity is not confirmed gets nothing of the company from the server: only the own account, the identity check and the conversation with the office. Someone on duty is not cut off on the road.
 - **Invitations** hold a secret after the `#` of the link, which no server logs. Only its fingerprint is stored; it works once, for 72 hours, and a new email ends the old link. Company, role and address come from the invitation, not from the form.
 - **API keys** are stored as fingerprints and open only the orders of their company. **Webhooks** are signed and reach public addresses only.

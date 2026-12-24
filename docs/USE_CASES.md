@@ -58,7 +58,9 @@ Short on time? Go to the [ten-minute demo](#try-it-ten-minute-demo).
 | 30 | Set up your profile | Dispatcher, driver |
 | 31 | React to a message or photo | Dispatcher, driver |
 | 32 | See where you are | Dispatcher, driver |
-| 33 | Sign in with phone or email | Dispatcher, driver |
+| 33 | Sign in | Dispatcher, driver |
+| 34 | Check a delivery that does not fit | Dispatcher, customer |
+| 35 | Finish with the customer's code | Driver, customer |
 
 ## Life of a delivery
 
@@ -88,29 +90,34 @@ stateDiagram-v2
 **Goal:** start using Chalak for a new business.
 
 1. On the sign-in screen, tap **Set up a new company**.
-2. Enter the company name, your name, phone number and a password.
-3. Tap **Create company**.
+2. Enter the company name, your name, email address, phone number and a password.
+3. Tap **Send code**, and type the 6 digits from the email. Look in spam too.
+4. Tap **Create company**.
 
 **Result:** you are signed in as the first dispatcher, on an empty map.
 
 **If something is wrong**
 - A phone number that is already used is refused.
+- A code works for ten minutes, with five tries. **Send again** makes a new one.
+- A server without email set up asks for no code.
 - A password must have at least 8 characters and cannot be only numbers or a common password.
 
 ## 2. Add drivers and vehicles
 
 **Goal:** prepare the team before the first delivery.
 
-1. Open **Team** and tap **Add driver**.
-2. Enter the name, phone number and a first password. An email is optional; the driver can then sign in with either. Save.
-3. Tell the driver their phone number and password.
+1. Open **Team** and tap **Invite by email**. Type the driver's name and email address, and send.
+2. The driver opens the link in the email, enters a phone number and chooses a password. Nobody in the office knows it.
+3. The driver sends the papers for the identity check, and the office confirms them (use case 29).
 4. Tap **Add vehicle**, enter the number plate and choose the type: bicycle, scooter, motorbike, car, auto rickshaw, van, pickup or truck. The map shows this type. Save.
 
 **Result:** the driver can sign in and choose the vehicle.
 
 **If something is wrong:** the same number plate cannot be added twice in one company.
 
-**By email:** if the server can send email, this is the only way to add a driver. Tap **Invite by email**, type the name and address, and send. The person opens the link, chooses a password and is in your team. The list under Team shows who has not joined yet; send the email again or withdraw it there.
+The list under **Team** shows who has not joined yet. Send the email again or withdraw it there. A link works once, for 72 hours.
+
+**On a server without email:** tap **Add driver** and enter the name, phone number, email address and a first password.
 
 ## 3. Create a delivery
 
@@ -312,8 +319,8 @@ For day or night colours, tap the sun or moon at the top, or choose in Settings.
 **Goal:** a driver leaves the company or loses their phone.
 
 1. Open **Team** and tap the driver.
-2. Left the company: switch off **Can sign in and work**. Lost phone: enter a **New password**.
-3. Save.
+2. Left the company: switch off **Can sign in and work**. Save.
+3. Lost phone: the driver signs in on another phone, which ends the old one, and then changes the password in **Settings**.
 
 **Result:** the old phone can no longer use the account. Past trips and deliveries stay in the reports. Give any open deliveries to another driver.
 
@@ -400,11 +407,11 @@ After delivery, the tracking link asks for one to five stars and a comment. The 
 ## 25. Reset a forgotten password
 
 1. Tap **Forgot password?** and enter your phone number or email.
-2. **Driver:** the office gets a notice. The dispatcher opens **Team**, the driver, **Make a code for this driver**, and tells the driver the code.
+2. A code comes by email, to the address that was confirmed.
 3. **Anyone with an authenticator app** (set up once in Settings): type the code from that app.
 4. Type the code and a new password.
 
-No SMS service is needed. If one is set up on the server, the code comes by SMS instead. A dispatcher without an authenticator app gets a new password from the administrator in the control panel, so dispatchers should set one up on the first day.
+**On a server without email:** a driver's office gets a notice and makes a code under **Team**, or the code comes by SMS if that is set up. A dispatcher then needs an authenticator app, or a new password from the administrator.
 
 ## 26. Run the whole system
 
@@ -502,12 +509,32 @@ Tap any colleague's photo to open their profile, write or call.
 
 **Privacy:** this is only for you. The office sees a driver's position only on duty.
 
-## 33. Sign in with phone or email
+## 33. Sign in
 
-1. Type your phone number **or** your email, and your password.
-2. To add an email, open your own profile, or let the office add it in **Team**.
+1. **Office:** your email address and password. The phone number does not work for the office.
+2. **Driver:** email address or phone number, and password.
+3. An account from before email was asked for has to confirm an address first: type it with your password, then the code from the email.
 
-**Which one is better?** The phone number is the main one, because every driver has it. The email is a second way in to the same account, with the same password.
+A driver is signed in on one device at a time. Signing in on another ends the first, and the office gets a notice.
+
+## 34. Check a delivery that does not fit
+
+1. **Overview** shows **Deliveries to check**. Or open **Deliveries > To check**.
+2. Open one. It says why: far from the address, a made-up location, no location, the customer's code missing or wrong, or the customer says it never came.
+3. Call the customer and the driver. A weak signal or a wrong pin can look the same as a lie.
+4. Tap **I looked into it**. The mark stays in the reports.
+
+**Customer:** after delivery, the tracking page has **I did not receive this**, for 14 days.
+
+## 35. Finish with the customer's code
+
+**Before:** switch on **Settings > Drivers need a code from the customer**, and send every customer the tracking link.
+
+1. The customer sees 4 digits on the tracking page, and tells them when the parcel is handed over.
+2. The driver types them under **Finish delivery** and taps **Mark delivered**.
+3. No code? **The customer has no code** asks for a photo, and the office looks at the delivery.
+
+All the rules are in [Accounts and trust](TRUST.md).
 
 ---
 
