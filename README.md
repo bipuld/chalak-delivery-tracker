@@ -104,7 +104,7 @@ The people and deliveries are invented demo data. In these pictures the streets 
 
 ### Messages and calls
 - Everyone in a company can write to and call everyone else, one to one or all together
-- Photos, videos and files; ticks for sent, delivered and read; typing; who is online
+- Photos, videos and files, up to 20 at once, also by drag and drop or paste on a computer; ticks for sent, delivered and read; typing; who is online
 - Reactions to messages, photos and profile photos
 - Voice and HD video calls, straight between people; group calls of up to eight
 - Pop-ups with photo and quick reply, also during a call, which can shrink to a small window

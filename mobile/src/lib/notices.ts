@@ -23,6 +23,7 @@ const cash: Look = { icon: 'cash-multiple', tile: 'butter', mark: BROWN, sign: '
 const looks: Record<string, Look> = {
   delivered: { icon: 'check-bold', tile: 'mint', mark: GREEN, sign: 'delivered' },
   failed: { icon: 'alert', tile: 'rose', mark: RED, sign: 'failed', action: 'notice.open' },
+  ordered: { icon: 'cart-arrow-down', tile: 'lilac', mark: VIOLET, sign: 'package', action: 'notice.driver', urgent: true },
   assigned: { icon: 'package-variant-closed', tile: 'lilac', mark: VIOLET, sign: 'package', action: 'notice.open' },
   unassigned: { icon: 'package-variant-remove', tile: 'press', mark: GREY, sign: 'off' },
   cancelled: { icon: 'package-variant-remove', tile: 'press', mark: GREY, sign: 'off' },
@@ -44,7 +45,7 @@ const looks: Record<string, Look> = {
 export const lookOf = (kind = ''): Look => looks[kind] ?? (kind.startsWith('cash') ? cash : { icon: 'bell', tile: 'lanePale', mark: ORANGE, sign: 'bell' });
 
 const kinds: Record<Group, string[]> = {
-  work: ['assigned', 'unassigned', 'cancelled', 'delivered', 'failed'], road: ['duty_on', 'set_off', 'driving'], money: [],
+  work: ['ordered', 'assigned', 'unassigned', 'cancelled', 'delivered', 'failed'], road: ['duty_on', 'set_off', 'driving'], money: [],
   people: ['identity_new', 'identity_ok', 'identity_no', 'reset_ask', 'new_device', 'missed_call'], alert: ['check', 'fake_gps'],
 };
 export const groupOf = (kind = ''): Group | undefined => (kind.startsWith('cash') ? 'money' : GROUPS.find((g) => kinds[g.id].includes(kind))?.id);

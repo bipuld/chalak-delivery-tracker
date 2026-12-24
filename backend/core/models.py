@@ -398,6 +398,7 @@ class LocationPoint(models.Model):
 
 class Notification(models.Model):
     class Kind(models.TextChoices):
+        ORDERED = "ordered"
         ASSIGNED = "assigned"
         UNASSIGNED = "unassigned"
         CANCELLED = "cancelled"

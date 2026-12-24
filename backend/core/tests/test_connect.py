@@ -61,6 +61,8 @@ class Connections(TestCase):
         again = self.shop.post("/api/v1/orders/", self.order, format="json")
         self.assertEqual((first.status_code, again.status_code, first.data["id"]), (201, 200, again.data["id"]))
         self.assertEqual((first.data["customer_phone"], first.data["status"]), ("+15125550199", "pending"))
+        news = client(self.boss).get("/api/notifications/").data["results"]
+        self.assertEqual([(n["kind"], n["title"]) for n in news], [("ordered", "New order")])  # the office hears of it, once
         self.assertEqual(self.shop.get("/api/v1/orders/?reference=1001").data["count"], 1)
         self.assertEqual(self.shop.post(f"/api/v1/orders/{first.data['id']}/cancel/").data["status"], "cancelled")
         self.assertEqual(self.shop.post("/api/v1/orders/", {**self.order, "reference": "2", "address": ""}, format="json").status_code, 400)

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order food</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Mukta:wght@400;600;700&display=swap">
+<style>
+:root { --plum: #2E1136; --plum2: #47204F; --gold: #FFB81C; --deep: #E08600; --ink: #231528; --soft: #6B5C70; --page: #F6F2F8; --card: #fff; --line: #E5DCE8; --bad: #B3261E; --good: #1C7A45 }
+* { box-sizing: border-box; margin: 0 }
+body { font: 400 17px/1.45 Mukta, "Segoe UI", sans-serif; color: var(--ink); background: var(--page) }
+h1, h2, .big { font-family: "Baloo 2", Mukta, sans-serif; line-height: 1.05 }
+button, input, textarea { font: inherit; color: inherit }
+button { cursor: pointer; border: 0 }
+:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px }
+[hidden] { display: none !important }
+header { background: var(--plum); color: #fff; padding: 0 24px 44px; overflow: hidden }
+.string { display: block; width: calc(100% + 48px); height: 74px; margin: 0 -24px }
+.in { max-width: 1120px; margin: 0 auto }
+h1 { font-size: clamp(42px, 8vw, 84px); font-weight: 800; margin-top: 22px; letter-spacing: -.01em; text-wrap: balance }
+header p { color: #E3D3E8; font-size: 20px; margin-top: 8px }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 36px; padding: 32px 24px 80px; align-items: start }
+section + section { margin-top: 38px }
+h2 { font-size: 30px; font-weight: 700; display: flex; align-items: baseline; gap: 12px; padding-bottom: 8px; border-bottom: 3px solid var(--gold) }
+h2 span { font-size: 21px; font-weight: 500; color: var(--soft) }
+.food { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 18px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line) }
+.food b { font-size: 19px; font-weight: 700 }
+.food small { display: block; color: var(--soft); font-size: 15px }
+.price { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap }
+.count { display: flex; align-items: center; justify-content: flex-end; width: 124px }
+.count button { width: 42px; height: 42px; border-radius: 50%; background: var(--gold); font-size: 24px; line-height: 1; font-weight: 700 }
+.count button.less { background: var(--line) }
+.count button:hover { filter: brightness(.94) }
+.count i { font-style: normal; font-weight: 700; min-width: 38px; text-align: center; font-variant-numeric: tabular-nums }
+aside, .state { background: var(--card); border-radius: 22px; padding: 24px }
+aside { position: sticky; top: 20px }
+aside h2, .state h2 { border: 0; padding: 0; font-size: 26px }
+.sum { padding: 0; list-style: none; margin: 12px 0 }
+.sum li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-variant-numeric: tabular-nums }
+.sum .total { border-top: 2px solid var(--ink); margin-top: 8px; padding-top: 10px; font-weight: 700; font-size: 20px }
+.soft { color: var(--soft) }
+label { display: block; font-weight: 600; margin-top: 14px }
+input, textarea { display: block; width: 100%; margin-top: 4px; padding: 12px 14px; border: 1.5px solid #B9A9BE; border-radius: 12px; background: #fff; min-height: 50px }
+textarea { resize: vertical }
+[aria-invalid=true] { border-color: var(--bad) }
+.err { color: var(--bad); font-weight: 600; font-size: 15px; margin-top: 4px }
+.here { width: 100%; margin-top: 10px; padding: 11px; border-radius: 12px; background: #EFE7F2; font-weight: 600 }
+.go { width: 100%; min-height: 58px; margin-top: 18px; border-radius: 16px; background: var(--plum); color: #fff; font-weight: 700; font-size: 19px }
+.go:hover { background: var(--plum2) } .go:disabled { opacity: .55; cursor: default }
+.bar { display: none }
+.state { max-width: 640px; margin: 32px auto 80px; padding: 32px }
+.state .big { font-size: clamp(34px, 7vw, 52px); font-weight: 800; margin: 6px 0 10px }
+.steps { display: flex; gap: 8px; margin: 26px 0 30px }
+.steps span { flex: 1; font-size: 15px; font-weight: 600; color: var(--soft); border-top: 8px solid var(--line); padding-top: 8px; border-radius: 4px 4px 0 0 }
+.steps .on { border-color: var(--gold); color: var(--ink) }
+.map { display: block; text-align: center; text-decoration: none; padding: 16px }
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); padding-bottom: 130px } aside { position: static }
+  .bar { display: flex; position: fixed; left: 12px; right: 12px; bottom: 12px; min-height: 60px; padding: 0 22px; border-radius: 18px; align-items: center; justify-content: space-between; background: var(--gold); font-weight: 700; font-size: 18px; text-decoration: none; color: var(--ink); box-shadow: 0 8px 24px #2E113640 }
+}
+@media (max-width: 520px) { header { padding: 0 18px 34px } main { padding-left: 18px; padding-right: 18px } .state { margin: 18px; padding: 22px } .food { grid-template-columns: minmax(0, 1fr) auto } .food .count { grid-column: 2; width: 116px } .food .price { grid-row: 2; grid-column: 1 } }
+</style>
+<header>
+  <!-- A string of marigolds, as over a door on a feast day. -->
+  <svg class="string" viewBox="0 0 1200 74" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g id="garland"></g></svg>
+  <div class="in"><h1 id="name"></h1><p id="line"></p></div>
+</header>
+
+<main class="in" id="shop" hidden>
+  <div id="menu"></div>
+  <aside id="basket">
+    <h2>Your order</h2>
+    <p class="soft" id="empty">Press + beside a dish to begin.</p>
+    <ul class="sum" id="sum"></ul>
+    <form id="form" novalidate>
+      <label>Your name<input name="name" autocomplete="name" maxlength="100"></label>
+      <label>Phone<input name="phone" type="tel" autocomplete="tel" maxlength="24"></label>
+      <label>Where to bring it<textarea name="address" rows="2" maxlength="250" autocomplete="street-address" placeholder="Street, area and a landmark"></textarea></label>
+      <button type="button" class="here" id="here">Add my place on the map</button>
+      <label>Note for us (optional)<input name="note" maxlength="200" placeholder="For example: less spicy"></label>
+      <p class="err" id="err" role="alert" hidden></p>
+      <button class="go" id="go">Order, pay cash at the door</button>
+    </form>
+  </aside>
+  <a class="bar" href="#basket" id="bar" hidden><span id="barN"></span><span id="barSum"></span></a>
+</main>
+
+<div class="state" id="state" hidden aria-live="polite">
+  <p class="soft" id="ref"></p>
+  <p class="big" id="now"></p>
+  <p id="more"></p>
+  <div class="steps" id="steps"><span>Kitchen</span><span>Rider found</span><span>On the way</span><span>Delivered</span></div>
+  <a class="go map" id="map" target="_blank" rel="noopener" hidden>See the rider on the map</a>
+  <ul class="sum" id="food" style="margin-top:22px"></ul>
+  <p class="soft" id="call" hidden></p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id), el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e };
+let shop, place = null, uid = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+const cart = new Map(), money = n => `${shop.currency} ${Number(n).toLocaleString("en-IN")}`;
+const kept = (what, value) => { try { if (value === undefined) return JSON.parse(localStorage.getItem(what)); localStorage.setItem(what, JSON.stringify(value)) } catch { return null } };
+
+(() => { // the garland
+  const ns = "http://www.w3.org/2000/svg", put = (x, y, r, c) => { const o = document.createElementNS(ns, "circle"); for (const [k, v] of [["cx", x], ["cy", y], ["r", r], ["fill", c]]) o.setAttribute(k, v); $("garland").append(o) };
+  for (let i = 0; i < 6; i++) for (let k = 0; k <= 14; k++) { const x = i * 200 + k * 200 / 14, y = 8 + 46 * (1 - ((k - 7) / 7) ** 2), c = (k + i) % 2 ? "#FFB81C" : "#F07F09"; put(x, y, 9.5, c); put(x, y, 5, (k + i) % 2 ? "#FFCF5C" : "#FF9A2E") }
+})();
+
+function draw() {
+  let n = 0, food = 0; $("sum").replaceChildren();
+  const all = shop.menu.flatMap(p => p.items);
+  for (const i of all) { const c = cart.get(i.id) || 0, box = $("c-" + i.id); n += c; food += c * i.price;
+    box.children[0].hidden = box.children[1].hidden = !c; box.children[1].textContent = c;
+    if (c) { const li = el("li"); li.append(el("span", `${c} × ${i.name}`), el("span", money(c * i.price))); $("sum").append(li) } }
+  $("empty").hidden = n > 0; $("form").hidden = !n; $("bar").hidden = !n;
+  if (!n) return;
+  const fee = el("li", null, "soft"); fee.append(el("span", "Delivery"), el("span", money(shop.delivery_fee)));
+  const t = el("li", null, "total"); t.append(el("span", "Total"), el("span", money(food + shop.delivery_fee))); $("sum").append(fee, t);
+  $("barN").textContent = n === 1 ? "1 dish" : `${n} dishes`; $("barSum").textContent = `${money(food + shop.delivery_fee)}, order`;
+  const small = food < shop.smallest_order; $("go").disabled = small;
+  say(small ? { error: `The smallest order is ${money(shop.smallest_order)}.` } : null);
+}
+function add(id, by) { const n = Math.min(20, Math.max(0, (cart.get(id) || 0) + by)); n ? cart.set(id, n) : cart.delete(id); draw() }
+function say(e) { $("err").hidden = !e; $("err").textContent = e?.error || ""; for (const f of $("form").elements) f.removeAttribute("aria-invalid"); const f = e?.field && $("form").elements[e.field]; if (f) { f.setAttribute("aria-invalid", "true"); f.focus() } }
+
+function openShop() {
+  for (const part of shop.menu) {
+    const s = el("section"), h = el("h2", part.title); if (part.local) h.append(el("span", part.local)); s.append(h);
+    for (const i of part.items) {
+      const row = el("div", null, "food"), what = el("div"); what.append(el("b", i.name), el("small", i.about));
+      const box = el("div", null, "count"), less = el("button", "−", "less"), more = el("button", "+"); box.id = "c-" + i.id;
+      less.setAttribute("aria-label", `One ${i.name} less`); more.setAttribute("aria-label", `Add ${i.name}`); less.onclick = () => add(i.id, -1); more.onclick = () => add(i.id, 1);
+      box.append(less, el("i"), more); row.append(what, el("span", money(i.price), "price"), box); s.append(row);
+    }
+    $("menu").append(s);
+  }
+  const me = kept("me") || {}, f = $("form").elements; for (const k of ["name", "phone", "address"]) f[k].value = me[k] || ""; f.phone.placeholder = shop.country_example;
+  $("shop").hidden = false; draw();
+}
+$("here").onclick = () => {
+  const b = $("here"); if (!navigator.geolocation) return void (b.textContent = "This browser cannot tell the place");
+  b.textContent = "Looking..."; navigator.geolocation.getCurrentPosition(p => { place = { lat: p.coords.latitude, lng: p.coords.longitude }; b.textContent = "✓ Your place is added" }, () => { b.textContent = "Place not allowed. The address is enough" }, { enableHighAccuracy: true, timeout: 15000 });
+};
+$("form").oninput = e => { if (e.target.hasAttribute("aria-invalid")) say(null) };
+$("form").onsubmit = async e => {
+  e.preventDefault(); const f = $("form").elements, body = { uid, items: Object.fromEntries(cart), ...place }; for (const k of ["name", "phone", "address", "note"]) body[k] = f[k].value;
+  $("go").disabled = true; $("go").textContent = "Sending your order..."; say(null);
+  try {
+    const r = await fetch("/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), a = await r.json();
+    if (r.ok) { kept("me", { name: body.name, phone: body.phone, address: body.address }); location.href = a.link; return }
+    say(a);
+  } catch { say({ error: "No connection. Press the button again." }) }
+  $("go").disabled = false; $("go").textContent = "Order, pay cash at the door";
+};
+
+const NOW = {
+  pending: [1, "We are cooking", "We have your order and are looking for a rider."], assigned: [2, "Rider found", "{driver} picks it up as soon as it is ready."],
+  on_the_way: [3, "On the way", "{driver} is bringing your food. Please have {total} ready."], delivered: [4, "Enjoy your meal", "Thank you for ordering with us."],
+  failed: [0, "We could not reach you", "Please call us."], cancelled: [0, "Order cancelled", "Please call us if this is a mistake."],
+};
+async function watch(link) {
+  $("state").hidden = false; if (shop.phone) { $("call").hidden = false; $("call").textContent = `Questions? Call ${shop.phone}.` }
+  const r = await fetch("/status/" + link).catch(() => null);
+  if (r?.status === 404) { $("now").textContent = "Order not found"; $("steps").hidden = true; return }
+  if (r?.ok) {
+    const o = await r.json(), [step, title, more] = NOW[o.status] || NOW.pending;
+    $("ref").textContent = `Order ${o.reference}`; $("now").textContent = title; $("more").textContent = more.replace("{driver}", o.driver || "The rider").replace("{total}", money(o.total)); document.title = `${title}, ${shop.name}`;
+    [...$("steps").children].forEach((s, i) => s.classList.toggle("on", i < step)); $("steps").hidden = !step;
+    $("map").hidden = o.status !== "on_the_way"; if (/^https?:/.test(o.map)) $("map").href = o.map;
+    $("food").replaceChildren(...o.food.map(x => el("li", x.replace(" x ", " × ")))); const t = el("li", null, "total"); t.append(el("span", "Total"), el("span", money(o.total))); $("food").append(t);
+    if (["delivered", "cancelled"].includes(o.status)) return;
+  } else if (!$("now").textContent) $("now").textContent = "One moment...";
+  setTimeout(() => watch(link), 10000);
+}
+fetch("/menu").then(r => r.json()).then(s => { shop = s; document.title = s.name; $("name").textContent = s.name; $("line").textContent = s.line; const m = location.pathname.match(/^\/order\/([\w-]+)$/); m ? watch(m[1]) : openShop() });
+</script>
+</html>

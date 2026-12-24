@@ -71,6 +71,8 @@ def created(delivery, actor):
     _log(delivery, actor)
     if delivery.driver:
         notify([delivery.driver], "assigned", delivery)
+    if actor is None:  # from a shop or website, so nobody in the office knows of it yet
+        notify(dispatchers(delivery.company_id), "ordered", delivery)
     announce(delivery)
 
 

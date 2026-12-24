@@ -100,6 +100,14 @@ function inOrder<T>(work: () => Promise<T>) {
   return next;
 }
 
+/** Files go one after another too, but words do not wait for a long video. */
+let files: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>) {
+  const next = files.then(work, work);
+  files = next.catch(() => undefined);
+  return next;
+}
+
 export async function say(chat: string, text: string, again?: ChatMessage, file?: Picked) {
   const me = currentUser();
   if (!me) return;
@@ -119,7 +127,7 @@ export async function say(chat: string, text: string, again?: ChatMessage, file?
         client_id: m.client_id, text, width: String(Math.round(m.media_width)), height: String(Math.round(m.media_height)), seconds: String(m.media_seconds),
         ...(m.media === 'file' && { as_file: '1', name: m.media_name.slice(0, 150) }),
       });
-      sent = await upload<ChatMessage>(`/api/chats/${chat}/media/?${q.toString()}`, m.uri!, (part) => useProgress.setState({ [m.client_id]: part }));
+      sent = await inTurn(() => upload<ChatMessage>(`/api/chats/${chat}/media/?${q.toString()}`, m.uri!, (part) => useProgress.setState({ [m.client_id]: part })));
       if (m.media === 'photo') cache.setQueryData(['media', sent.id], m.uri); // no need to fetch our own photo back
     } else sent = await inOrder(() => api<ChatMessage>(`/api/chats/${chat}/`, { method: 'POST', body: { client_id: m.client_id, text } }));
     arrive(sent);

@@ -2,14 +2,14 @@
    Windows, macOS and Android draw the window; the picture, the sign, the big image and the buttons come from here. */
 const HOME = new URL(self.location.href).searchParams.get("api") || self.location.origin;
 const SIGNS = {
-  delivered: "delivered", failed: "failed", assigned: "package", unassigned: "off", cancelled: "off",
+  ordered: "package", delivered: "delivered", failed: "failed", assigned: "package", unassigned: "off", cancelled: "off",
   duty_on: "road", driving: "road", set_off: "go", identity_new: "shield", identity_ok: "shield", identity_no: "shield",
   reset_ask: "device", new_device: "device", missed_call: "missed", call: "phone", message: "message", check: "check", fake_gps: "check",
 };
 const WORDS = {
-  en: { open: "Open", chat: "Reply", check: "Look at it", cash: "Count cash", map: "Show on map", team: "Open team", answer: "Answer", later: "Not now" },
-  es: { open: "Abrir", chat: "Responder", check: "Revisar", cash: "Contar efectivo", map: "Ver en el mapa", team: "Abrir equipo", answer: "Contestar", later: "Ahora no" },
-  ne: { open: "खोल्नुहोस्", chat: "जवाफ", check: "हेर्नुहोस्", cash: "नगद गन्नुहोस्", map: "नक्सामा", team: "टिम खोल्नुहोस्", answer: "उठाउनुहोस्", later: "अहिले होइन" },
+  en: { driver: "Choose driver", open: "Open", chat: "Reply", check: "Look at it", cash: "Count cash", map: "Show on map", team: "Open team", answer: "Answer", later: "Not now" },
+  es: { driver: "Elegir conductor", open: "Abrir", chat: "Responder", check: "Revisar", cash: "Contar efectivo", map: "Ver en el mapa", team: "Abrir equipo", answer: "Contestar", later: "Ahora no" },
+  ne: { driver: "चालक छान्नुहोस्", open: "खोल्नुहोस्", chat: "जवाफ", check: "हेर्नुहोस्", cash: "नगद गन्नुहोस्", map: "नक्सामा", team: "टिम खोल्नुहोस्", answer: "उठाउनुहोस्", later: "अहिले होइन" },
 };
 const kindOf = n => n.call ? "call" : n.chat ? "message" : n.kind || "";
 const signOf = kind => kind.startsWith("cash") ? "cash" : SIGNS[kind] || "bell";
@@ -63,7 +63,7 @@ async function hushed() {
 
 async function show(n) {
   const kind = kindOf(n), sign = signOf(kind), t = WORDS[n.lang] || WORDS.en;
-  const main = kind === "call" ? t.answer : kind === "message" ? t.chat : kind === "check" ? t.check : ["cash_given", "cash_wrong"].includes(kind) ? t.cash
+  const main = kind === "call" ? t.answer : kind === "message" ? t.chat : kind === "check" ? t.check : kind === "ordered" ? t.driver : ["cash_given", "cash_wrong"].includes(kind) ? t.cash
     : ["duty_on", "driving", "fake_gps"].includes(kind) ? t.map : ["identity_new", "reset_ask", "new_device"].includes(kind) ? t.team : t.open;
   const tag = n.call ? `call-${n.call}` : n.chat ? `chat-${n.chat}` : undefined;
   const [icon, image, pages] = await Promise.all([face(n, sign), n.image ? new URL(n.image, HOME).href : scene(n), self.clients.matchAll({ type: "window" })]);

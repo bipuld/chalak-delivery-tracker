@@ -2,6 +2,8 @@
 
 A shop, a website or any other program can send orders to Chalak and hear what happens to them.
 
+**Have a restaurant?** A finished ordering website is in [`examples/restaurant`](../examples/restaurant/README.md). It needs only a key, no developer.
+
 ## 1. Make a key
 
 In Chalak, open **Settings > Connect other systems**, name the key after the system that will use it, and copy it. It is shown once. Keep it on your server, never in a web page or an app.
@@ -26,6 +28,8 @@ curl -X POST https://your-address/api/v1/orders/ \
 | `lat`, `lng` | The place on the map. Without it the office sets it; plans and arrival times need it |
 | `cod_amount` | Cash to collect, in the company's currency |
 | `notes`, `urgent`, `scheduled_for` | Note for the driver, `true` or `false`, and a day such as `2026-12-31` |
+
+Each new order rings in the office, so someone can choose a driver.
 
 The answer holds the `id`, the `status` and the `tracking_url` for your customer.
 

@@ -289,7 +289,7 @@ Call pages use a second WebSocket, `/ws/call/{id}/`, only to find each other. So
 | Reset codes | 5 tries each, for 10 minutes |
 | Customer's page | 60 a minute |
 | Place search | 60 a minute |
-| Photos, videos and files | 120 an hour. Photos up to 3 MB, others up to `MAX_VIDEO_MB` (50, or 10 with `render.yaml`) |
+| Photos, videos and files | 600 an hour. Photos up to 3 MB, others up to `MAX_VIDEO_MB` (50, or 10 with `render.yaml`) |
 | Reading a customer's message with AI | 20 a minute |
 
 ## Errors

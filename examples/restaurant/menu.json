@@ -1,0 +1,32 @@
+{
+  "name": "Bunick Restaurant",
+  "line": "Hot food, brought to your door.",
+  "phone": "",
+  "currency": "Rs",
+  "country_example": "98XXXXXXXX",
+  "delivery_fee": 50,
+  "smallest_order": 200,
+  "menu": [
+    {"title": "Momo", "local": "मःमः", "items": [
+      {"id": "momo-chicken", "name": "Chicken momo", "about": "Ten pieces, steamed, tomato achar", "price": 180},
+      {"id": "momo-buff", "name": "Buff momo", "about": "Ten pieces, steamed, tomato achar", "price": 160},
+      {"id": "momo-veg", "name": "Vegetable momo", "about": "Ten pieces, cabbage and paneer", "price": 140},
+      {"id": "momo-jhol", "name": "Jhol momo", "about": "Chicken momo in warm sesame soup", "price": 220}
+    ]},
+    {"title": "Khana set", "local": "खाना", "items": [
+      {"id": "set-veg", "name": "Veg khana set", "about": "Rice, dal, two vegetables, achar, papad", "price": 250},
+      {"id": "set-chicken", "name": "Chicken khana set", "about": "The same, with chicken curry", "price": 380},
+      {"id": "set-mutton", "name": "Mutton khana set", "about": "The same, with mutton curry", "price": 480}
+    ]},
+    {"title": "Noodles and rice", "local": "चाउमिन", "items": [
+      {"id": "chow-veg", "name": "Veg chowmein", "about": "Stir-fried, with egg if you ask", "price": 130},
+      {"id": "chow-chicken", "name": "Chicken chowmein", "about": "Stir-fried with peppers", "price": 180},
+      {"id": "rice-chicken", "name": "Chicken fried rice", "about": "With egg and spring onion", "price": 200}
+    ]},
+    {"title": "Drinks", "local": "पेय", "items": [
+      {"id": "tea", "name": "Milk tea", "about": "In a flask, two cups", "price": 60},
+      {"id": "lassi", "name": "Sweet lassi", "about": "Thick, with dried fruit", "price": 120},
+      {"id": "coke", "name": "Cold drink", "about": "500 ml", "price": 90}
+    ]}
+  ]
+}

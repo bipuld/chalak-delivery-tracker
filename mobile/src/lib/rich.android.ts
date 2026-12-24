@@ -78,11 +78,12 @@ async function display({ title, body, data, photo, sender, team, kind }: PhoneNo
   if (data.chat) {
     const who = { name: sender ?? title, ...(icon && { icon }) };
     const lines = [...(talks.get(data.chat) ?? []), { text: body, timestamp: Date.now(), person: who }].slice(-6);
+    const row = Date.now() - (lines.at(-2)?.timestamp ?? 0) < 4000; // ten photos in a row ring once
     talks.set(data.chat, lines);
     return void (await kit.default.displayNotification({
       id: `chat-${data.chat}`, title, body, data: plain,
       android: {
-        ...base, channelId: channel('talk'), category: AndroidCategory.MESSAGE, showTimestamp: true, timestamp: Date.now(),
+        ...base, channelId: channel('talk'), category: AndroidCategory.MESSAGE, onlyAlertOnce: row, showTimestamp: true, timestamp: Date.now(),
         style: { type: AndroidStyle.MESSAGING, person: { name: 'Chalak' }, messages: lines, ...(team && { title, group: true }) },
         actions: [{ title: t('chat.reply'), pressAction: { id: 'reply' }, input: { allowFreeFormInput: true, placeholder: t('chat.write') } }],
       },

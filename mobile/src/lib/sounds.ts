@@ -101,7 +101,14 @@ function start(name: File, loop = false) {
     // no sound here
   }
 }
+let rang = 0;
 export function play(what: 'message' | 'news' | 'sent') {
+  // Ten photos in a row ring once.
+  if (what === 'message') {
+    const again = Date.now() - rang < 3000;
+    rang = Date.now();
+    if (again) return;
+  }
   const tune = what === 'sent' ? what : useTunes.getState()[what];
   if (tune !== 'off') start(tune);
   if (what !== 'sent') buzz(what);

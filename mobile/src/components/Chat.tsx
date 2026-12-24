@@ -1,5 +1,5 @@
 import { router, useIsFocused } from 'expo-router';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 
 import { api, useSession } from '@/lib/api';
@@ -7,13 +7,14 @@ import { startCall, useCall, useGroupCall } from '@/lib/calls';
 import { drop, markRead, open, react, say, typing, useMessages, useTyping, type Typist } from '@/lib/chat';
 import { clock, day, useLang, useT, when } from '@/lib/i18n';
 import { useAI } from '@/lib/queries';
-import { pickMedia, type Source } from '@/lib/photo';
+import { MOST, pickMedia, takeFiles, type Picked, type Source } from '@/lib/photo';
 import { reads } from '@/lib/region';
 import { play } from '@/lib/sounds';
 import { useColors } from '@/lib/theme';
 import { toast } from '@/lib/toasts';
 import type { ChatInfo, ChatMessage } from '@/lib/types';
 import { Media } from './Media';
+import { Tray } from './Tray';
 import { ReactionBar, ReactionChips, ReactionNames } from './Reactions';
 import { Avatar, Blank, Button, Icon, IconButton, Notice, Text, confirm, useFont, errorText } from './ui';
 
@@ -68,6 +69,10 @@ export function Chat({ chat, offset = 0, bare = false, about, onAbout }: { chat:
   const [choosing, setChoosing] = useState(false);
   const [smiling, setSmiling] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [chosen, setChosen] = useState<Picked[]>([]);
+  const [waiting, setWaiting] = useState(false);
+  const [over, setOver] = useState(false);
+  const frame = useRef<ComponentRef<typeof View>>(null);
   const rows = q.data?.pages.flatMap((p) => p.messages) ?? [];
   const newest = rows.find((m) => m.sender !== me.id && m.id)?.id ?? 0;
   const got = Math.max(chat.got, q.data?.pages[0]?.got ?? 0);
@@ -92,28 +97,58 @@ export function Chat({ chat, offset = 0, bare = false, about, onAbout }: { chat:
 
   const send = () => {
     const words = text.trim();
-    if (!words) return;
+    if (waiting || (!words && !chosen.length)) return;
     setText('');
     setSmiling(false);
+    setChoosing(false);
+    setChosen([]);
     play('sent');
-    void say(key, words);
+    if (!chosen.length) return void say(key, words);
+    // The words stand under the first one.
+    chosen.forEach((file, i) => void say(key, i ? '' : words, undefined, file));
   };
 
-  // What is written becomes the words under the photo or video.
-  const attach = async (source: Source) => {
-    setChoosing(false);
-    const file = await pickMedia(source).catch(() => {
-      toast(tr('chat.cannotOpen'), tr('chat.cannotOpenHint'));
-      return null;
-    });
-    setDenied(file === 'denied');
-    if (!file || file === 'denied') return;
-    setText('');
-    void say(key, text.trim(), undefined, file);
+  const ready = !waiting && (!!text.trim() || chosen.length > 0);
+
+  // They wait in a row above the text field until the person sends them.
+  const room = MOST - chosen.length;
+  const gather = async (work: (ready: (p: Picked) => void) => Promise<'denied' | void>) => {
+    setWaiting(true);
+    const said = await work((p) => setChosen((all) => [...all, p].slice(0, MOST))).catch(() => toast(tr('chat.cannotOpen'), tr('chat.cannotOpenHint')));
+    setWaiting(false);
+    setDenied(said === 'denied');
   };
+  const attach = (source: Source) => {
+    setChoosing(false);
+    if (room > 0) void gather((ready) => pickMedia(source, room, ready));
+  };
+  const drops = useRef<(files: File[]) => void>(undefined);
+  useEffect(() => {
+    drops.current = (files) => { if (files.length && room > 0 && !waiting) void gather((ready) => takeFiles(files, room, ready)); };
+  });
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const at = frame.current as unknown as HTMLElement;
+    const has = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const move = (e: DragEvent) => { if (has(e)) { e.preventDefault(); setOver(true); } };
+    const leave = (e: DragEvent) => { if (!at.contains(e.relatedTarget as Node | null)) setOver(false); };
+    const drop = (e: DragEvent) => { if (!has(e)) return; e.preventDefault(); setOver(false); drops.current?.([...e.dataTransfer!.files]); };
+    const paste = (e: ClipboardEvent) => { const files = [...(e.clipboardData?.files ?? [])]; if (files.length) { e.preventDefault(); drops.current?.(files); } };
+    at.addEventListener('dragover', move);
+    at.addEventListener('dragleave', leave);
+    at.addEventListener('drop', drop);
+    at.addEventListener('paste', paste);
+    return () => {
+      at.removeEventListener('dragover', move);
+      at.removeEventListener('dragleave', leave);
+      at.removeEventListener('drop', drop);
+      at.removeEventListener('paste', paste);
+    };
+  }, []);
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={offset} style={{ flex: 1, backgroundColor: color.page }}>
+      <View ref={frame} style={{ flex: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: color.card, borderBottomWidth: 1, borderColor: color.line }}>
         <Pressable disabled={!chat.person} accessibilityRole="button" accessibilityLabel={tr('person.open', { name })} onPress={() => router.push({ pathname: '/person/[id]', params: { id: String(chat.person) } })}><Avatar id={chat.person} name={name} on={chat.online} /></Pressable>
         <View style={{ flex: 1 }}>
@@ -143,6 +178,7 @@ export function Chat({ chat, offset = 0, bare = false, about, onAbout }: { chat:
         <View style={{ flex: 1, justifyContent: 'center' }}><Blank loading={q.isPending} error={q.error} onRetry={q.refetch} text={tr('chat.empty')} /></View>
       )}
       {denied && <View style={{ padding: 12 }}><Notice tone="bad" text={tr('delivery.photoDenied')} /></View>}
+      {(chosen.length > 0 || waiting) && <Tray list={chosen} waiting={waiting} full={room <= 0} onDrop={(i) => setChosen((all) => all.filter((_, k) => k !== i))} />}
       {choosing && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 12, paddingBottom: 0, backgroundColor: color.card }}>
           {Platform.OS !== 'web' && (
@@ -164,7 +200,7 @@ export function Chat({ chat, offset = 0, bare = false, about, onAbout }: { chat:
         <IconButton icon={choosing ? 'close' : 'paperclip'} label={tr('chat.attach')} onPress={() => { setSmiling(false); setChoosing(!choosing); }} />
         {Platform.OS === 'web' && <IconButton icon={smiling ? 'keyboard-outline' : 'emoticon-happy-outline'} label={tr('chat.emoji')} onPress={() => { setChoosing(false); setSmiling(!smiling); }} />}
         <TextInput
-          value={text} placeholder={tr('chat.write')} accessibilityLabel={tr('chat.write')} placeholderTextColor={color.soft}
+          value={text} placeholder={tr(chosen.length ? 'chat.caption' : 'chat.write')} accessibilityLabel={tr('chat.write')} placeholderTextColor={color.soft}
           multiline rows={Platform.OS === 'web' ? 1 : undefined} maxLength={2000} submitBehavior="submit" onSubmitEditing={send} keyboardAppearance={color.dark ? 'dark' : 'light'}
           onChangeText={(v) => {
             setText(v);
@@ -181,11 +217,18 @@ export function Chat({ chat, offset = 0, bare = false, about, onAbout }: { chat:
           style={{ flex: 1, minHeight: 46, maxHeight: 130, borderRadius: 23, backgroundColor: color.press, color: color.text, fontFamily: font(400), fontSize: 16, paddingHorizontal: 18, paddingVertical: 12, outlineWidth: 0 }}
         />
         <Pressable
-          onPress={send} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel={tr('chat.send')}
-          style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: color.lane, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.4 }}
+          onPress={send} disabled={!ready} accessibilityRole="button" accessibilityLabel={tr('chat.send')}
+          style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: color.lane, alignItems: 'center', justifyContent: 'center', opacity: ready ? 1 : 0.4 }}
         >
           <Icon name="send" tint={color.onLane} />
         </Pressable>
+      </View>
+      {over && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, margin: 12, borderRadius: 24, borderWidth: 3, borderStyle: 'dashed', borderColor: color.lane, backgroundColor: color.lanePale, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+          <Icon name="tray-arrow-down" size={48} />
+          <Text size="big" weight={800}>{tr('chat.dropHere')}</Text>
+        </View>
+      )}
       </View>
     </KeyboardAvoidingView>
   );

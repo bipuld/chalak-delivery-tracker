@@ -201,7 +201,7 @@ REST_FRAMEWORK = {
         "code": os.environ.get("CODE_RATE", "30/hour"),
         "public": "60/min",
         "ai": "20/min",
-        "media": "120/hour",
+        "media": "600/hour",
         "places": "60/minute",
         "routes": "120/minute",
         "orders": os.environ.get("ORDERS_RATE", "300/minute"),

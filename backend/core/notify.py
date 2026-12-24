@@ -17,6 +17,7 @@ EXPO_URL = "https://exp.host/--/api/v2/push/send"
 TEXT = {
     "en": {
         "assigned": ("New delivery", "{customer}, {address}"),
+        "ordered": ("New order", "{customer}, {address}. Choose a driver"),
         "unassigned": ("Delivery moved to someone else", "{customer}, {address}"),
         "cancelled": ("Delivery cancelled", "{customer}, {address}"),
         "delivered": ("Delivered", "{driver} delivered to {customer}"),
@@ -44,6 +45,7 @@ TEXT = {
     },
     "ne": {
         "assigned": ("नयाँ डेलिभरी", "{customer}, {address}"),
+        "ordered": ("नयाँ अर्डर", "{customer}, {address}। चालक छान्नुहोस्"),
         "unassigned": ("डेलिभरी अर्को चालकलाई दिइयो", "{customer}, {address}"),
         "cancelled": ("डेलिभरी रद्द भयो", "{customer}, {address}"),
         "delivered": ("डेलिभरी भयो", "{driver} ले {customer} लाई डेलिभरी गर्नुभयो"),
@@ -71,6 +73,7 @@ TEXT = {
     },
     "es": {
         "assigned": ("Nueva entrega", "{customer}, {address}"),
+        "ordered": ("Nuevo pedido", "{customer}, {address}. Elija un conductor"),
         "unassigned": ("La entrega pasó a otra persona", "{customer}, {address}"),
         "cancelled": ("Entrega cancelada", "{customer}, {address}"),
         "delivered": ("Entregado", "{driver} entregó a {customer}"),
@@ -134,7 +137,7 @@ def render(notification, language):
 
 # What belongs together, for the filters and for what someone does not want to hear. "alert" cannot be muted.
 GROUPS = {
-    "work": ("assigned", "unassigned", "cancelled", "delivered", "failed"),
+    "work": ("ordered", "assigned", "unassigned", "cancelled", "delivered", "failed"),
     "road": ("duty_on", "set_off", "driving"),
     "money": ("cash_given", "cash_got", "cash_ok", "cash_diff", "cash_no", "cash_void", "cash_wrong", "cash_settled", "cash_short"),
     "people": ("identity_new", "identity_ok", "identity_no", "reset_ask", "new_device", "missed_call"),
