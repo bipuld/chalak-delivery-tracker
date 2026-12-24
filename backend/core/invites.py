@@ -3,6 +3,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.hashers import check_password as same
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
@@ -143,6 +144,8 @@ def post_invitation(invitation, request):
     invitation.expires_at = invitation.sent_at + timedelta(hours=HOURS)
     # After the #, so the link's secret does not end up in the log of any server.
     link = request.build_absolute_uri("/join") + f"#{token}"
+    if settings.DEBUG and not (settings.WEB_APP / "index.html").is_file():
+        link = link.replace(":8000/join", ":8081/join")  # on a developer's computer the app has its own address
     invitation.delivered = mail.send(
         invitation.email, "invite", invitation.language, link, company=invitation.company.name, name=invitation.name, by=request.user.name, role=invitation.role, hours=HOURS,
         who=mail.person(request.user),
