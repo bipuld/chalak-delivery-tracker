@@ -8,7 +8,10 @@ django_app = get_asgi_application()
 from channels.routing import ProtocolTypeRouter, URLRouter  # noqa: E402
 from django.urls import path  # noqa: E402
 
+from core import jobs  # noqa: E402
 from core.live import CallConsumer, LiveConsumer  # noqa: E402
+
+jobs.start()  # only where no separate worker is set up
 
 application = ProtocolTypeRouter(
     {

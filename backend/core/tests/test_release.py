@@ -25,6 +25,12 @@ class NewestApp(SimpleTestCase):
         self.assertEqual(data, {"build": 12, "url": "https://github.com/someone/thing/releases/download/app-12/chalak.apk"})
         self.assertFalse(self.ask("anything")[1].called)  # remembered
 
+    def test_one_link_for_every_device(self):
+        self.ask("https://github.com/someone/thing/releases/tag/app-12")
+        go = lambda agent: client().get("/get/", HTTP_USER_AGENT=agent)["Location"]
+        self.assertEqual(go("Mozilla/5.0 (Linux; Android 15) Chrome/140"), "https://github.com/someone/thing/releases/download/app-12/chalak.apk")
+        self.assertEqual(go("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0)"), "/")
+
     def test_no_release_or_another_kind(self):
         self.assertEqual(self.ask("https://github.com/someone/thing/releases")[0]["build"], 0)
         cache.clear()

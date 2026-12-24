@@ -25,6 +25,7 @@ Delivery and vehicle tracking for businesses in any country: one React Native ap
 | [Architecture](docs/ARCHITECTURE.md) | See how the parts fit together: data, live updates, offline work, calls, security |
 | [API](docs/API.md) | Find every endpoint, who may use it, and the live events |
 | [AI features](docs/AI.md) | See what the assistant and the predictions do, how they are checked, and their limits |
+| [Background work](docs/JOBS.md) | See what Celery does, and how to run it on each kind of server |
 | [Connect other systems](docs/CONNECT.md) | Send orders from a shop or website, and get news back |
 | [Deploy](docs/DEPLOY.md) | Put it online: free with Render and Neon, or on your own server |
 | [Changelog](CHANGELOG.md) | See what was added and when |
@@ -126,6 +127,7 @@ The people and deliveries are invented demo data. In these pictures the streets 
 
 ### Behind the scenes
 - Control panel at `/admin/` with dashboard, filters, search and export
+- Celery for emails, notifications, text messages, webhooks and nightly work, so screens answer at once and failed tries are repeated
 - Machine learning for arrival times and failure warnings, and AI that reads customer messages (optional)
 
 ## Built with
@@ -134,6 +136,7 @@ The people and deliveries are invented demo data. In these pictures the streets 
 |---|---|
 | App | React Native, Expo, TypeScript, Expo Router, TanStack Query, Zustand, SQLite |
 | Backend | Python, Django, Django REST Framework, Django Channels, JWT, Unfold |
+| Background work | Celery, inside the backend or as a worker with Redis |
 | Data | PostgreSQL and Redis (SQLite for local development) |
 | Calls | WebRTC, directly between people |
 | Maps | MapLibre GL, OpenFreeMap and OpenStreetMap, no API key needed |

@@ -37,6 +37,7 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 |---|---|---|
 | `POST /api/auth/register/code/` | anyone | Sends a code to an email address, when email is set up |
 | `POST /api/auth/register/` | anyone | Create a company and its first dispatcher. With email set up it needs `email` and `email_code` |
+| `POST /api/auth/code-sent/` | anyone with the ticket | Did the email with the code fail? The ticket is in the answer to asking for a code |
 | `POST /api/auth/invitation/` | anyone with the link | What an invitation says |
 | `POST /api/auth/join/` | anyone with the link | Make the account. Company, role and email come from the invitation |
 | `GET, POST /api/invitations/` | office | People invited and not here yet. `POST {id}/` sends again, `DELETE {id}/` withdraws |
@@ -212,6 +213,8 @@ A call rings for 45 seconds. `409` has the code `busy`, `full` (eight people) or
 ## Trust
 
 See [Accounts and trust](TRUST.md).
+
+`/get/` (no `/api`) is one link for every device: it downloads the app on Android and opens the web version elsewhere.
 
 | Call | Who | What |
 |---|---|---|

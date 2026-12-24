@@ -25,7 +25,7 @@ python manage.py migrate
 python manage.py train_models
 ```
 
-`train_models` learns from finished deliveries. Run it once a week on a server, for example with cron. Best order needs no setup.
+`train_models` learns from finished deliveries. A server runs it every Saturday by itself, see [Background work](JOBS.md). Best order needs no setup.
 
 Ask Chalak, translation and reading messages need an API key from the [Claude Console](https://platform.claude.com/), which charges for use. Set it on the **server** only, never in the mobile app or in Git:
 

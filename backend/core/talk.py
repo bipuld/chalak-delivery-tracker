@@ -26,7 +26,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import rooms
+from . import mail, rooms
 from .live import in_call, in_call_key, make_ticket, tell_many
 from .models import Attachment, Call, CallMember, IdentityDocument, Message, Reaction, Room, User
 from .notify import notify, push
@@ -632,6 +632,11 @@ class IdentityView(APIView):
         person.identity_checked_at, person.identity_checked_by = timezone.now(), request.user
         person.save(update_fields=["identity", "identity_note", "identity_checked_at", "identity_checked_by"])
         notify([person], "identity_ok" if approve else "identity_no", reason=note)
+        if person.email_verified and mail.ready():
+            link = request.build_absolute_uri("/get/" if approve else "/identity")
+            transaction.on_commit(lambda: mail.later(
+                person.email, "verified" if approve else "papers", person.language, link, name=person.name, company=person.company.name, reason=note.rstrip(". "), who=mail.person(person),
+            ))
         return Response(identity_data(person))
 
     @extend_schema(responses={204: None})

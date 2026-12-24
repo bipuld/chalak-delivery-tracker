@@ -36,7 +36,7 @@ Render runs the server and the web app. Neon keeps the data. Checked in December
 
 They are fine for a demo and a small trial. Use a paid server before a business depends on it.
 
-One server process needs no Redis. If you run more than one, add a Redis-compatible service and set `REDIS_URL`.
+One server process needs no Redis, and no Celery worker: it does the background work itself, see [Background work](JOBS.md#on-render). If you run more than one, add a Redis-compatible service and set `REDIS_URL`.
 
 ## B. Your own server (VPS)
 
@@ -85,7 +85,7 @@ If the server only knows its private address (as on AWS or Google Cloud), add `-
 docker compose exec -T db pg_dump -U chalak -Fc chalak > chalak-$(date +%F).dump
 ```
 
-**Every day or week**, for example with cron:
+**Old data and predictions** look after themselves: the Celery worker cleans up every night and learns every Saturday. It deletes old positions, papers and media only when you set `KEEP_LOCATIONS_DAYS`, `KEEP_DOCUMENTS_DAYS` or `KEEP_MEDIA_DAYS` in `.env`, see [Background work](JOBS.md). By hand:
 
 ```bash
 docker compose exec -T api python manage.py purge_locations --days 90

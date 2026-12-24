@@ -6,6 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -149,6 +150,30 @@ if REDIS_URL:
     }
 else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+
+# Slow work, see core/jobs.py. With CELERY_BROKER_URL a separate worker has to run; without it, this process does it.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "") or "memory://"
+CELERY_INSIDE = CELERY_BROKER_URL == "memory://" and "test" not in sys.argv
+CELERY_TASK_ALWAYS_EAGER = "test" in sys.argv
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_SOFT_TIME_LIMIT = None if CELERY_INSIDE else 120
+CELERY_TASK_ACKS_LATE = True  # a worker that dies in the middle leaves the work for the next one
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_max": 0.2}
+# How often the inner queue is looked at. Redis tells the worker by itself.
+CELERY_BROKER_TRANSPORT_OPTIONS = {"polling_interval": 0.1} if CELERY_BROKER_URL == "memory://" else {"socket_connect_timeout": 2, "visibility_timeout": 7200}
+CELERY_TIMEZONE = os.environ.get("TIME_ZONE", "Asia/Kathmandu")
+CELERY_BEAT_SCHEDULE = {
+    "tidy": {"task": "core.tasks.tidy", "schedule": crontab(hour=3, minute=15)},
+    "learn": {"task": "core.tasks.learn", "schedule": crontab(hour=2, minute=30, day_of_week="sat")},
+}
+# Deleted every night when older than this. 0 keeps everything.
+KEEP_DAYS = {
+    f"purge_{what}": int(os.environ.get(f"KEEP_{what.upper()}_DAYS", "0")) for what in ("locations", "documents", "media")
+}
 
 AUTH_USER_MODEL = "core.User"
 AUTHENTICATION_BACKENDS = ["core.accounts.LockingBackend"]

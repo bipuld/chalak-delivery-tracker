@@ -8,13 +8,11 @@ import logging
 import secrets
 import socket
 import ssl
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.db import IntegrityError, close_old_connections, transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -35,7 +33,6 @@ log = logging.getLogger(__name__)
 MAX_KEYS, MAX_HOOKS = 10, 5
 RETRIES = (10, 60, 600)  # seconds
 GIVE_UP = 100  # failures one after another, then the webhook is switched off
-pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="webhook")
 
 
 # --- Keys -------------------------------------------------------------------
@@ -168,7 +165,7 @@ def sign(secret, stamp, body):
     return hmac.new(secret.encode(), f"{stamp}.".encode() + body, hashlib.sha256).hexdigest()
 
 
-def deliver(hook, body, tries=0):
+def deliver(hook, body):
     stamp = str(int(time.time()))
     headers = {
         "Content-Type": "application/json", "User-Agent": "Chalak-Webhook/1",
@@ -186,25 +183,13 @@ def deliver(hook, body, tries=0):
     return ok, result
 
 
-def work(hook, body, tries=0):
-    close_old_connections()
-    try:
-        ok, _ = deliver(hook, body)
-        if not ok and tries < len(RETRIES):
-            later = threading.Timer(RETRIES[tries], pool.submit, (work, hook, body, tries + 1))
-            later.daemon = True
-            later.start()
-    except Exception as e:
-        log.warning("A webhook could not be sent: %s", type(e).__name__)
-    finally:
-        close_old_connections()
-
-
 def tell_others(delivery):
     """Called for every new line in a delivery's history."""
     hooks = list(Webhook.objects.filter(company_id=delivery.company_id, active=True))
     if not hooks:
         return
+    from . import jobs, tasks
+
     body = json.dumps({
         "event": f"delivery.{delivery.status}", "at": timezone.now().isoformat(),
         "delivery": {
@@ -212,9 +197,9 @@ def tell_others(delivery):
             "driver": delivery.driver.name if delivery.driver else None, "tracking_path": f"/track/{delivery.tracking_token}/",
             "recipient_name": delivery.recipient_name, "cash_collected": str(delivery.cash_collected) if delivery.cash_collected is not None else None,
         },
-    }).encode()
+    })
     for hook in hooks:
-        transaction.on_commit(lambda hook=hook: pool.submit(work, hook, body))
+        transaction.on_commit(lambda hook=hook: jobs.run(tasks.send_webhook, str(hook.pk), body))
 
 
 class HookSerializer(serializers.ModelSerializer):

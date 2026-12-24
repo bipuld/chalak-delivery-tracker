@@ -19,10 +19,6 @@ NEW = "another-long-word-9"
 class Post(TestCase):
     def setUp(self):
         cache.clear()
-        for name in ("later",):  # at once instead of in the background
-            patch = mock.patch.object(mail, name, mail.send)
-            patch.start()
-            self.addCleanup(patch.stop)
         self.company = Company.objects.create(name="Kestrel", country="US")
         self.boss = User.objects.create_user("+15125550100", PW, name="Boss", company=self.company, email="boss@example.com", email_verified=True)
         self.driver = User.objects.create_user("+15125550101", PW, name="Dee", role="driver", company=self.company)
@@ -123,7 +119,7 @@ class Post(TestCase):
         self.assertEqual(me.post("/api/me/email/", {"email": "dee@example.com", "password": "no"}, format="json").status_code, 400)
         # Another account only wrote this address down.
         User.objects.create_user("+15125550102", PW, name="Squat", company=self.company, email="dee@example.com")
-        self.assertEqual(me.post("/api/me/email/", {"email": "dee@example.com", "password": PW}, format="json").status_code, 204)
+        self.assertEqual(me.post("/api/me/email/", {"email": "dee@example.com", "password": PW}, format="json").status_code, 200)
         code = self.code()
         self.assertEqual(client(self.boss).put("/api/me/email/", {"email": "dee@example.com", "email_code": code}, format="json").status_code, 400)
         self.assertTrue(me.put("/api/me/email/", {"email": "dee@example.com", "email_code": code}, format="json").data["email_verified"])
@@ -179,11 +175,27 @@ class Post(TestCase):
             cache.clear()
             return client().post("/api/auth/register/code/", {"email": "bo@example.com"}, format="json")
 
-        self.assertEqual([ask().status_code for _ in range(5)], [204] * 5)
+        self.assertEqual([ask().status_code for _ in range(5)], [200] * 5)
         EmailCode.objects.update(created_at=timezone.now() - timedelta(minutes=50))
         self.assertIn("in 10 min", str(ask().data["email"]))
         EmailCode.objects.update(created_at=timezone.now() - timedelta(minutes=61))
-        self.assertEqual(ask().status_code, 204)
+        self.assertEqual(ask().status_code, 200)
+
+    def test_the_driver_hears_about_the_identity_check(self):
+        url = f"/api/identity/{self.driver.pk}/"
+        def answer(**body):
+            User.objects.filter(pk=self.driver.pk).update(identity="pending")
+            with self.captureOnCommitCallbacks(execute=True):
+                return client(self.boss).post(url, body, format="json").status_code
+
+        self.assertEqual((answer(approve=True, note=""), box.outbox), (200, []))  # no proven address yet
+        User.objects.filter(pk=self.driver.pk).update(email="dee@example.com", email_verified=True)
+        self.assertEqual(answer(approve=False, note="The photo is blurred."), 200)
+        self.assertIn("The photo is blurred. Open", box.outbox[-1].body)
+        self.assertEqual(answer(approve=True, note=""), 200)
+        sent = box.outbox[-1]
+        self.assertEqual((sent.to, "You are verified" in sent.subject), (["dee@example.com"], True))
+        self.assertIn("http://testserver/get/", sent.body)
 
     def test_brevo_and_failure(self):
         with override_settings(BREVO_API_KEY="k"), mock.patch.object(mail.urllib.request, "urlopen") as door:

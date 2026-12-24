@@ -6,8 +6,8 @@ company blocks mail ports, as Render does on its free plan. Without either, the 
 import json
 import logging
 import smtplib
+import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from email.utils import parseaddr
 from html import escape
 
@@ -17,7 +17,6 @@ from django.core.mail import EmailMultiAlternatives
 from django.templatetags.static import static
 
 log = logging.getLogger(__name__)
-pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="mail")
 
 TEXT = {
     "en": {
@@ -27,6 +26,8 @@ TEXT = {
         "known": ("You already have a Chalak account", "Welcome back", "Someone tried to open a new account with this email address, but you already have one. Sign in, or use Forgot password.", "", "If that was not you, you need do nothing."),
         "password": ("Your Chalak password was changed", "Hello {name},", "Your password was changed just now, and every other device was signed out.", "", "If that was not you, use Forgot password at once and tell your office."),
         "moved": ("Your Chalak email was changed", "Hello {name},", "Your account no longer uses this email address.", "", "If that was not you, tell your office at once."),
+        "verified": ("You are verified. Welcome to {company}", "You are verified, {name}", "{company} has confirmed who you are, and you can start work. Get the Chalak app with the button. On an Android phone it downloads: open the file and tap Install. On an iPhone or a computer it opens in the browser. Sign in with this email address and your password.", "Get the app", "For your safety, install the app only from this email or from your office. Nobody from Chalak asks for your password."),
+        "papers": ("{company} needs your documents again", "Hello {name},", "{company} could not accept your documents: {reason}. Open Chalak, send them again, and the office will look at them.", "Send them again", "Questions? Write to or call your office in the app."),
         "test": ("Chalak can send email", "It works", "This is a test from your Chalak server.", "", ""),
         "driver": "a driver", "dispatcher": "a dispatcher",
     },
@@ -37,6 +38,8 @@ TEXT = {
         "known": ("Usted ya tiene una cuenta de Chalak", "Hola de nuevo", "Alguien intentó abrir una cuenta nueva con este correo, pero usted ya tiene una. Entre, o use ¿Olvidó su contraseña?", "", "Si no fue usted, no tiene que hacer nada."),
         "password": ("Se cambió su contraseña de Chalak", "Hola {name}:", "Su contraseña se cambió hace un momento y se cerró la sesión en los demás dispositivos.", "", "Si no fue usted, use ¿Olvidó su contraseña? de inmediato y avise a su oficina."),
         "moved": ("Se cambió su correo de Chalak", "Hola {name}:", "Su cuenta ya no usa esta dirección de correo.", "", "Si no fue usted, avise a su oficina de inmediato."),
+        "verified": ("Su identidad está verificada. Bienvenido a {company}", "Identidad verificada, {name}", "{company} confirmó quién es usted y ya puede empezar a trabajar. Obtenga la app de Chalak con el botón. En un teléfono Android se descarga: abra el archivo y toque Instalar. En un iPhone o una computadora se abre en el navegador. Entre con este correo y su contraseña.", "Obtener la app", "Por su seguridad, instale la app solo desde este correo o desde su oficina. Nadie de Chalak le pide su contraseña."),
+        "papers": ("{company} necesita sus documentos otra vez", "Hola {name}:", "{company} no pudo aceptar sus documentos: {reason}. Abra Chalak, envíelos de nuevo y la oficina los revisará.", "Enviarlos de nuevo", "¿Preguntas? Escriba o llame a su oficina en la app."),
         "test": ("Chalak puede enviar correos", "Funciona", "Esta es una prueba de su servidor de Chalak.", "", ""),
         "driver": "conductor", "dispatcher": "encargado de despacho",
     },
@@ -47,6 +50,8 @@ TEXT = {
         "known": ("तपाईंको Chalak खाता पहिले नै छ", "फेरि स्वागत छ", "यो इमेलबाट नयाँ खाता खोल्न खोजियो, तर तपाईंको खाता पहिले नै छ। साइन इन गर्नुहोस्, वा पासवर्ड बिर्सनुभयो प्रयोग गर्नुहोस्।", "", "तपाईं होइन भने केही गर्नु पर्दैन।"),
         "password": ("तपाईंको Chalak पासवर्ड फेरियो", "नमस्ते {name},", "तपाईंको पासवर्ड भर्खरै फेरियो, र अरू सबै यन्त्रबाट साइन आउट भयो।", "", "तपाईं होइन भने तुरुन्तै पासवर्ड बिर्सनुभयो प्रयोग गर्नुहोस् र कार्यालयलाई भन्नुहोस्।"),
         "moved": ("तपाईंको Chalak इमेल फेरियो", "नमस्ते {name},", "तपाईंको खाताले अब यो इमेल प्रयोग गर्दैन।", "", "तपाईं होइन भने तुरुन्तै कार्यालयलाई भन्नुहोस्।"),
+        "verified": ("तपाईं प्रमाणित हुनुभयो। {company} मा स्वागत छ", "{name}, तपाईं प्रमाणित हुनुभयो", "{company} ले तपाईंको परिचय पुष्टि गर्‍यो, अब काम सुरु गर्न सक्नुहुन्छ। तलको बटनबाट Chalak एप लिनुहोस्। एन्ड्रोइड फोनमा डाउनलोड हुन्छ: फाइल खोलेर Install थिच्नुहोस्। आइफोन वा कम्प्युटरमा ब्राउजरमा खुल्छ। यही इमेल र आफ्नो पासवर्डले साइन इन गर्नुहोस्।", "एप लिनुहोस्", "सुरक्षाका लागि यो इमेल वा आफ्नो कार्यालयबाट मात्र एप राख्नुहोस्। Chalak बाट कसैले पासवर्ड माग्दैन।"),
+        "papers": ("{company} लाई तपाईंका कागजात फेरि चाहियो", "नमस्ते {name},", "{company} ले तपाईंका कागजात स्वीकार गर्न सकेन: {reason}। Chalak खोलेर फेरि पठाउनुहोस्, कार्यालयले हेर्नेछ।", "फेरि पठाउनुहोस्", "प्रश्न छ? एपबाट कार्यालयलाई लेख्नुहोस् वा फोन गर्नुहोस्।"),
         "test": ("Chalak ले इमेल पठाउन सक्छ", "चल्यो", "यो तपाईंको Chalak सर्भरको परीक्षण हो।", "", ""),
         "driver": "चालक", "dispatcher": "डिस्प्याचर",
     },
@@ -125,8 +130,11 @@ def _brevo(to, subject, text, html):
     urllib.request.urlopen(wish, timeout=12).close()
 
 
-def send(to, kind, language="en", link="", who=None, **words):
-    """True when the mail server took it. Never raises, and never writes the address to the log."""
+def attempt(to, kind, language="en", link="", who=None, **words):
+    """"sent" when the mail server took it, "later" when it is worth another try, or "never".
+
+    Never raises, and never writes the address to the log.
+    """
     text = TEXT.get(language, TEXT["en"])
     if "role" in words:
         words["role"] = text[words["role"]]
@@ -142,12 +150,22 @@ def send(to, kind, language="en", link="", who=None, **words):
             mail = EmailMultiAlternatives(subject, plain, settings.DEFAULT_FROM_EMAIL, [to])
             mail.attach_alternative(html, "text/html")
             mail.send()
-        return True
+        return "sent"
     except (OSError, smtplib.SMTPException, ValueError) as e:
         log.error("Email could not be sent: %s %s", type(e).__name__, getattr(e, "code", "") or getattr(e, "smtp_code", ""))
-        return False
+        # A refusal stays one: a wrong key, or an address that does not exist.
+        code = getattr(e, "code", 0) if isinstance(e, urllib.error.HTTPError) else getattr(e, "smtp_code", 0)
+        refused = isinstance(e, (ValueError, smtplib.SMTPRecipientsRefused)) or (isinstance(e, urllib.error.HTTPError) and 400 <= code < 500 and code != 429) or 500 <= code < 600 and isinstance(e, smtplib.SMTPResponseException)
+        return "never" if refused else "later"
 
 
-def later(*args, **words):
-    """Without waiting, so that the time an answer takes tells nothing."""
-    pool.submit(send, *args, **words)
+def send(*args, **words):
+    """At once, while the caller waits. True when the mail server took it."""
+    return attempt(*args, **words) == "sent"
+
+
+def later(*args, mark=None, **words):
+    """In the background, so nobody waits, and the time an answer takes tells nothing. Tried again if it fails."""
+    from . import jobs, tasks
+
+    jobs.run(tasks.send_mail, args, words, mark)

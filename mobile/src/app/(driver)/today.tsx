@@ -17,6 +17,7 @@ import { Avatar, Blank, Button, Icon, IconButton, Notice, Plate, Text, UrgentTag
 import { Vehicle } from '@/components/Vehicle';
 import { useSession } from '@/lib/api';
 import { startCall } from '@/lib/calls';
+import { API_URL } from '@/lib/config';
 import { useMyPlace, usePlaceName } from '@/lib/here';
 import { digits, distance, money, useT, type Key } from '@/lib/i18n';
 import { markDelivery, useIdentity, useMyCash, useMyDeliveries, usePerson, useVehicles, useWay } from '@/lib/queries';
@@ -30,6 +31,9 @@ import { useWide } from '@/lib/wide';
 const order: Partial<Record<Status, number>> = { on_the_way: 0, assigned: 1 };
 
 /** The driver's day: a map with the road to the next stop, and one panel that says what to do now. */
+/** An Android phone that shows the website: the app is the better place, because it keeps the location going. */
+const inBrowser = Platform.OS === 'web' && /Android/.test(globalThis.navigator?.userAgent ?? '');
+
 export default function Today() {
   const tr = useT();
   const color = useColors();
@@ -83,6 +87,7 @@ export default function Today() {
                   action={{ label: tr('problem.ok'), onPress: () => useSync.setState((s) => ({ problems: s.problems.slice(1) })) }}
                 />
               )}
+              {!on && inBrowser && <Notice text={tr('app.getWhy')} action={{ label: tr('app.get'), onPress: () => void Linking.openURL(`${API_URL}/get/`) }} />}
               {!on ? <StartDuty /> : next ? <NextStop d={next} minutes={way?.minutes} away={way?.distance_m} left={open.length} /> : <Resting loading={mine.isPending && mine.fetchStatus !== 'paused'} />}
             </View>
           }

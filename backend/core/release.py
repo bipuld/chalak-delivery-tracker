@@ -5,6 +5,7 @@ import re
 
 from django.conf import settings
 from django.core.cache import cache
+from django.shortcuts import redirect
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny
@@ -44,6 +45,15 @@ def newest():
             known = cache.get("app-release-last", NONE)
             cache.set("app-release", known, 120)
     return known
+
+
+def get_app(request):
+    """One link for every device: an Android phone gets the app, all others the web version."""
+    url = newest()["url"] if "Android" in request.headers.get("User-Agent", "") else ""
+    answer = redirect(url or "/")
+    answer["Cache-Control"] = "no-store"
+    answer["Vary"] = "User-Agent"
+    return answer
 
 
 class AppView(APIView):

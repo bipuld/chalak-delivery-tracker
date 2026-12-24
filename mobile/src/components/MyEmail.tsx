@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { api, useSession } from '@/lib/api';
+import { useCodeSent, type CodeTicket } from '@/lib/codeSent';
 import { useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
 import { useColors } from '@/lib/theme';
@@ -19,8 +20,11 @@ export function MyEmail({ onDone, first = false }: { onDone: (u: User) => Promis
   const [password, setPassword] = useState('');
   const [sent, setSent] = useState('');
   const [code, setCode] = useState('');
-  const send = () => save.run(async () => { const to = email.trim().toLowerCase(); await api('/api/me/email/', { method: 'POST', body: { email: to, password } }); setPassword(''); setSent(to); });
-  const check = () => save.run(async () => { await onDone(await api<User>('/api/me/email/', { method: 'PUT', body: { email: sent, email_code: code.trim() } })); setSent(''); setCode(''); setOpen(false); });
+  const [ticket, setTicket] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useCodeSent(ticket, () => { setTicket(undefined); setSent(''); setFailed(true); });
+  const send = () => save.run(async () => { const to = email.trim().toLowerCase(); setFailed(false); setTicket((await api<CodeTicket>('/api/me/email/', { method: 'POST', body: { email: to, password } })).ticket); setPassword(''); setSent(to); });
+  const check = () => save.run(async () => { await onDone(await api<User>('/api/me/email/', { method: 'PUT', body: { email: sent, email_code: code.trim() } })); setTicket(undefined); setSent(''); setCode(''); setOpen(false); });
   const shown = ['email', 'password', 'email_code'].some((f) => save.field(f));
   return (
     <View style={{ gap: 10 }}>
@@ -46,6 +50,7 @@ export function MyEmail({ onDone, first = false }: { onDone: (u: User) => Promis
             <Button label={tr('forgot.send')} busy={save.busy} disabled={!email.includes('@') || !password} onPress={send} />
           </>
         )}
+      {failed && !sent && <Notice tone="bad" text={tr('email.failed')} />}
       {!!save.error && !shown && <Notice tone="bad" text={errorText(save.error)} />}
     </View>
   );

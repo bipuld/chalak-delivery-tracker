@@ -1016,4 +1016,6 @@ def track_page(request, token):
 def healthz(request):
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1")
-    return JsonResponse({"ok": True})
+    from .jobs import state
+
+    return JsonResponse({"ok": True, "jobs": state()})

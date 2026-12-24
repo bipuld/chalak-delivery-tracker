@@ -10,7 +10,7 @@ import type { Role } from '@/lib/types';
 import { useSave } from './Form';
 import { Button, Icon, IconButton, Notice, Text, confirm, errorText, useStyles } from './ui';
 
-interface Invitation { id: number; name: string; email: string; role: Role; sent_at: string; delivered: boolean; expired: boolean }
+interface Invitation { id: number; name: string; email: string; role: Role; sent_at: string; delivered: boolean; sending?: boolean; expired: boolean }
 
 /** People who were invited and have not joined yet. */
 export function Invitations() {
@@ -20,7 +20,7 @@ export function Invitations() {
   const save = useSave();
   const options = useAuthOptions().data;
   const ready = options?.email;
-  const q = useQuery({ queryKey: ['invitations'], enabled: !!ready, queryFn: () => api<Invitation[]>('/api/invitations/') });
+  const q = useQuery({ queryKey: ['invitations'], enabled: !!ready, refetchInterval: (x) => (x.state.data?.some((i) => i.sending) ? 3000 : false), queryFn: () => api<Invitation[]>('/api/invitations/') });
   if (!ready) return options ? <Notice text={tr('invite.off')} /> : null;
   const act = (id: number, method: 'POST' | 'DELETE') => void save.run(async () => { await api(`/api/invitations/${id}/`, { method }); await q.refetch(); });
   return (
@@ -33,7 +33,7 @@ export function Invitations() {
               <View style={{ flex: 1 }}>
                 <Text weight={700} numberOfLines={1}>{i.name}</Text>
                 <Text size="small" tint={color.soft} numberOfLines={1}>{i.email}</Text>
-                <Text size="small" weight={600} tint={i.expired || !i.delivered ? color.red : color.soft}>{tr(!i.delivered ? 'invite.notSent' : i.expired ? 'invite.old' : 'invite.waiting', { time: when(i.sent_at) })}</Text>
+                <Text size="small" weight={600} tint={!i.sending && (i.expired || !i.delivered) ? color.red : color.soft}>{tr(i.sending ? 'invite.sending' : !i.delivered ? 'invite.notSent' : i.expired ? 'invite.old' : 'invite.waiting', { time: when(i.sent_at) })}</Text>
               </View>
               <IconButton icon="email-sync-outline" label={tr('invite.again')} onPress={() => act(i.id, 'POST')} />
               <IconButton icon="trash-can-outline" label={tr('person.remove')} onPress={() => confirm(tr('invite.remove'), 'person.remove', () => act(i.id, 'DELETE'))} />

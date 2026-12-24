@@ -44,7 +44,7 @@ docs/               guides and screenshots
 .github/workflows/  automatic tests, and the Android test app
 setup.bat, start.bat, setup-postgres.bat   for Windows
 cloud.bat           commands for the online database
-docker-compose.yml  backend with PostgreSQL and Redis
+docker-compose.yml  backend and Celery worker with PostgreSQL and Redis
 ```
 
 **On Windows,** `setup.bat` does sections 3 and 4 for you, and `start.bat` runs everything. If something fails, look in `setup.log`.
@@ -152,6 +152,8 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 | `SECRET_KEY` | none | Required when `DEBUG` is off |
 | `DATABASE_URL` | SQLite file | For example `postgres://user:password@localhost:5432/chalak` |
 | `REDIS_URL` | none | Needed when more than one server process runs |
+| `CELERY_BROKER_URL` | none | Redis for a separate Celery worker. Empty: the backend does the work itself. See [Background work](JOBS.md) |
+| `KEEP_LOCATIONS_DAYS`, `KEEP_DOCUMENTS_DAYS`, `KEEP_MEDIA_DAYS` | `0` | Delete older data every night. `0` keeps everything |
 | `ALLOWED_HOSTS` | none | Server names, separated by commas |
 | `CORS_ALLOWED_ORIGINS` | none | Web addresses allowed to call the API |
 | `CSRF_TRUSTED_ORIGINS` | none | Needed for the admin site behind HTTPS |
@@ -210,6 +212,7 @@ How the parts work together is in [Architecture](ARCHITECTURE.md).
 | Change messages, calls or the identity check | `core/talk.py`, `core/rooms.py` |
 | Change the map | `mobile/scripts/map-engine.js`, then `npm run map` |
 | Add a field | `core/models.py`, `core/serializers.py`, then `makemigrations` and `migrate` |
+| Do something in the background | `core/tasks.py`, then `jobs.run(...)`. Read [Background work](JOBS.md) |
 | Add an endpoint | `core/views.py` and `core/urls.py` |
 | Change what the predictions look at | `core/ml.py`, then `train_models` |
 | Change the control panel | `core/admin.py` |

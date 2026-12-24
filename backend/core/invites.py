@@ -4,6 +4,7 @@ import secrets
 from datetime import timedelta
 
 from django.conf import settings
+from django.core import signing
 from django.contrib.auth.hashers import check_password as same
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
@@ -23,6 +24,7 @@ from .regions import REGIONS, clean_phone
 from .serializers import UserSerializer, check_password
 
 HOURS = 72
+TICKET = "email-code"
 A_DAY = 50  # invitations of one company
 SENDS = 5  # of one invitation
 CODE_MINUTES, CODE_TRIES, CODES_AN_HOUR = 10, 5, 5
@@ -58,12 +60,13 @@ def send_code(email, purpose, language, user=None):
         raise ValidationError({"email": [f"Too many codes for this address. Try again in {wait} min, or use another one."]})
     code = f"{secrets.randbelow(10**6):06d}"
     entry = EmailCode.objects.create(email=email, purpose=purpose, user=user, code_hash=make_password(code))
+    ticket = signing.dumps(entry.pk, salt=TICKET)
     # Someone who is registered already is told so by email, not on the screen of whoever is asking.
     if purpose == "register" and owner_of(email):
         mail.later(email, "known", language, who=mail.person(owner_of(email)))
-    elif not mail.send(email, "code", language, code=code, who=mail.person(user) if user else None):
-        entry.delete()
-        raise ValidationError({"email": ["The email could not be sent. Check the address and try again."]})
+    else:
+        mail.later(email, "code", language, code=code, who=mail.person(user) if user else None, mark=("code", entry.pk))
+    return ticket
 
 
 def use_code(email, purpose, code, user=None):
@@ -81,20 +84,34 @@ def use_code(email, purpose, code, user=None):
         raise ValidationError({"email_code": ["This code is wrong or too old."]})
 
 
+class CodeSentView(APIView):
+    """The email leaves in the background. The screen asks here whether it failed."""
+
+    permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "public"
+
+    @extend_schema(request=inline_serializer("CodeTicket", {"ticket": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        try:
+            pk = signing.loads(str(request.data.get("ticket", "")), salt=TICKET, max_age=CODE_MINUTES * 60)
+        except signing.BadSignature:
+            return Response({"failed": False})
+        return Response({"failed": not EmailCode.objects.filter(pk=pk).exists()})
+
+
 class RegisterCodeView(APIView):
     """Before a new company: proves the email address."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "code"
 
-    @extend_schema(request=inline_serializer("RegisterCode", {"email": serializers.EmailField(), "language": serializers.CharField(required=False)}), responses={204: None})
+    @extend_schema(request=inline_serializer("RegisterCode", {"email": serializers.EmailField(), "language": serializers.CharField(required=False)}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
         try:
             email = tidy(request.data.get("email"))
         except ValidationError as e:
             raise ValidationError({"email": e.detail}) from e
-        if mail.ready():
-            send_code(email, "register", str(request.data.get("language", "en")))
-        return Response(status=204)
+        if not mail.ready():
+            return Response(status=204)
+        return Response({"ticket": send_code(email, "register", str(request.data.get("language", "en")))})
 
 
 class MyEmailView(APIView):
@@ -102,7 +119,7 @@ class MyEmailView(APIView):
 
     throttle_scope = "login"
 
-    @extend_schema(request=inline_serializer("MyEmail", {"email": serializers.EmailField(), "password": serializers.CharField()}), responses={204: None})
+    @extend_schema(request=inline_serializer("MyEmail", {"email": serializers.EmailField(), "password": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
         user = request.user
         if not user.check_password(str(request.data.get("password", ""))[:128]):
@@ -116,8 +133,7 @@ class MyEmailView(APIView):
             raise ValidationError({"email": ["This email is already used."]})
         if not mail.ready():
             raise ValidationError({"email": ["Email is not set up on this server."]})
-        send_code(email, "change", user.language, user)
-        return Response(status=204)
+        return Response({"ticket": send_code(email, "change", user.language, user)})
 
     @extend_schema(request=inline_serializer("MyEmailCode", {"email": serializers.EmailField(), "email_code": serializers.CharField()}), responses=UserSerializer)
     def put(self, request):
@@ -148,24 +164,29 @@ def post_invitation(invitation, request):
     link = request.build_absolute_uri("/join") + f"#{token}"
     if settings.DEBUG and not (settings.WEB_APP / "index.html").is_file():
         link = link.replace(":8000/join", ":8081/join")  # on a developer's computer the app has its own address
-    invitation.delivered = mail.send(
-        invitation.email, "invite", invitation.language, link, company=invitation.company.name, name=invitation.name, by=request.user.name, role=invitation.role, hours=HOURS,
-        who=mail.person(request.user),
-    )
+    invitation.delivered = False
     invitation.save()
+    mail.later(
+        invitation.email, "invite", invitation.language, link, company=invitation.company.name, name=invitation.name, by=request.user.name, role=invitation.role, hours=HOURS,
+        who=mail.person(request.user), mark=("invitation", invitation.fingerprint),
+    )
 
 
 class InvitationSerializer(serializers.ModelSerializer):
     expired = serializers.SerializerMethodField()
+    sending = serializers.SerializerMethodField()
 
     class Meta:
         model = Invitation
-        fields = ["id", "name", "email", "phone", "role", "language", "sent_at", "delivered", "expired"]
+        fields = ["id", "name", "email", "phone", "role", "language", "sent_at", "delivered", "sending", "expired"]
         read_only_fields = ["sent_at", "delivered"]
 
     def to_internal_value(self, data):
         country = self.context["request"].user.company.country
         return super().to_internal_value({**{k: data[k] for k in data}, **({"phone": clean_phone(data["phone"], country)} if data.get("phone") else {})})
+
+    def get_sending(self, invitation) -> bool:
+        return not invitation.delivered and invitation.sent_at > timezone.now() - timedelta(minutes=3)
 
     def get_expired(self, invitation) -> bool:
         return invitation.expires_at < timezone.now()
@@ -216,6 +237,7 @@ class InvitationView(generics.DestroyAPIView):
         if invitation.sends >= SENDS or timezone.now() - invitation.sent_at < timedelta(minutes=1):
             raise ValidationError({"detail": "Wait a minute before sending it again." if invitation.sends < SENDS else "Sent too often. Remove it and check the address."})
         post_invitation(invitation, request)
+        invitation.refresh_from_db()
         return Response(self.get_serializer(invitation).data)
 
 

@@ -16,13 +16,15 @@ flowchart TB
     subgraph Server
         W["Django and Channels<br>API, WebSockets, pages"]
         R[("PostgreSQL")]
-        Q[("Redis<br>live updates and cache")]
+        Q[("Redis<br>live updates, cache and queue")]
+        K["Celery<br>emails, push, webhooks"]
     end
     subgraph Outside
         M["OpenFreeMap<br>map tiles"]
         O["Photon<br>place search"]
         N["MET Norway<br>weather"]
         X["Expo push"]
+        E["Email and SMS services"]
         C["Claude API<br>optional"]
     end
     A <-->|"HTTPS and WebSocket"| W
@@ -34,13 +36,18 @@ flowchart TB
     T --> M
     W --> O
     W --> N
-    W --> X
+    W --> K
+    Q --- K
+    K --> R
+    K --> X
+    K --> E
     W -.-> C
 ```
 
 - **One server** answers the API, keeps the WebSockets open, and serves the web app, the customer's page and the control panel.
 - **SQLite** is enough on your own computer. **PostgreSQL** is for real use.
 - **Redis** is needed only when more than one server process runs. It carries live updates between them.
+- **Celery** does slow work in the background: inside the server on a small setup, or as a worker with Redis. See [Background work](JOBS.md).
 - **Photos, videos and files** are kept in the database, so any host works without file storage. The cleaning commands keep it small.
 
 ## Where things are
@@ -52,6 +59,7 @@ flowchart TB
 | `models.py` | All data |
 | `services.py` | The rules for deliveries and trips: who may do what, and when |
 | `cash.py` | The cash ledger and handovers |
+| `jobs.py`, `tasks.py`, `config/celery.py` | Background work with Celery |
 | `trust.py` | What does not fit about a delivery, and the customer's code |
 | `views.py`, `serializers.py`, `urls.py` | API |
 | `live.py` | WebSockets: live updates and call signals |

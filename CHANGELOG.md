@@ -46,6 +46,16 @@ Newest first. The project began on 23 December 2026.
 - With email set up, drivers join only by invitation and choose their own password; the office cannot set it or change a confirmed address
 - Where the company asks for it, now the usual for new companies, a driver sees only the identity check and the office until the office has confirmed who they are
 
+**Background work**
+- Celery sends emails, notifications, text messages and webhooks, and repeats failed tries
+- Runs inside the backend without Redis, or as a worker of its own in Docker
+- The screen says when an email could not be sent; invitations show whether they left
+- Used codes and dead tokens are deleted every night; old data only if `KEEP_..._DAYS` is set
+
+**Welcome email**
+- Once the office has verified a driver, an email says so, with one link that downloads the app on Android and opens the web version elsewhere
+- When papers are not accepted, an email says why
+
 **Trust**
 - Every account has a proven email address; the office signs in with it
 - Deliveries that do not fit together are marked for the office: far from the address, a made-up location, no location, sent late

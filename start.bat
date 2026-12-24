@@ -24,6 +24,8 @@ exit /b 0
 
 :backend
 cd backend
+rem After an update there may be a new package.
+"%PY%" -c "import celery" 2>nul || "%PY%" -m pip install --disable-pip-version-check -q -r requirements.txt
 "%PY%" manage.py migrate --noinput -v 0
 echo.
 echo   Test on your phone (same Wi-Fi): http://YOUR-IP:8000/healthz   Your IP:

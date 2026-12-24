@@ -79,8 +79,7 @@ class Connections(TestCase):
         self.assertEqual(boss.post("/api/webhooks/", {"url": "http://shop.example/x"}, format="json").status_code, 400)
         hook = boss.post("/api/webhooks/", {"url": "https://shop.example/x"}, format="json").data
         sent = []
-        with mock.patch.object(connect.pool, "submit", lambda work, *a: work(*a)), mock.patch.object(connect, "close_old_connections"), \
-             mock.patch.object(connect, "post", lambda url, body, headers: sent.append((body, headers)) or 200), self.captureOnCommitCallbacks(execute=True):
+        with mock.patch.object(connect, "post", lambda url, body, headers: sent.append((body, headers)) or 200), self.captureOnCommitCallbacks(execute=True):
             made = self.shop.post("/api/v1/orders/", self.order, format="json").data
             boss.post(f"/api/deliveries/{made['id']}/assign/", {"driver": self.driver.pk}, format="json")
         self.assertEqual([json.loads(b)["event"] for b, _ in sent], ["delivery.pending", "delivery.assigned"])

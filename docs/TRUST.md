@@ -8,6 +8,7 @@
 | The office signs in | With email and password. The phone number is only for contact |
 | A driver joins | Only through an invitation sent by email. The driver chooses the password; the office never knows it |
 | Identity | The driver sends ID, licence and a face photo. Until the office confirms them, only the identity check and the office are reachable |
+| Verified | An email says so, with a button to get the app. If the papers are not accepted, it says why |
 | Forgotten password | A code by email, or one from an authenticator app (Settings) |
 | Older accounts | Have to confirm an email address before anything else. This begins once one code has worked on the server, so a wrong email key locks nobody out |
 

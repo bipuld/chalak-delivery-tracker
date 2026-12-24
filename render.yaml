@@ -1,4 +1,5 @@
 # Render: New > Blueprint, choose this repository. See docs/DEPLOY.md.
+# Background work (Celery) runs inside this service, because the free plan has no workers. See docs/JOBS.md.
 services:
   - type: web
     name: chalak

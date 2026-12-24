@@ -14,6 +14,7 @@ router.register("notifications", views.NotificationViewSet, "notification")
 urlpatterns = [
     path("auth/register/", views.RegisterView.as_view()),
     path("auth/register/code/", invites.RegisterCodeView.as_view()),
+    path("auth/code-sent/", invites.CodeSentView.as_view()),
     path("auth/invitation/", invites.InvitationOpenView.as_view()),
     path("auth/join/", invites.JoinView.as_view()),
     path("invitations/", invites.InvitationsView.as_view()),

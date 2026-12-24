@@ -6,7 +6,6 @@ import hmac
 import logging
 import secrets
 import struct
-import threading
 import time
 import urllib.parse
 import urllib.request
@@ -103,6 +102,13 @@ def sms_ready():
 
 
 def send_sms(phone, text):
+    from . import jobs, tasks
+
+    jobs.run(tasks.send_sms, phone, text)
+
+
+def sms_now(phone, text):
+    """True when the SMS service took it."""
     if _provider(phone) == "twilio":
         door = base64.b64encode(f"{settings.TWILIO_SID}:{settings.TWILIO_TOKEN}".encode()).decode()
         wish = urllib.request.Request(
@@ -115,13 +121,12 @@ def send_sms(phone, text):
             "token": settings.SPARROW_SMS_TOKEN, "from": settings.SPARROW_SMS_FROM, "to": phone.removeprefix("+977"), "text": text,
         }).encode())
 
-    def go():
-        try:
-            urllib.request.urlopen(wish, timeout=10).close()
-        except Exception as e:
-            log.error("SMS could not be sent: %s", type(e).__name__)
-
-    threading.Thread(target=go, daemon=True).start()
+    try:
+        urllib.request.urlopen(wish, timeout=10).close()
+    except Exception as e:
+        log.error("SMS could not be sent: %s", type(e).__name__)
+        return False
+    return True
 
 
 SMS_TEXT = {

@@ -3,11 +3,14 @@
 services:
   api:
     ports: !reset []
-    environment:
+    environment: &live
       DEBUG: "0"
       ALLOWED_HOSTS: ${DOMAIN:?Set DOMAIN in .env}
       CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+      PUBLIC_URL: ${PUBLIC_URL:-https://${DOMAIN}}
       NUM_PROXIES: "1"
+  worker:
+    environment: *live
   caddy:
     image: caddy:2-alpine
     command: caddy reverse-proxy --from ${DOMAIN} --to api:8000

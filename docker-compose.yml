@@ -12,12 +12,14 @@ services:
       retries: 20
   redis:
     image: redis:8-alpine
-  api:
+  api: &app
     build: .
+    image: chalak
     ports: ["8000:8000"]
-    environment:
+    environment: &settings
       DATABASE_URL: postgres://chalak:${POSTGRES_PASSWORD}@db:5432/chalak
       REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
       SECRET_KEY: ${SECRET_KEY:?Copy .env.example to .env first}
       DEBUG: ${DEBUG:-0}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
@@ -43,9 +45,19 @@ services:
       TURN_SECRET: ${TURN_SECRET:-}
       ADMIN_PHONE: ${ADMIN_PHONE:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      KEEP_LOCATIONS_DAYS: ${KEEP_LOCATIONS_DAYS:-0}
+      KEEP_DOCUMENTS_DAYS: ${KEEP_DOCUMENTS_DAYS:-0}
+      KEEP_MEDIA_DAYS: ${KEEP_MEDIA_DAYS:-0}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
     restart: unless-stopped
+  # Emails, notifications, text messages, webhooks and the nightly work. Only one of these, because of -B, the clock.
+  worker:
+    <<: *app
+    ports: !reset []
+    command: celery -A config worker -B -s /tmp/beat -l info --concurrency 4
+    depends_on:
+      api: { condition: service_started }
 volumes:
   db:

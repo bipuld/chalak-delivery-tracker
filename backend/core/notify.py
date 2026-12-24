@@ -1,12 +1,11 @@
 """In-app notifications, mirrored to the phone through Expo's push service."""
 import json
 import logging
-import threading
 import urllib.request
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 
 from .live import tell
 from .models import Notification, PushDevice
@@ -161,18 +160,20 @@ def push(user, title, body, data):
 
 
 def _send_later(messages):
-    """Off the request thread, so a slow push service never slows the app."""
-    threading.Thread(target=_send_all, args=(messages,), daemon=True).start()
+    from . import jobs, tasks
+
+    jobs.run(tasks.send_push, messages)
 
 
 def _send_all(messages):
+    """True when the push service took them. The in-app notification is there in any case."""
     try:
         for i in range(0, len(messages), 100):  # Expo accepts 100 per request
             _send(messages[i : i + 100])
-    except Exception:
-        log.exception("Push failed; the in-app notification is still there")
-    finally:
-        connection.close()
+    except Exception as e:
+        log.warning("Push failed: %s", type(e).__name__)
+        return False
+    return True
 
 
 def _send(batch):
