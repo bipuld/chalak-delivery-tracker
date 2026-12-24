@@ -174,6 +174,17 @@ class Post(TestCase):
         User.objects.update(email_verified=False)
         self.assertEqual(client(User.objects.get(pk=self.boss.pk)).get("/api/drivers/").status_code, 200)
 
+    def test_five_codes_an_hour(self):
+        def ask():
+            cache.clear()
+            return client().post("/api/auth/register/code/", {"email": "bo@example.com"}, format="json")
+
+        self.assertEqual([ask().status_code for _ in range(5)], [204] * 5)
+        EmailCode.objects.update(created_at=timezone.now() - timedelta(minutes=50))
+        self.assertIn("in 10 min", str(ask().data["email"]))
+        EmailCode.objects.update(created_at=timezone.now() - timedelta(minutes=61))
+        self.assertEqual(ask().status_code, 204)
+
     def test_brevo_and_failure(self):
         with override_settings(BREVO_API_KEY="k"), mock.patch.object(mail.urllib.request, "urlopen") as door:
             self.assertTrue(mail.send("a@example.com", "test"))

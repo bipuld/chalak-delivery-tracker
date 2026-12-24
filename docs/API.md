@@ -278,7 +278,7 @@ Call pages use a second WebSocket, `/ws/call/{id}/`, only to find each other. So
 | Wrong passwords, per account | 10, then 15 minutes of rest |
 | New companies | 10 an hour (`REGISTER_RATE`) |
 | Asking for a code, per address | 15 an hour (`CODE_RATE`) |
-| Codes to one email address | 3 an hour |
+| Codes to one email address | 5 an hour |
 | Invitations | 50 a day for each company, 5 emails each, good for 72 hours |
 | Reset codes | 5 tries each, for 10 minutes |
 | Customer's page | 60 a minute |

@@ -25,7 +25,7 @@ from .serializers import UserSerializer, check_password
 HOURS = 72
 A_DAY = 50  # invitations of one company
 SENDS = 5  # of one invitation
-CODE_MINUTES, CODE_TRIES, CODES_AN_HOUR = 10, 5, 3
+CODE_MINUTES, CODE_TRIES, CODES_AN_HOUR = 10, 5, 5
 
 
 def tidy(email):
@@ -53,7 +53,9 @@ def give_email(user, email):
 def send_code(email, purpose, language, user=None):
     fresh = EmailCode.objects.filter(email=email, created_at__gte=timezone.now() - timedelta(hours=1))
     if fresh.count() >= CODES_AN_HOUR:
-        raise ValidationError({"email": ["Too many codes. Wait an hour."]})
+        oldest = fresh.order_by("-created_at")[CODES_AN_HOUR - 1].created_at
+        wait = max(1, round((oldest + timedelta(hours=1) - timezone.now()).total_seconds() / 60))
+        raise ValidationError({"email": [f"Too many codes for this address. Try again in {wait} min, or use another one."]})
     code = f"{secrets.randbelow(10**6):06d}"
     entry = EmailCode.objects.create(email=email, purpose=purpose, user=user, code_hash=make_password(code))
     # Someone who is registered already is told so by email, not on the screen of whoever is asking.
