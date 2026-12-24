@@ -140,7 +140,7 @@ On Android the app stays reachable while it waits in the background: calls ring 
 
 ### Notifications on a computer
 
-Nothing to set up on the server, but the address must begin with `https://`. Each person clicks the bell and **Turn on**, once in each browser. If nothing appears on Windows, look at **Settings > System > Notifications**: the browser must be on, and **Do not disturb** off.
+Nothing to set up on the server, but the address must begin with `https://`. Each person clicks the bell and **Turn on**, once in each browser. If nothing appears on Windows, look at **Settings > System > Notifications**: the browser must be on, and **Do not disturb** off. **Brave** also needs **Use Google services for push messaging** in `brave://settings/privacy`; without it, notifications come only while a tab of Chalak is open.
 
 ### Notifications when the app is closed
 
