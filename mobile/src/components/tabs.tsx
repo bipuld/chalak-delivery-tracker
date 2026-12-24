@@ -1,7 +1,7 @@
 import { router, usePathname } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Tabs } from 'expo-router/js-tabs';
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,12 +10,15 @@ import { useChats } from '@/lib/chat';
 import { useT, type Key } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
 import { useWide } from '@/lib/wide';
+import { useAI } from '@/lib/queries';
+import { Ask, setAskOpen, useAskOpen } from './Ask';
 import { HeaderButtons } from './HeaderButtons';
 import { Avatar, Count, Icon, Text, useFont, type IconName } from './ui';
+import { Vehicle } from './Vehicle';
 
 interface Tab { name: string; title: Key; icon: IconName; messages?: boolean; home?: boolean }
 
-/** Tabs at the bottom of a phone, a road-sign green side menu on a computer. */
+/** Tabs at the bottom of a phone, a side menu on a computer. */
 export function AppTabs({ tabs }: { tabs: Tab[] }) {
   const tr = useT();
   const color = useColors();
@@ -38,7 +41,10 @@ export function AppTabs({ tabs }: { tabs: Tab[] }) {
     freezeOnBlur: true, // screens out of sight do no work
     tabBarPosition: wide ? 'left' : 'bottom',
   });
+  const asking = useAskOpen() && wide;
   return (
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+    <View style={{ flex: 1 }}>
     <Tabs screenOptions={options} tabBar={() => (wide ? <SideMenu tabs={tabs} waiting={waiting} /> : <Dock tabs={tabs} waiting={waiting} />)}>
       {tabs.map((tab) => (
         <Tabs.Screen
@@ -48,6 +54,9 @@ export function AppTabs({ tabs }: { tabs: Tab[] }) {
         />
       ))}
     </Tabs>
+    </View>
+    {asking && <View style={{ position: 'absolute', right: 14, top: 14, bottom: 14, width: 420, borderRadius: 32, overflow: 'hidden', backgroundColor: color.page, borderWidth: 1, borderColor: color.line, boxShadow: '0 16px 50px rgba(0,0,0,0.28)' }}><Ask onClose={() => setAskOpen(false)} /></View>}
+    </View>
   );
 }
 
@@ -93,36 +102,42 @@ function SideMenu({ tabs, waiting }: { tabs: Tab[]; waiting: number }) {
   const color = useColors();
   const here = usePathname();
   const user = useSession((s) => s.user);
-  return (
-    <View role="navigation" style={{ width: 232, backgroundColor: color.sign, padding: 14, gap: 4 }}>
-      <View style={{ paddingHorizontal: 10, paddingTop: 8, paddingBottom: 22 }}>
-        <Text weight={800} tint={color.onSign} style={{ fontSize: 28, lineHeight: 38 }}>Chalak</Text>
-        <View style={{ height: 4, width: 44, borderRadius: 2, backgroundColor: color.lane }} />
-      </View>
-      {tabs.map((tab) => {
-        const on = here === `/${tab.name}`;
-        return (
-          <Pressable
-            key={tab.name} role="link" aria-current={on ? 'page' : undefined} onPress={() => router.navigate(`/${tab.name}` as never)}
-            style={(s) => ({
-              flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 48, paddingHorizontal: 14, borderRadius: 24,
-              backgroundColor: on ? color.lane : (s as { hovered?: boolean }).hovered ? color.signLine : undefined,
-            })}
-          >
-            <Icon name={tab.icon} size={23} tint={on ? color.onLane : color.onSign} />
-            <Text weight={700} tint={on ? color.onLane : color.onSign} style={{ flex: 1 }}>{tr(tab.title)}</Text>
-            {tab.messages && <Count n={waiting} />}
-          </Pressable>
-        );
+  const smart = useAI(user?.role === 'dispatcher').data?.ask;
+  const row = (key: string, icon: IconName, label: string, on: boolean, go: () => void, extra?: ReactNode) => (
+    <Pressable
+      key={key} role="link" aria-current={on ? 'page' : undefined} onPress={go}
+      style={(s) => ({
+        flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 50, paddingHorizontal: 14, borderRadius: 18,
+        backgroundColor: on ? color.lane : (s as { hovered?: boolean }).hovered ? color.signLine : undefined,
       })}
-      <View style={{ flex: 1 }} />
-      <Pressable role="link" onPress={() => router.push('/settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderTopWidth: 1, borderColor: color.signLine }}>
-        <Avatar id={user?.id} name={user?.name ?? '?'} size={38} />
-        <View style={{ flex: 1 }}>
-          <Text size="small" weight={700} tint={color.onSign} numberOfLines={1}>{user?.name}</Text>
-          <Text size="small" tint={color.signSoft} numberOfLines={1}>{user?.company_name}</Text>
+    >
+      <Icon name={icon} size={23} tint={on ? color.onLane : color.signSoft} />
+      <Text weight={on ? 700 : 600} tint={on ? color.onLane : color.onSign} style={{ flex: 1 }}>{label}</Text>
+      {extra}
+    </Pressable>
+  );
+  return (
+    <View role="navigation" style={{ width: 246, padding: 14, paddingRight: 0, backgroundColor: color.page }}>
+      <View style={{ flex: 1, backgroundColor: color.sign, borderRadius: 32, padding: 14, gap: 4, overflow: 'hidden' }}>
+        <View style={{ paddingHorizontal: 10, paddingTop: 10, paddingBottom: 20, flexDirection: 'row', alignItems: 'center' }}>
+          <Text weight={800} tint={color.onSign} style={{ fontSize: 27, lineHeight: 36, letterSpacing: -0.8 }}>Chalak</Text>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.lane, marginLeft: 4, marginTop: 13 }} />
         </View>
-      </Pressable>
+        {tabs.map((tab) => row(tab.name, tab.icon, tr(tab.title), here === `/${tab.name}`, () => router.navigate(`/${tab.name}` as never), tab.messages && <Count n={waiting} />))}
+        {smart && row('ask', 'creation', tr('ask.title'), false, () => setAskOpen(true))}
+        <View style={{ flex: 1 }} />
+        <View aria-hidden style={{ alignItems: 'center', marginBottom: 4 }}>
+          <Vehicle kind="van" width={170} />
+        </View>
+        <Pressable role="link" onPress={() => router.push('/settings')} style={(s) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 20, backgroundColor: (s as { hovered?: boolean }).hovered ? '#FFFFFF24' : '#FFFFFF14' })}>
+          <Avatar id={user?.id} name={user?.name ?? '?'} size={38} />
+          <View style={{ flex: 1 }}>
+            <Text size="small" weight={700} tint={color.onSign} numberOfLines={1}>{user?.name}</Text>
+            <Text size="small" tint={color.signSoft} numberOfLines={1}>{user?.company_name}</Text>
+          </View>
+          <Icon name="cog-outline" size={20} tint={color.signSoft} />
+        </Pressable>
+      </View>
     </View>
   );
 }

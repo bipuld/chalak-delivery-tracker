@@ -11,7 +11,7 @@ import { statusOps } from './outbox';
 import { unregisterPush } from './push';
 import { flush, queue, useSync } from './sync';
 import { endDuty, useDuty } from './tracking';
-import type { Call, Cash, CashBook, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Person, Place, Point, Report, Status, Trip, Vehicle } from './types';
+import type { Call, Cash, CashBook, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Person, Place, PlanItem, Point, Report, Status, Trip, Vehicle, Way } from './types';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -69,8 +69,8 @@ export const useCustomers = (search: string) =>
     queryKey: ['customers', search], enabled: search.length >= 3, meta: { keep: false },
     queryFn: () => api<Customer[]>(`/api/customers/?search=${encodeURIComponent(search)}`),
   });
-export const useSmsReset = () =>
-  useQuery({ queryKey: ['options'], queryFn: () => api<{ sms_reset: boolean }>('/api/auth/options/', { auth: false }) });
+export const useAuthOptions = () =>
+  useQuery({ queryKey: ['options'], queryFn: () => api<{ sms_reset: boolean; email?: boolean }>('/api/auth/options/', { auth: false }) });
 /** The photo needs a signed-in request, so it is fetched here and shown as a data address. */
 export const usePhoto = (id: number, enabled: boolean) =>
   useQuery({
@@ -93,6 +93,16 @@ export const usePlaces = (q: string) =>
 export interface Weather { temp: number; kind: 'clear' | 'partly' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'thunder' }
 export const useWeather = () =>
   useQuery({ queryKey: ['weather'], staleTime: 1800000, refetchInterval: 1800000, queryFn: () => api<{ now: Weather | null }>('/api/weather/') });
+/** The road from here to there, asked again after each hundred metres or so. */
+export function useWay(from?: { lat: number; lng: number } | null, to?: { lat: number | null; lng: number | null } | null, kind?: string) {
+  const ready = !!from && to?.lat != null && to.lng != null;
+  const r = (n: number) => n.toFixed(3);
+  return useQuery({
+    queryKey: ['way', ready ? [r(from.lat), r(from.lng), r(to.lat!), r(to.lng!), kind] : null], enabled: ready, staleTime: 300000, gcTime: 600000, retry: false, meta: { keep: false }, placeholderData: keepPreviousData,
+    queryFn: () => api<Way>(`/api/way/?lat=${from!.lat}&lng=${from!.lng}&to_lat=${to!.lat}&to_lng=${to!.lng}&kind=${kind ?? ''}`),
+  });
+}
+export const usePlan = (enabled: boolean) => useQuery({ queryKey: ['plan'], enabled, staleTime: 0, gcTime: 0, meta: { keep: false }, queryFn: () => api<PlanItem[]>('/api/deliveries/plan/') });
 export const useCalls = () => useQuery({ queryKey: ['calls'], queryFn: () => api<Call[]>('/api/calls/') });
 export const useIdentity = (driver?: number) =>
   useQuery({ queryKey: ['identity', driver ?? 'me'], queryFn: () => api<Identity>(driver ? `/api/identity/${driver}/` : '/api/identity/') });
@@ -100,8 +110,8 @@ export const useIdentity = (driver?: number) =>
 export const useDocument = (driver: number, kind: string, version: number, enabled = true) =>
   useQuery({ queryKey: ['document', driver, kind, version], enabled, meta: { keep: false }, gcTime: 0, queryFn: () => dataUrl(`/api/identity/${driver}/${kind}/`) });
 /** Whether this server can read customer messages. */
-export const useAI = () =>
-  useQuery({ queryKey: ['ai'], staleTime: DAY, queryFn: () => api<{ read_message: boolean }>('/api/ai/') });
+export const useAI = (enabled = true) =>
+  useQuery({ queryKey: ['ai'], staleTime: 3600000, enabled, queryFn: () => api<{ read_message: boolean; ask?: boolean; translate?: boolean }>('/api/ai/') });
 export const useUnread = () =>
   useQuery({
     queryKey: ['notices', 'unread'], refetchInterval: 60000,

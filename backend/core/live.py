@@ -229,7 +229,7 @@ class CallConsumer(AsyncJsonWebsocketConsumer):
             await super().receive(text_data=text_data, **kwargs)
 
     async def receive_json(self, content, **kwargs):
-        if isinstance(content, dict) and content.get("kind") in ("hello", "offer", "answer", "ice", "leave"):
+        if isinstance(content, dict) and content.get("kind") in ("hello", "offer", "answer", "ice", "leave", "cam"):
             await self.relay(content)
             if content["kind"] == "leave":
                 from .talk import vanished

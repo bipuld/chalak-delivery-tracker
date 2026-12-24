@@ -6,6 +6,7 @@ import { AppState, Platform } from 'react-native';
 import { api } from './api';
 import { t } from './i18n';
 import { inbox } from './link';
+import { rich } from './rich';
 
 // Two ways to a notification. While Android keeps the app alive in the background, the live link
 // brings the news and the app shows it itself. When the app is closed, the push service does, which needs
@@ -59,16 +60,18 @@ export async function unregisterPush() {
   token = null;
 }
 
-export interface PhoneNotice { title: string; body: string; data: { chat?: string; call?: string; deliveryId?: number; screen?: string } }
+/** `photo` is the full address of the sender's picture; `sender` and `team` are for the conversation of everyone. */
+export interface PhoneNotice { title: string; body: string; photo?: string; sender?: string; team?: boolean; data: { chat?: string; call?: string; deliveryId?: number; screen?: string } }
 /** A notification from the app itself, while it waits in the background. The push service shows its own. */
-export function showOnPhone({ title, body, data }: PhoneNotice) {
-  if (!ready || token) return;
+export function showOnPhone(notice: PhoneNotice) {
+  if (!ready || token || rich.show(notice)) return;
+  const { title, body, data } = notice;
   const kind = data.call ? 'call' : data.chat ? 'message' : undefined;
   void load().then((N) =>
     N.scheduleNotificationAsync({
       identifier: data.call ? `call-${data.call}` : undefined,
       content: {
-        title, body, data, sound: 'default', priority: N.AndroidNotificationPriority.MAX, color: '#FF7A2F',
+        title, body, data, sound: 'default', priority: N.AndroidNotificationPriority.MAX, color: '#FF6A1F',
         ...(kind && { categoryIdentifier: kind }), ...(data.call && { sticky: true, autoDismiss: true }),
       },
       trigger: Platform.OS === 'android' ? { channelId: data.call ? 'calls' : data.chat ? 'messages' : 'deliveries' } : null,
@@ -76,14 +79,23 @@ export function showOnPhone({ title, body, data }: PhoneNotice) {
   ).catch(() => undefined);
 }
 export function hideCallNotice(id: string) {
+  rich.hide(`call-${id}`);
   if (ready) void load().then((N) => N.dismissNotificationAsync(`call-${id}`)).catch(() => undefined);
 }
 
-interface Answers { reply: (chat: string, text: string) => void; answer: (call: string) => void; decline: (call: string) => void }
+export interface Answers { reply: (chat: string, text: string) => void; answer: (call: string) => void; decline: (call: string) => void }
+
+function openNotice({ call, deliveryId, chat }: PhoneNotice['data']) {
+  if (call) router.push(inbox());
+  else if (deliveryId) router.push({ pathname: '/delivery/[id]', params: { id: String(deliveryId) } });
+  else if (chat) router.push({ pathname: '/chat/[id]', params: { id: chat } });
+  else router.push('/notices');
+}
 
 /** What a tap or a button on a notification does, also when that tap started the app. */
 export function listenForTaps(onArrive: () => void, act: Answers) {
   if (!native) return () => undefined;
+  void rich.prepare(act, openNotice);
   let subs: { remove(): void }[] = [];
   let gone = false;
   void load().then((N) => {
@@ -100,9 +112,7 @@ export function listenForTaps(onArrive: () => void, act: Answers) {
         if (r.actionIdentifier === 'decline') act.decline(call);
         else if (r.actionIdentifier === 'answer') act.answer(call);
         else router.push(inbox());
-      } else if (typeof deliveryId === 'number') router.push({ pathname: '/delivery/[id]', params: { id: String(deliveryId) } });
-      else if (typeof chat === 'string') router.push({ pathname: '/chat/[id]', params: { id: chat } });
-      else router.push('/notices');
+      } else openNotice({ deliveryId: typeof deliveryId === 'number' ? deliveryId : undefined, chat: typeof chat === 'string' ? chat : undefined });
     };
     go(N.getLastNotificationResponse());
     N.clearLastNotificationResponse();

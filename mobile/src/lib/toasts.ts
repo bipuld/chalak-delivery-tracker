@@ -4,12 +4,15 @@ import { create } from 'zustand';
 import { API_URL } from './config';
 import { showOnPhone, type PhoneNotice } from './push';
 import { play } from './sounds';
+import type { VehicleKind } from './types';
 
 export interface Toast {
   id: number; title: string; body: string; go?: () => void;
   /** Who it is from, for the photo, and the conversation to answer in. */
-  person?: number | null; chat?: string; icon?: 'message' | 'package' | 'phone' | 'shield' | 'cash';
-  photo?: string; data?: PhoneNotice['data'];
+  person?: number | null; chat?: string; icon?: 'message' | 'package' | 'phone' | 'shield' | 'cash' | 'road';
+  /** Someone started driving: the card shows their vehicle. */
+  vehicle?: VehicleKind;
+  photo?: string; sender?: string; data?: PhoneNotice['data'];
 }
 let next = 1;
 export const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
@@ -27,7 +30,7 @@ export function toast(title: string, body: string, go?: () => void, more: Partia
       };
     }
   } else if (Platform.OS !== 'web' && AppState.currentState !== 'active') {
-    if (more.data) showOnPhone({ title, body, data: more.data });
+    if (more.data) showOnPhone({ title, body, data: more.data, photo: more.photo ? API_URL + more.photo : undefined, sender: more.sender, team: !!more.sender });
     return;
   }
   const id = next++;

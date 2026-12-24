@@ -1,15 +1,18 @@
-import { useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, View } from 'react-native';
 
 import { FleetMap } from '@/components/FleetMap';
 import { PlaceSearch } from '@/components/PlaceSearch';
 import type { MapState } from '@/components/mapPage';
-import { Avatar, Blank, Icon, IconButton, Notice, Plate, Text, vehicleIcon } from '@/components/ui';
+import { Avatar, Blank, IconButton, Notice, Plate, Text } from '@/components/ui';
+import { useDoing } from '@/components/LiveCards';
+import { Sheet } from '@/components/Sheet';
+import { Vehicle } from '@/components/Vehicle';
 import { usePlaceName } from '@/lib/here';
-import { clock, digits, distance, useT } from '@/lib/i18n';
+import { distance, useT } from '@/lib/i18n';
 import { useLiveDrivers } from '@/lib/queries';
 import type { LiveDriver } from '@/lib/types';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useConnected } from '@/lib/live';
 import { startCall } from '@/lib/calls';
 import { useWide } from '@/lib/wide';
@@ -31,76 +34,93 @@ export default function LiveMap() {
     setFit((n) => n + 1);
   };
 
+  // Opened from an alert or a card, it goes straight to that driver.
+  const asked = Number(useLocalSearchParams<{ driver?: string }>().driver ?? 0);
+  useEffect(() => {
+    if (!asked) return;
+    setChosen(asked);
+    setFit((n) => n + 1);
+    router.setParams({ driver: undefined });
+  }, [asked]);
+  const [size, setSize] = useState(0);
+  const [cover, setCover] = useState(0);
+  const one = drivers?.find((d) => d.driver === chosen);
+  const rest = drivers?.filter((d) => d !== one) ?? [];
+
   return (
-    <View style={{ flex: 1, flexDirection: wide ? 'row-reverse' : 'column' }}>
-      <View style={{ flex: 1 }}>
-        <FleetMap chosen={chosen} fit={fit} view={place} onDriver={choose} />
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: 10, left: 12, right: 66, maxWidth: 420 }}>
-          <PlaceSearch onPlace={(p) => setPlace({ lat: p.lat, lng: p.lng, zoom: p.zoom, key: `${p.lat},${p.lng},${Date.now()}` })} />
-        </View>
-        {!connected && !live.isPending && (
-          <View style={{ position: 'absolute', bottom: 34, left: 12, right: 12 }}><Notice text={tr('map.reconnecting')} /></View>
-        )}
+    <View style={{ flex: 1 }} onLayout={(e) => setSize(e.nativeEvent.layout.height)}>
+      <FleetMap chosen={chosen} fit={fit} view={place} room={{ top: wide ? 0 : 70, bottom: wide ? 0 : cover, left: wide ? 460 : 0 }} onDriver={choose} />
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 12, left: wide ? 20 : 12, right: wide ? undefined : 66, width: wide ? 440 : undefined }}>
+        <PlaceSearch onPlace={(p) => setPlace({ lat: p.lat, lng: p.lng, zoom: p.zoom, key: `${p.lat},${p.lng},${Date.now()}` })} />
+        {!connected && !live.isPending && <View style={{ marginTop: 8 }}><Notice text={tr('map.reconnecting')} /></View>}
       </View>
-      <View style={[{ backgroundColor: color.card }, wide ? { width: 340 } : { maxHeight: '46%' }]}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, minHeight: 52 }}>
-          <Text size="big" weight={600}>{tr('map.onDuty', { n: drivers?.length ?? 0 })}</Text>
-          {chosen != null && (
-            <Pressable onPress={() => choose(chosen)} accessibilityRole="button" hitSlop={12}>
-              <Text weight={600} style={{ textDecorationLine: 'underline' }}>{tr('map.all')}</Text>
-            </Pressable>
+      {size > 0 && (
+        <Sheet
+          height={size} top={wide ? 84 : 76} onCover={setCover}
+          head={
+            <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 }}>
+                <Text size="big" weight={800}>{tr('map.onDuty', { n: drivers?.length ?? 0 })}</Text>
+                {chosen != null && (
+                  <Pressable onPress={() => choose(chosen)} accessibilityRole="button" hitSlop={12}>
+                    <Text weight={600} style={{ textDecorationLine: 'underline' }}>{tr('map.all')}</Text>
+                  </Pressable>
+                )}
+              </View>
+              {one ? <Chosen d={one} /> : rest[0] ? <DriverRow d={rest[0]} onPress={() => choose(rest[0].driver)} /> : <Blank loading={live.isPending} error={live.error} onRetry={live.refetch} text={tr('map.nobody')} />}
+            </View>
+          }
+        >
+          {(one ? rest : rest.slice(1)).length > 0 && (
+            <View style={{ paddingHorizontal: 16, gap: 10 }}>{(one ? rest : rest.slice(1)).map((d) => <DriverRow key={d.driver} d={d} onPress={() => choose(d.driver)} />)}</View>
           )}
-        </View>
-        <FlatList
-          data={drivers ?? []} keyExtractor={(d) => String(d.driver)}
-          renderItem={({ item }) => <DriverRow d={item} on={item.driver === chosen} onPress={() => choose(item.driver)} />}
-          ListEmptyComponent={<Blank loading={live.isPending} error={live.error} onRetry={live.refetch} text={tr('map.nobody')} />}
-        />
-      </View>
+        </Sheet>
+      )}
     </View>
   );
 }
 
-function DriverRow({ d, on, onPress }: { d: LiveDriver; on: boolean; onPress: () => void }) {
+function DriverRow({ d, onPress }: { d: LiveDriver; onPress: () => void }) {
+  const color = useColors();
+  const doing = useDoing(d);
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, height: 82, borderRadius: 26, overflow: 'hidden', backgroundColor: pressed ? color.press : color.card })}>
+      <Avatar id={d.driver} name={d.driver_name} size={48} />
+      <View style={{ flex: 1 }}>
+        <Text weight={700} numberOfLines={1}>{d.driver_name}</Text>
+        <Text size="small" tint={color.soft} numberOfLines={1}>{doing.text}</Text>
+      </View>
+      <Vehicle kind={d.kind} width={116} driving={doing.moving} faded={doing.stale} />
+    </Pressable>
+  );
+}
+
+/** The driver that was tapped, with everything one may want to do. */
+function Chosen({ d }: { d: LiveDriver }) {
   const color = useColors();
   const tr = useT();
-  const place = usePlaceName(on && d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null);
-  const speed = Math.round((d.speed ?? 0) * 3.6);
-  const fresh = d.at && Date.now() - Date.parse(d.at) < 120000;
-  const state = !d.at
-    ? tr('map.waiting')
-    : !fresh
-      ? tr('map.seen', { time: clock(d.at) })
-      : speed < 3
-        ? tr('map.stopped')
-        : `${digits(String(speed))} km/h`;
+  const doing = useDoing(d);
+  const place = usePlaceName(d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null);
   return (
-    <View style={{ borderTopWidth: 1, borderColor: color.line, backgroundColor: on ? color.lanePale : color.card }}>
-      <Pressable
-        onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 }}
-      >
-        <Avatar id={d.driver} name={d.driver_name} />
-        <View style={{ flex: 1 }}>
-          <Text weight={600}>{d.driver_name}</Text>
-          <Text size="small" tint={color.soft}>{state}</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 2 }}>
-          <Icon name={vehicleIcon[d.kind]} tint={color.text} />
+    <View style={{ backgroundColor: color.sign, borderRadius: 30, padding: 18, gap: 12, overflow: 'hidden' }}>
+      <View aria-hidden style={{ position: 'absolute', right: -44, top: -46, width: 176, height: 176, borderRadius: 88, backgroundColor: color.lane }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flex: 1, gap: 8 }}>
+          <Text size="big" weight={800} tint={color.onSign} numberOfLines={1}>{d.driver_name}</Text>
+          <Text weight={700} tint={color.onSign}>{doing.text}</Text>
           <Plate plate={d.plate} kind={d.kind} />
         </View>
-      </Pressable>
-      {on && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12 }}>
-          <View style={{ flex: 1 }}>
-            {!!place && <Text size="small" weight={600} numberOfLines={2}>{place}</Text>}
-            <Text size="small" tint={color.soft}>{tr('map.kmToday', { km: distance(d.distance_m) })}</Text>
-          </View>
-          <IconButton filled icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `office-${d.driver}` } })} />
-          <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(`office-${d.driver}`, false)} />
-          <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(`office-${d.driver}`, true)} />
+        <Vehicle kind={d.kind} width={158} driving={doing.moving} style={{ marginRight: -14, marginVertical: -10 }} />
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flex: 1 }}>
+          {!!place && <Text size="small" weight={600} tint={color.onSign} numberOfLines={2}>{place}</Text>}
+          <Text size="small" tint={color.signSoft}>{tr('map.kmToday', { km: distance(d.distance_m) })}</Text>
         </View>
-      )}
+        <IconButton tint={color.onSign} icon="message-text-outline" label={tr('nav.messages')} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: `office-${d.driver}` } })} />
+        <IconButton tint={color.onSign} icon="phone" label={tr('call.voice')} onPress={() => void startCall(`office-${d.driver}`, false)} />
+        <IconButton tint={color.onSign} icon="video" label={tr('call.video')} onPress={() => void startCall(`office-${d.driver}`, true)} />
+      </View>
     </View>
   );
 }

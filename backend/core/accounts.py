@@ -19,7 +19,9 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
+from . import mail
 from .models import ResetCode, User
+from .regions import DIALS, clean_phone
 from .notify import notify
 
 log = logging.getLogger(__name__)
@@ -28,11 +30,30 @@ MAX_FAILURES, LOCK_SECONDS = 10, 15 * 60
 CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 3
 
 
-def phone_of(typed):
-    """The phone number behind what was typed. Wrong passwords count per person, however they sign in."""
+def phone_of(typed, password=None):
+    """The phone number behind what was typed. Wrong passwords count per person, however they sign in.
+
+    A number typed the way it is dialled at home fits accounts in several countries at most rarely.
+    Then the password decides, and without one the person has to type the country code.
+    """
     typed = str(typed or "").strip()
     if "@" not in typed:
-        return typed
+        phone = clean_phone(typed)
+        if User.objects.filter(phone=phone).exists():
+            return phone
+        if phone.startswith("+"):
+            short = phone.removeprefix("+977")
+            return short if User.objects.filter(phone=short).exists() else phone
+        digits = phone.lstrip("0")
+        if not digits.isdecimal() or not 5 <= len(digits) <= 14:
+            return phone
+        wish = [f"+{dial}{digits}" for dial in DIALS] + ([f"+{phone}"] if phone == digits else [])
+        found = list(User.objects.filter(phone__in=wish)[:5])
+        if len(found) == 1:
+            return found[0].phone
+        if password:
+            return next((u.phone for u in found if not is_locked(u.phone) and u.check_password(password)), phone)
+        return phone
     return User.objects.filter(email=typed.lower()).values_list("phone", flat=True).first() or typed.lower()
 
 
@@ -49,7 +70,7 @@ class LockingBackend(ModelBackend):
 
     def authenticate(self, request, username=None, password=None, **kwargs):
         phone = username if username is not None else kwargs.get(User.USERNAME_FIELD)
-        phone = phone_of(phone)
+        phone = phone_of(phone, password)
         if not phone or is_locked(phone):
             return None
         user = super().authenticate(request, username=phone, password=password)
@@ -67,21 +88,33 @@ class LockingBackend(ModelBackend):
 # --- SMS ---
 
 
+def _provider(phone):
+    """Sparrow SMS reaches Nepal, Twilio the rest of the world."""
+    if not phone.startswith("+") or phone.startswith("+977"):
+        return "sparrow" if settings.SPARROW_SMS_TOKEN and settings.SPARROW_SMS_FROM else None
+    return "twilio" if settings.TWILIO_SID and settings.TWILIO_TOKEN and settings.TWILIO_FROM else None
+
+
 def sms_ready():
-    return bool(settings.SPARROW_SMS_TOKEN and settings.SPARROW_SMS_FROM)
+    return bool(_provider("98") or _provider("+1"))
 
 
 def send_sms(phone, text):
-    data = urllib.parse.urlencode(
-        {
-            "token": settings.SPARROW_SMS_TOKEN, "from": settings.SPARROW_SMS_FROM,
-            "to": phone.removeprefix("+977"), "text": text,
-        }
-    ).encode()
+    if _provider(phone) == "twilio":
+        door = base64.b64encode(f"{settings.TWILIO_SID}:{settings.TWILIO_TOKEN}".encode()).decode()
+        wish = urllib.request.Request(
+            f"https://api.twilio.com/2010-04-01/Accounts/{settings.TWILIO_SID}/Messages.json",
+            urllib.parse.urlencode({"To": phone, "From": settings.TWILIO_FROM, "Body": text}).encode(),
+            {"Authorization": f"Basic {door}"},
+        )
+    else:
+        wish = urllib.request.Request("https://api.sparrowsms.com/v2/sms/", urllib.parse.urlencode({
+            "token": settings.SPARROW_SMS_TOKEN, "from": settings.SPARROW_SMS_FROM, "to": phone.removeprefix("+977"), "text": text,
+        }).encode())
 
     def go():
         try:
-            urllib.request.urlopen("https://api.sparrowsms.com/v2/sms/", data, timeout=10).close()
+            urllib.request.urlopen(wish, timeout=10).close()
         except Exception as e:
             log.error("SMS could not be sent: %s", type(e).__name__)
 
@@ -89,6 +122,7 @@ def send_sms(phone, text):
 
 
 SMS_TEXT = {
+    "es": "{code} es su código de Chalak. Sirve por 10 minutos. No lo comparta.",
     "en": "{code} is your Chalak code. It works for 10 minutes. Never share it.",
     "ne": "तपाईंको Chalak कोड {code} हो। १० मिनेटसम्म चल्छ। कसैलाई नदिनुहोस्।",
 }
@@ -99,13 +133,17 @@ def forgot(phone):
     user = User.objects.filter(phone=phone, is_active=True).first()
     if user is None:
         return
-    if sms_ready():
+    if user.email_verified and mail.ready():
+        hour_ago = timezone.now() - timedelta(hours=1)
+        if user.reset_codes.filter(created_at__gte=hour_ago).count() < CODES_PER_HOUR:
+            mail.later(user.email, "reset", user.language, code=new_code(user), name=user.name, who=mail.person(user))
+    elif _provider(user.phone):
         hour_ago = timezone.now() - timedelta(hours=1)
         if user.reset_codes.filter(created_at__gte=hour_ago).count() < CODES_PER_HOUR:
             send_sms(user.phone, SMS_TEXT[user.language].format(code=new_code(user)))
     elif user.role == User.Role.DRIVER and cache.add(f"reset-ask:{user.pk}", 1, 10 * 60):
         office = User.objects.filter(company=user.company, role=User.Role.DISPATCHER, is_active=True)
-        notify(office, "reset_ask", name=user.name)
+        notify(office, "reset_ask", name=user.name, who=mail.person(user))
 
 
 def new_code(user):
@@ -182,3 +220,5 @@ def set_password(user, password):
     user.save(update_fields=["password"])
     user.reset_codes.update(used=True)
     cache.delete(_key(user.phone))
+    if user.email_verified and mail.ready():
+        mail.later(user.email, "password", user.language, name=user.name, who=mail.person(user))

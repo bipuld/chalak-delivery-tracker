@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { API_URL, loadServer } from './config';
 import { sendFile } from './sendFile';
 import { deleteSecret, getSecret, setSecret } from './secure';
+import { setCountry } from './region';
 import type { User } from './types';
 
 interface Tokens { access: string; refresh: string }
@@ -22,7 +23,9 @@ export function loadSession() {
       const [t, u] = await Promise.all([getSecret('tokens'), getSecret('user')]);
       if (t && u) {
         tokens = JSON.parse(t);
-        useSession.setState({ user: JSON.parse(u) });
+        const user: User = JSON.parse(u);
+        setCountry(user.country);
+        useSession.setState({ user });
       }
     } catch {
       // Unreadable storage: the person signs in again.
@@ -33,6 +36,7 @@ export function loadSession() {
 }
 
 export async function setUser(user: User) {
+  setCountry(user.country);
   await setSecret('user', JSON.stringify(user));
   useSession.setState({ user });
 }
@@ -157,4 +161,4 @@ export async function upload<T>(path: string, uri: string, onProgress: (part: nu
 }
 
 /** What someone signs in with: a phone number without spaces, or an email address. */
-export const account = (typed: string) => (typed.includes('@') ? typed.trim() : typed.replace(/[\s-]/g, ''));
+export const account = (typed: string) => (typed.includes('@') ? typed.trim() : typed.replace(/[\s().-]/g, ''));

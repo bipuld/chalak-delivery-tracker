@@ -35,17 +35,22 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 
 | Endpoint | Who | Purpose |
 |---|---|---|
-| `POST /api/auth/register/` | anyone | Create a company and its first dispatcher |
+| `POST /api/auth/register/code/` | anyone | Sends a code to an email address, when email is set up |
+| `POST /api/auth/register/` | anyone | Create a company and its first dispatcher. With email set up it needs `email` and `email_code` |
+| `POST /api/auth/invitation/` | anyone with the link | What an invitation says |
+| `POST /api/auth/join/` | anyone with the link | Make the account. Company, role and email come from the invitation |
+| `GET, POST /api/invitations/` | office | People invited and not here yet. `POST {id}/` sends again, `DELETE {id}/` withdraws |
+| `POST, PUT /api/me/email/` | staff | A code to a new address (needs the password), and the code back |
 | `POST /api/auth/login/` | anyone | Sign in with phone or email |
 | `POST /api/auth/refresh/`, `logout/` | anyone with a refresh token | New tokens, or end the session |
-| `GET /api/auth/options/` | anyone | Whether reset codes come by SMS |
+| `GET /api/auth/options/` | anyone | Whether reset codes come by SMS or email |
 | `POST /api/auth/forgot/` | anyone | Ask for a reset code. Never says whether the number has an account |
 | `POST /api/auth/reset/` | anyone | New password, with a code |
 | `POST /api/auth/change-password/` | staff | New password, with the old one |
 | `GET, POST, PUT, DELETE /api/auth/authenticator/` | staff | Authenticator app |
 | `GET, PATCH /api/me/` | staff | Own name, email, language and words about yourself |
 | `PUT, DELETE /api/me/photo/` | staff | Own profile photo, JPEG as base64 |
-| `GET, PATCH /api/company/` | office | Name, phone for customers, and whether drivers must be verified |
+| `GET, PATCH /api/company/` | office | Name, phone for customers, country, time zone, and whether drivers must be verified |
 | `POST, DELETE /api/push-device/` | staff | Register a phone for push notifications |
 
 ## People
@@ -232,6 +237,23 @@ A call rings for 45 seconds. `409` has the code `busy`, `full` (eight people) or
 
 Call pages use a second WebSocket, `/ws/call/{id}/`, only to find each other. Sound and picture never pass through it.
 
+## Plans, roads and the assistant
+
+| Endpoint | Who | Purpose |
+|---|---|---|
+| `GET, POST /api/deliveries/plan/` | office | Who should take each waiting delivery, and doing so |
+| `GET /api/way/` | staff | The way between two places, with minutes |
+| `POST /api/ai/ask/` | office | A question to the assistant. The answer may hold cards to tap |
+| `POST /api/messages/{id}/translate/` | staff | A chat message in another language |
+
+## Other systems
+
+| Endpoint | Who | Purpose |
+|---|---|---|
+| `GET, POST /api/keys/`, `DELETE /api/keys/{id}/` | office | API keys |
+| `GET, POST /api/webhooks/`, `PATCH, DELETE /api/webhooks/{id}/`, `POST .../test/` | office | Webhooks |
+| `/api/v1/orders/` | an API key | Orders. See [Connect](CONNECT.md) |
+
 ## Limits
 
 | What | Limit |
@@ -239,7 +261,9 @@ Call pages use a second WebSocket, `/ws/call/{id}/`, only to find each other. So
 | Sign in, per address | 10 a minute (`LOGIN_RATE`) |
 | Wrong passwords, per account | 10, then 15 minutes of rest |
 | New companies | 10 an hour (`REGISTER_RATE`) |
-| Asking for a reset code, per address | 5 an hour |
+| Asking for a code, per address | 15 an hour (`CODE_RATE`) |
+| Codes to one email address | 3 an hour |
+| Invitations | 50 a day for each company, 5 emails each, good for 72 hours |
 | Reset codes | 5 tries each, for 10 minutes |
 | Customer's page | 60 a minute |
 | Place search | 60 a minute |

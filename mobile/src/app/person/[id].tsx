@@ -1,5 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { MyEmail } from '@/components/MyEmail';
+import { useAuthOptions } from '@/lib/queries';
+import { phoneText } from '@/lib/region';
 import { useState } from 'react';
 import { Image, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -70,7 +73,7 @@ export default function PersonScreen() {
         )}
         {mine && <Mine p={p} />}
         <View style={styles.card}>
-          {!!p.phone && <Line icon="phone-outline" text={p.phone} onPress={mine ? undefined : () => void Linking.openURL(`tel:${p.phone}`)} />}
+          {!!p.phone && <Line icon="phone-outline" text={phoneText(p.phone)} onPress={mine ? undefined : () => void Linking.openURL(`tel:${p.phone}`)} />}
           {!!p.email && !mine && <Line icon="email-outline" text={p.email} onPress={() => void Linking.openURL(`mailto:${p.email}`)} />}
           <Line icon="office-building-outline" text={me.company_name} />
           <Line icon="calendar-blank-outline" text={tr('person.since', { day: day(p.since) })} />
@@ -124,6 +127,7 @@ function Mine({ p }: { p: Person }) {
   const tr = useT();
   const save = useSave();
   const words = useSave();
+  const byMail = useAuthOptions().data?.email;
   const [denied, setDenied] = useState(false);
   const [about, setAbout] = useState(p.about);
   const [email, setEmail] = useState(p.email);
@@ -155,19 +159,19 @@ function Mine({ p }: { p: Person }) {
           setDone(false);
         }}
       />
-      <Field
+      {byMail ? <MyEmail onDone={keep} /> : <Field
         label={tr('team.email')} hint={tr('person.emailHint')} value={email} error={words.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
         onChangeText={(v) => {
           setEmail(v);
           setDone(false);
         }}
-      />
+      />}
       {done && <Notice text={tr('account.saved')} />}
-      {(about.trim() !== p.about || email.trim().toLowerCase() !== p.email) && (
+      {(about.trim() !== p.about || (!byMail && email.trim().toLowerCase() !== p.email)) && (
         <Button
           label={tr('common.save')} busy={words.busy}
           onPress={() => void words.run(async () => {
-            await keep(await api<User>('/api/me/', { method: 'PATCH', body: { about: about.trim(), email: email.trim() } }));
+            await keep(await api<User>('/api/me/', { method: 'PATCH', body: { about: about.trim(), ...(!byMail && { email: email.trim() }) } }));
             setDone(true);
           })}
         />

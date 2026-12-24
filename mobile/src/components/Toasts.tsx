@@ -9,9 +9,10 @@ import { useColors } from '@/lib/theme';
 import { dismiss, useToasts, type Toast } from '@/lib/toasts';
 import { useWide } from '@/lib/wide';
 import { Avatar, Icon, IconButton, Text, useFont, type IconName } from './ui';
+import { Vehicle } from './Vehicle';
 
 const SHOWN_MS = 6000;
-const icons: Record<NonNullable<Toast['icon']>, IconName> = { message: 'message-text', package: 'package-variant-closed', phone: 'phone', shield: 'shield-account', cash: 'cash-multiple' };
+const icons: Record<NonNullable<Toast['icon']>, IconName> = { message: 'message-text', package: 'package-variant-closed', phone: 'phone', shield: 'shield-account', cash: 'cash-multiple', road: 'steering' };
 
 /** News at the top of the screen, above everything, also above a call. */
 export function Toasts() {
@@ -32,6 +33,7 @@ function Card({ x }: { x: Toast }) {
   const tr = useT();
   const color = useColors();
   const font = useFont();
+  const wide = useWide();
   const [answering, setAnswering] = useState(false);
   const [text, setText] = useState('');
   const [enter] = useState(() => new Animated.Value(0));
@@ -96,8 +98,9 @@ function Card({ x }: { x: Toast }) {
               {!!x.body && <Text size="small" numberOfLines={2}>{x.body}</Text>}
             </View>
           </Pressable>
+          {x.vehicle && <Vehicle kind={x.vehicle} width={wide ? 104 : 92} driving style={{ marginVertical: -12, marginRight: wide ? -4 : 0, marginLeft: -6 }} />}
           {x.chat && !answering && <IconButton filled icon="reply" label={tr('chat.reply')} onPress={() => setAnswering(true)} />}
-          {!x.chat && <IconButton icon="close" label={tr('chat.close')} tint={color.soft} onPress={() => dismiss(x.id)} />}
+          {!x.chat && (wide || !x.vehicle) && <IconButton icon="close" label={tr('chat.close')} tint={color.soft} onPress={() => dismiss(x.id)} />}
         </View>
         {answering && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

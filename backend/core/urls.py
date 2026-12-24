@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
 
-from . import cash, people, places, talk, views
+from . import assistant, cash, connect, invites, people, places, planner, roads, talk, views
 
 router = DefaultRouter()
 router.register("drivers", views.DriverViewSet, "driver")
@@ -13,6 +13,12 @@ router.register("notifications", views.NotificationViewSet, "notification")
 
 urlpatterns = [
     path("auth/register/", views.RegisterView.as_view()),
+    path("auth/register/code/", invites.RegisterCodeView.as_view()),
+    path("auth/invitation/", invites.InvitationOpenView.as_view()),
+    path("auth/join/", invites.JoinView.as_view()),
+    path("invitations/", invites.InvitationsView.as_view()),
+    path("invitations/<int:pk>/", invites.InvitationView.as_view()),
+    path("me/email/", invites.MyEmailView.as_view()),
     path("auth/login/", views.LoginView.as_view()),
     path("auth/refresh/", TokenRefreshView.as_view()),
     path("auth/logout/", TokenBlacklistView.as_view()),
@@ -51,6 +57,18 @@ urlpatterns = [
     path("push-device/", views.PushDeviceView.as_view()),
     path("live/", views.LiveView.as_view()),
     path("live/ticket/", views.LiveTicketView.as_view()),
+    path("ai/ask/", assistant.AskView.as_view()),
+    path("messages/<int:message>/translate/", assistant.TranslateView.as_view()),
+    path("way/", roads.WayView.as_view()),
+    path("deliveries/plan/", planner.PlanView.as_view()),
+    path("keys/", connect.KeysView.as_view()),
+    path("keys/<int:pk>/", connect.KeyView.as_view()),
+    path("webhooks/", connect.HooksView.as_view()),
+    path("webhooks/<uuid:pk>/", connect.HookView.as_view()),
+    path("webhooks/<uuid:pk>/test/", connect.HookTestView.as_view()),
+    path("v1/orders/", connect.OrdersView.as_view()),
+    path("v1/orders/<int:pk>/", connect.OrderView.as_view()),
+    path("v1/orders/<int:pk>/cancel/", connect.OrderCancelView.as_view()),
     path("ai/", views.AIView.as_view()),
     path("ai/read-message/", views.ReadMessageView.as_view()),
     path("sync/", views.SyncView.as_view()),

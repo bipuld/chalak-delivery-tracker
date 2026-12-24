@@ -26,6 +26,8 @@ import { say } from '@/lib/chat';
 import { setLang, useT } from '@/lib/i18n';
 import { useLive } from '@/lib/live';
 import { listenForTaps, registerPush } from '@/lib/push';
+import { forgetTalk } from '@/components/Ask';
+import { startStay, stopStay } from '@/lib/stay';
 import { cache, forgetData, persister } from '@/lib/queries';
 import { countWaiting, flush } from '@/lib/sync';
 import { resumeDuty, stopUpdates } from '@/lib/tracking';
@@ -58,6 +60,15 @@ export default function Root() {
     void loadSession();
   }, []);
   useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    // Holds even when a browser extension or a password manager rewrites the look of an input.
+    const look = document.getElementById('chalak-look') ?? document.head.appendChild(Object.assign(document.createElement('style'), { id: 'chalak-look' }));
+    look.textContent = `
+      [data-field]{box-sizing:border-box!important;flex:1 1 0%!important;width:100%!important;min-width:0!important;align-self:stretch!important;margin:0!important;padding-left:17px!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background-color:transparent!important;color:${color.text}!important}
+      [data-field=one]{height:auto!important;min-height:50px!important}[data-field=many]{min-height:90px!important}
+      [data-field]:-webkit-autofill,[data-field]:-webkit-autofill:focus{-webkit-text-fill-color:${color.text}!important;box-shadow:0 0 0 200px ${color.card} inset!important;caret-color:${color.text}}`;
+  }, [color]);
+  useEffect(() => {
     if (loaded) void SplashScreen.hideAsync();
   }, [loaded]);
   useEffect(() => {
@@ -68,7 +79,9 @@ export default function Root() {
     if (!ready) return;
     if (!id) {
       void stopUpdates();
+      void stopStay();
       forgetData();
+      forgetTalk();
       return;
     }
     void registerPush();
@@ -82,7 +95,9 @@ export default function Root() {
     const taps = listenForTaps(() => {
       for (const key of ['notices', 'mine', 'deliveries', 'delivery']) void cache.invalidateQueries({ queryKey: [key] });
     }, { reply: (chat, text) => void say(chat, text), answer: (call) => void answerFrom(call), decline: (call) => void declineFrom(call) });
+    const later = setTimeout(() => void startStay(), 3000); // after the question about notifications
     return () => {
+      clearTimeout(later);
       net();
       app.remove();
       clearInterval(timer);
@@ -111,6 +126,7 @@ export default function Root() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="join" options={{ title: 'Chalak' }} />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" options={{ headerShown: false, contentStyle: whole }} />
           <Stack.Screen name="forgot" options={{ title: tr('forgot.title') }} />
@@ -118,6 +134,9 @@ export default function Root() {
         </Stack.Protected>
         <Stack.Protected guard={role === 'dispatcher'}>
           <Stack.Screen name="(dispatcher)" options={{ headerShown: false, contentStyle: whole, title: tr('common.back') }} />
+          <Stack.Screen name="ask" options={{ headerShown: false, contentStyle: whole }} />
+          <Stack.Screen name="invite" options={{ title: tr('invite.title') }} />
+          <Stack.Screen name="connect" options={{ title: tr('connect.title') }} />
           <Stack.Screen name="delivery/new" options={{ title: tr('delivery.new') }} />
           <Stack.Screen name="delivery/edit" options={{ title: tr('delivery.edit') }} />
           <Stack.Screen name="delivery/import" options={{ title: tr('import.title') }} />

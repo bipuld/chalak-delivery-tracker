@@ -2,13 +2,13 @@
 
 [![Tests](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml/badge.svg)](https://github.com/bipuld/chalak-delivery-tracker/actions/workflows/tests.yml)
 
-Delivery and vehicle tracking for businesses in Nepal: one React Native app for **iOS, Android and the web**, with a **Django REST** backend and live updates over WebSockets.
+Delivery and vehicle tracking for businesses in any country: one React Native app for **iOS, Android and the web**, with a **Django REST** backend and live updates over WebSockets.
 
-- **Dispatchers** assign deliveries, watch every vehicle on a live map, and account for every rupee.
+- **Dispatchers** assign deliveries, watch every vehicle on a live map, and account for every bit of cash.
 - **Drivers** work from their phone, even without internet.
 - **Customers** follow their parcel from a link, with nothing to install.
 
-<img src="docs/screenshots/map.jpg" width="850" alt="Live map of Narayangadh with a motorbike and a van, their drivers, deliveries and your own position">
+<img src="docs/screenshots/desktop-overview.png" width="850" alt="The office on a computer: numbers of the day, live map with 3D vehicles, and what needs attention">
 
 ## Contents
 
@@ -23,25 +23,28 @@ Delivery and vehicle tracking for businesses in Nepal: one React Native app for 
 | [Developer setup](docs/DEVELOPER_SETUP.md) | Install, run, change and test it |
 | [Architecture](docs/ARCHITECTURE.md) | See how the parts fit together: data, live updates, offline work, calls, security |
 | [API](docs/API.md) | Find every endpoint, who may use it, and the live events |
-| [AI features](docs/AI.md) | See what the predictions do, how they are checked, and their limits |
+| [AI features](docs/AI.md) | See what the assistant and the predictions do, how they are checked, and their limits |
+| [Connect other systems](docs/CONNECT.md) | Send orders from a shop or website, and get news back |
 | [Deploy](docs/DEPLOY.md) | Put it online: free with Render and Neon, or on your own server |
 | [Changelog](CHANGELOG.md) | See what was added and when |
 
 ## Screenshots
 
-The people and deliveries are invented demo data.
-
-**The office, in a browser**
-
-<img src="docs/screenshots/desktop-overview.png" width="420" alt="Overview with greeting, weather and today's numbers"> <img src="docs/screenshots/desktop-night.png" width="420" alt="The same at night">
-
-<img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Dispatch board"> <img src="docs/screenshots/group-call.png" width="420" alt="Group video call beside the dispatch board">
-
-<img src="docs/screenshots/desktop-messages.png" width="420" alt="Messages"> <img src="docs/screenshots/desktop-reports.png" width="420" alt="Reports">
+The people and deliveries are invented demo data. In these pictures the streets are drawn; the app shows real maps.
 
 **The driver's phone**
 
-<img src="docs/screenshots/driver-home.png" width="200" alt="Driver's home by day"> <img src="docs/screenshots/driver-night.png" width="200" alt="Driver's home at night"> <img src="docs/screenshots/message-during-call.png" width="200" alt="A message pops up during a video call"> <img src="docs/screenshots/identity-check.png" width="200" alt="Identity check with both pages of the citizenship">
+<img src="docs/screenshots/driver-ready.png" width="200" alt="Choose a vehicle and start duty"> <img src="docs/screenshots/driver-next.png" width="200" alt="Next stop, slide to start driving"> <img src="docs/screenshots/driver-day.png" width="200" alt="On duty"> <img src="docs/screenshots/driver-night.png" width="200" alt="At night">
+
+**The office, on a phone**
+
+<img src="docs/screenshots/office-phone.png" width="200" alt="Home of the office"> <img src="docs/screenshots/office-alert.png" width="200" alt="A driver started driving"> <img src="docs/screenshots/vehicles.png" width="200" alt="Vehicles in 3D"> <img src="docs/screenshots/track.png" width="200" alt="The customer's page">
+
+**The office, on a computer**
+
+<img src="docs/screenshots/desktop-map.png" width="420" alt="Live map with one driver chosen"> <img src="docs/screenshots/desktop-night.png" width="420" alt="Overview at night">
+
+<img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Dispatch board"> <img src="docs/screenshots/desktop-messages.png" width="420" alt="Messages">
 
 **Cash, from the door to the office**
 
@@ -57,20 +60,32 @@ The people and deliveries are invented demo data.
 
 ## Features
 
+### For any country
+- Every country with its currency, miles or kilometres, clock, time zone, phone numbers and map
+- App and emails in English, Spanish and Nepali; the customer's page too
+- Orders from shops and other systems through an API, with signed webhooks
+
+### Assistant (optional, needs an API key)
+- **Ask Chalak** about deliveries, drivers and results; it prepares plans, deliveries and messages, and nothing happens until you tap
+- Chat messages translated, and customers' messages turned into deliveries
+- **Plan for me** shares waiting deliveries out by the shortest routes, without any AI service
+
 ### Map and places
-- Every vehicle shown as what it is: bicycle, scooter, motorbike, car, auto rickshaw, van, pickup or truck, with the driver's photo and the direction of travel
+- Every vehicle in 3D as what it is: bicycle, scooter, motorbike, car, auto rickshaw, van, pickup or truck, turned the way it drives
 - "You are here" on every map, and the name of the place on the home screen
-- Search in all 77 districts and their municipalities, in English and Nepali, plus streets and shops from OpenStreetMap
+- Search for streets, shops and towns in the company's country; for Nepal also all municipalities in English and Nepali
 - 3D view with hills and buildings, and clear night colours
 
 ### Office (web, iOS, Android)
 - Overview of today, and what needs attention now
+- News when a driver starts duty, sets off, and really starts to move
 - Deliveries: create, edit, import from CSV, mark urgent, plan for a day, assign, cancel, on a board or in a list
 - Drivers chosen by photo and name, with who is on duty and in which vehicle
 - Cash: count, confirm, correct, and see what each driver still has to give
 - Trips with their route, and reports with spreadsheet export
 
 ### Driver (iOS, Android)
+- A map with the next stop, arrival time and one thing to do: slide to start, slide when you arrive
 - Duty with live GPS, today's stops, best order, directions
 - Cash really received at the door, with a reason when it differs
 - Photo proof and the name of who took the parcel
@@ -85,19 +100,21 @@ The people and deliveries are invented demo data.
 - Reactions to messages, photos and profile photos
 - Voice and HD video calls, straight between people; group calls of up to eight
 - Pop-ups with photo and quick reply, also during a call, which can shrink to a small window
-- On Android, Reply, Answer and Decline from the notification while the app waits in the background
+- On Android, notifications like those of a messenger: photo, conversation, Reply, and calls that keep ringing with Answer and Decline
 
 ### Accounts and trust
 - Sign in with phone number or email
-- Forgotten password: a code from the office or an authenticator app, or SMS if you set it up
+- Invite people by email; they choose their own password
+- Email addresses count only after a code from them
+- Forgotten password: a code by email, from the office or an authenticator app, or SMS if you set it up
 - Unlock the phone app with fingerprint, face or PIN; accounts rest after ten wrong passwords
 - Profiles with a photo that changes everywhere at once
 - Identity check: face, licence, and both pages of the citizenship, national ID or passport, approved by a person in the office
 - Each company sees only its own data
 
 ### Look and language
-- Greeting by name, a sky that follows the time of day, and the local weather
-- Day and night colours, English and Nepali
+- Greeting by name and the local weather
+- Day and night colours
 
 ### Behind the scenes
 - Control panel at `/admin/` with dashboard, filters, search and export
@@ -113,6 +130,7 @@ The people and deliveries are invented demo data.
 | Calls | WebRTC, directly between people |
 | Maps | MapLibre GL, OpenFreeMap and OpenStreetMap, no API key needed |
 | AI | Linear models trained in plain Python; Claude API (optional) |
+| Email | Gmail or any mail server, or Brevo over HTTPS |
 | Deployment | Docker, Render and Neon, or your own server; Android app built by GitHub or EAS |
 | Checks | GitHub Actions: backend on PostgreSQL and Redis, app, Windows setup, cloud image |
 
@@ -247,10 +265,12 @@ GitHub runs them on every push, together with the Windows setup and the cloud im
 
 - **Closed app:** without your own build and Firebase, messages and calls do not reach a phone whose app is fully closed.
 - **Calls on mobile networks** often need a TURN server, see [Deploy](docs/DEPLOY.md). Group calls connect everyone with everyone, so they are for up to eight people.
-- **Arrival times and best order** use straight-line distances, not roads or traffic.
+- **Arrival times** follow roads only with a routing server (`ROUTES_URL`); otherwise they are estimated from the distance. Live traffic is not included.
+- **The assistant** was tested with a stand-in, not with real questions to the AI service. Try it with your own key first.
 - **Maps** come from [OpenFreeMap](https://openfreemap.org), free also for business but without a guarantee. Search for streets uses the public [Photon](https://photon.komoot.io) server, meant for modest use. Both can be replaced in the settings.
 - **Battery saving** on some Android phones stops background apps. Drivers may need to turn it off for Chalak.
-- **Nepali text** should be read by a native speaker before real use.
+- **Nepali and Spanish text** should be read by a native speaker before real use.
+- **Rules of each country**, such as tax, labour and privacy law, are not part of the app.
 
 Before real customers use it, follow the checklist in [Deploy](docs/DEPLOY.md#before-real-customers).
 
@@ -268,4 +288,6 @@ Before real customers use it, follow the checklist in [Deploy](docs/DEPLOY.md#be
 | Municipalities | [nepal-geojson](https://github.com/Acesmndr/nepal-geojson) (MIT) |
 | Towns | [GeoNames](https://www.geonames.org) (CC BY 4.0) |
 | Weather | [MET Norway](https://www.met.no/en) (CC BY 4.0) |
+| Countries | [world-countries](https://github.com/mledoze/countries) (ODbL), [Unicode CLDR](https://cldr.unicode.org), [Natural Earth](https://www.naturalearthdata.com) |
+| 3D vehicles and sounds | Made for this project |
 | Vehicle signs | [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0) |

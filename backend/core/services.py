@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from . import geo
+from . import connect, geo
 from .live import broadcast
 from .models import Delivery, DeliveryEvent, LocationPoint, Proof, Trip, User, Vehicle
 from .notify import notify
@@ -19,6 +19,11 @@ DRIVER_MOVES = {
     S.ASSIGNED: {S.ON_THE_WAY, S.DELIVERED, S.FAILED},
     S.ON_THE_WAY: {S.DELIVERED, S.FAILED},
 }
+
+
+# News about driving is only news while it is fresh, not when a phone was offline for an hour.
+FRESH = timedelta(minutes=10)
+MOVING_M = 150  # so far from the start means driving, not a wandering GPS
 
 
 class Rejected(Exception):
@@ -51,6 +56,7 @@ def _log(delivery, actor, note="", op_id=None, at=None, lat=None, lng=None):
         op_id=op_id or uuid.uuid4(), delivery=delivery, actor=actor, status=delivery.status,
         note=note, occurred_at=at or timezone.now(), lat=lat, lng=lng,
     )
+    connect.tell_others(delivery)
 
 
 def dispatchers(company_id):
@@ -134,6 +140,11 @@ def driver_status(driver, op_id, at, delivery_id, status, note="", lat=None, lng
         delivery.cash_note = cash_note.strip()
     delivery.save(update_fields=["status", "closed_at", "recipient_name", "cash_collected", "cash_note"])
     _log(delivery, driver, note=note.strip(), op_id=op_id, at=at, lat=lat, lng=lng)
+    if status == S.ON_THE_WAY and timezone.now() - at < FRESH:
+        trip = Trip.objects.filter(driver=driver, ended_at=None).select_related("vehicle").first()
+        notify(dispatchers(driver.company_id), "set_off", delivery, name=driver.name, person=driver.pk, vehicle_kind=trip.vehicle.kind if trip and trip.vehicle else None)
+        if trip and trip.moved_at is None:
+            Trip.objects.filter(pk=trip.pk).update(moved_at=at)  # one alert is enough
     if status in (S.DELIVERED, S.FAILED):
         notify(
             dispatchers(driver.company_id), str(status), delivery,
@@ -179,6 +190,8 @@ def start_trip(driver, at, trip_id, vehicle_id):
         pk=trip_id, company_id=driver.company_id, driver=driver, vehicle=vehicle, started_at=at
     )
     broadcast(driver.company_id, {"type": "trip", "driver": driver.pk, "active": True})
+    if timezone.now() - at < FRESH:
+        notify(dispatchers(driver.company_id), "duty_on", name=driver.name, person=driver.pk, vehicle=vehicle.plate, vehicle_kind=vehicle.kind)
 
 
 @transaction.atomic
@@ -211,6 +224,15 @@ def add_points(driver, trip_id, points):
     )
     trip.save(update_fields=["distance_m"])
     last = trip.points.last()
+    if last and trip.moved_at is None and trip.ended_at is None and trip.distance_m >= MOVING_M:
+        trip.moved_at = last.recorded_at
+        trip.save(update_fields=["moved_at"])
+        if timezone.now() - last.recorded_at < FRESH:
+            open_stops = Delivery.objects.filter(driver=driver, status__in=(S.ASSIGNED, S.ON_THE_WAY)).count()
+            notify(
+                dispatchers(driver.company_id), "driving", name=driver.name, person=driver.pk, stops=open_stops,
+                vehicle=trip.vehicle.plate if trip.vehicle else "", vehicle_kind=trip.vehicle.kind if trip.vehicle else None,
+            )
     if last and trip.ended_at is None:
         broadcast(
             driver.company_id,

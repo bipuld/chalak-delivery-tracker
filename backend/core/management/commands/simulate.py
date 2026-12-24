@@ -6,12 +6,13 @@ import uuid
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-ROUTE = [(27.6990, 84.4250), (27.6935, 84.4275), (27.6840, 84.4335), (27.6770, 84.4360),
-         (27.6800, 84.4210), (27.6935, 84.4275), (27.7090, 84.4120), (27.6990, 84.4250)]
+from .seed import DEMOS
+
+ROUTE_OF = {code: [p[1:] for p in (*demo["places"][:7], demo["places"][0])] for code, demo in DEMOS.items()}
 
 
 class Command(BaseCommand):
-    help = "Drive a pretend vehicle around Chitwan through the real API, to watch the live map."
+    help = "Drive a pretend vehicle around the demo city through the real API, to watch the live map."
 
     def add_arguments(self, parser):
         parser.add_argument("--url", default="http://localhost:8000")
@@ -36,12 +37,15 @@ class Command(BaseCommand):
     def handle(self, *args, **o):
         self.url, self.token = o["url"].rstrip("/"), None
         self.token = self.call("/api/auth/login/", {"phone": o["phone"], "password": o["password"]})["access"]
+        me = self.call("/api/me/")
+        route = ROUTE_OF.get(me["country"], ROUTE_OF["NP"])
+        # A US demo account starts with 512, so --phone 5125550103 drives around Austin.
         vehicle = next(v for v in self.call("/api/vehicles/") if v["active"])
         trip = str(uuid.uuid4())
         self.op("trip_start", trip=trip, vehicle=vehicle["id"])
         self.stdout.write(f"Driving {vehicle['plate']}. Press Ctrl+C to stop.")
         try:
-            for (a, b), (c, d) in zip(ROUTE, ROUTE[1:]):
+            for (a, b), (c, d) in zip(route, route[1:]):
                 for i in range(o["steps"]):
                     f = i / o["steps"]
                     self.op("point", trip=trip, lat=a + (c - a) * f, lng=b + (d - b) * f,

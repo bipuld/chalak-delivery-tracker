@@ -3,10 +3,19 @@ import uuid
 from decimal import Decimal
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+
+from .regions import REGIONS
+
+
+def known_country(code):
+    if code not in REGIONS:
+        raise ValidationError("Unknown country.")
+
 
 phone_validator = RegexValidator(r"^\+?\d{7,15}$", "Enter a valid phone number, digits only.")
 LAT = [MinValueValidator(-90), MaxValueValidator(90)]
@@ -25,6 +34,9 @@ class Company(models.Model):
     phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
     # Drivers may only start duty once the office has checked who they are.
     require_verification = models.BooleanField(default=False)
+    # Decide money, miles or kilometres, and where places are searched.
+    country = models.CharField(max_length=2, default="NP", validators=[known_country])
+    time_zone = models.CharField(max_length=40, blank=True, help_text="Empty: the usual one of the country.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -53,6 +65,7 @@ class User(AbstractUser):
     class Language(models.TextChoices):
         ENGLISH = "en"
         NEPALI = "ne"
+        SPANISH = "es"
 
     class Identity(models.TextChoices):
         NONE = "none"
@@ -63,6 +76,8 @@ class User(AbstractUser):
     username = first_name = last_name = None
     # A second way to sign in, if the person has one. The phone number stays the account.
     email = models.EmailField(null=True, blank=True, unique=True)
+    # Only a proven address can reset the password.
+    email_verified = models.BooleanField(default=False)
     phone = models.CharField(max_length=16, unique=True, validators=[phone_validator])
     name = models.CharField(max_length=120)
     role = models.CharField(max_length=12, choices=Role, default=Role.DISPATCHER)
@@ -72,6 +87,7 @@ class User(AbstractUser):
         CITIZENSHIP = "citizenship"
         NATIONAL_ID = "national_id", "National ID card"
         PASSPORT = "passport"
+        STATE_ID = "state_id", "State ID"
 
     id_type = models.CharField("kind of ID", max_length=12, choices=IdType, default=IdType.CITIZENSHIP)
     identity_note = models.CharField(max_length=255, blank=True)
@@ -161,6 +177,8 @@ class Delivery(models.Model):
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name="deliveries"
     )
     status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
+    # The number of the order in the shop or system it came from.
+    reference = models.CharField(max_length=80, blank=True)
     customer_name = models.CharField(max_length=120)
     customer_phone = models.CharField(max_length=16, validators=[phone_validator])
     address = models.CharField(max_length=255)
@@ -190,6 +208,9 @@ class Delivery(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         verbose_name_plural = "deliveries"
+        constraints = [
+            models.UniqueConstraint(fields=["company", "reference"], condition=~models.Q(reference=""), name="unique_reference_per_company")
+        ]
         indexes = [
             models.Index(fields=["company", "status"]),
             models.Index(fields=["driver", "status"]),
@@ -307,6 +328,7 @@ class Trip(models.Model):
     started_at = models.DateTimeField()
     ended_at = models.DateTimeField(null=True, blank=True)
     distance_m = models.PositiveIntegerField(default=0)
+    moved_at = models.DateTimeField(null=True, editable=False)  # when the office was told that the wheels turn
 
     def __str__(self):
         return f"{self.driver.name}, {timezone.localtime(self.started_at):%d %b %H:%M}"
@@ -357,6 +379,9 @@ class Notification(models.Model):
         CASH_WRONG = "cash_wrong"
         CASH_SETTLED = "cash_settled"
         CASH_SHORT = "cash_short"
+        DUTY_ON = "duty_on"
+        SET_OFF = "set_off"
+        DRIVING = "driving"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     kind = models.CharField(max_length=12, choices=Kind)
@@ -538,3 +563,83 @@ class PushDevice(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="devices")
     token = models.CharField(max_length=200, unique=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+# --- Email ------------------------------------------------------------------
+
+
+class EmailCode(models.Model):
+    email = models.EmailField(db_index=True)
+    purpose = models.CharField(max_length=10)  # register or change
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True)
+    code_hash = models.CharField(max_length=128)
+    tries = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Invitation(models.Model):
+    """Someone who may join a company. The link in the email is kept only as a fingerprint."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="invitations")
+    invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    name = models.CharField(max_length=80)
+    email = models.EmailField()
+    phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
+    role = models.CharField(max_length=10, choices=User.Role, default=User.Role.DRIVER)
+    language = models.CharField(max_length=2, choices=User.Language, default=User.Language.ENGLISH)
+    fingerprint = models.CharField(max_length=64, unique=True)
+    sends = models.PositiveSmallIntegerField(default=0)
+    sent_at = models.DateTimeField()
+    delivered = models.BooleanField(default=False)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [models.UniqueConstraint(fields=["company", "email"], condition=models.Q(accepted_at=None), name="one_waiting_invitation")]
+
+    def __str__(self):
+        return self.name
+
+
+# --- Connections with other systems -----------------------------------------
+
+
+class ApiKey(models.Model):
+    """Lets a shop or another system send orders. Only a fingerprint of the key is kept."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="api_keys")
+    name = models.CharField(max_length=60)
+    start = models.CharField(max_length=16)  # the first letters, to recognise it in the list
+    fingerprint = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name = "API key"
+
+    def __str__(self):
+        return f"{self.name} ({self.start}...)"
+
+
+class Webhook(models.Model):
+    """An address that hears about every change of a delivery."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="webhooks")
+    url = models.URLField(max_length=300)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_at = models.DateTimeField(null=True)
+    last_result = models.CharField(max_length=60, blank=True)
+    failures = models.PositiveIntegerField(default=0)  # one after another
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return self.url

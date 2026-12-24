@@ -5,9 +5,11 @@ import { ApiError, api, currentUser } from './api';
 import { t } from './i18n';
 import { hideCallNotice, showOnPhone } from './push';
 import { cache } from './queries';
+import { rich } from './rich';
 import { startRing, stopRing } from './sounds';
 import { toast } from './toasts';
-import type { Call, CallSetup } from './types';
+import { API_URL } from './config';
+import type { Call, CallSetup, Person } from './types';
 
 /** `small`: the call goes on in a little window while the person uses the rest of the app. `inside`: this person takes part, not only hears it ring. `setup` is there once the page may connect. */
 export const useCall = create<{ call: Call | null; setup: CallSetup | null; inside: boolean; small: boolean }>(() => ({ call: null, setup: null, inside: false, small: false }));
@@ -41,7 +43,7 @@ export function onCall(c: Call) {
     if (current || (c.caller !== me && !forMe(c))) return;
     useCall.setState({ call: c, setup: null, inside: false, small: false });
     if (c.caller !== me) ringOnPhone(c);
-    startRing(c.caller !== me);
+    if (c.caller === me || !away()) startRing(c.caller !== me);
     clearTimeout(timer);
     timer = setTimeout(() => (c.caller === me ? void hangUp() : now()?.id === c.id && clear()), RING_MS);
     return;
@@ -61,10 +63,14 @@ export function onCall(c: Call) {
   if (c.caller === me && c.state === 'missed') toast(t('call.noAnswer'), c.name);
 }
 
+/** The rich notification rings by itself. */
+const away = () => rich.possible && AppState.currentState !== 'active';
+
 /** With the app in the background, the call rings as a notification with its own buttons. */
 function ringOnPhone(c: Call) {
   if (Platform.OS === 'web' || AppState.currentState === 'active') return;
-  showOnPhone({ title: c.group ? t('call.group') : c.name, body: t('call.incomingShort', { kind: t(c.video ? 'call.video' : 'call.voice') }), data: { call: c.id } });
+  const photo = cache.getQueryData<Person[]>(['people'])?.find((p) => p.id === c.caller)?.photo;
+  showOnPhone({ photo: photo ? API_URL + photo : undefined, title: c.group ? t('call.group') : c.name, body: t('call.incomingShort', { kind: t(c.video ? 'call.video' : 'call.voice') }), data: { call: c.id } });
 }
 
 function enter(c: Call) {
@@ -93,7 +99,7 @@ function onGroupCall(c: Call) {
   heard.add(c.id);
   useCall.setState({ call: c, setup: null, inside: false, small: false });
   ringOnPhone(c);
-  startRing(true);
+  if (!away()) startRing(true);
   clearTimeout(timer);
   timer = setTimeout(() => now()?.id === c.id && !useCall.getState().inside && clear(), RING_MS);
 }

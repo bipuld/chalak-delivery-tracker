@@ -4,11 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const at = (...p) => path.join(__dirname, ...p);
 const read = (...p) => fs.readFileSync(at(...p), 'utf8');
+// Pictures of our own 3D models from 24 directions, see scripts/vehicles.
+const pictures = read('vehicles3d.json').trim();
 const icons = { bike: 'motorbike', scooter: 'moped', cycle: 'bicycle', car: 'car-side', auto: 'rickshaw', van: 'van-utility', pickup: 'car-pickup', truck: 'truck' };
 const vehicles = Object.fromEntries(Object.entries(icons).map(([k, f]) => [k, read('../node_modules/@mdi/svg/svg', `${f}.svg`).match(/ d="([^"]+)"/)[1]]));
 const library = read('../node_modules/maplibre-gl/dist/maplibre-gl.js').replace(/\/\/# sourceMappingURL.*/, '');
 const css = read('../node_modules/maplibre-gl/dist/maplibre-gl.css') + read('map-engine.css');
-const engine = `var VEHICLES=${JSON.stringify(vehicles)};\n${read('map-engine.js')}`;
+const engine = `var VEHICLES=${JSON.stringify(vehicles)};\nvar PICTURES=${pictures};\n${read('map-engine.js')}`;
 const js = `${library}\n${engine}`;
 fs.writeFileSync(
   at('../src/components/map.generated.ts'),

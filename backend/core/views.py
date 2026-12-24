@@ -23,7 +23,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import accounts, ai, importer, ml, services, weather
+from . import accounts, ai, importer, mail, ml, regions, services, weather
 from .live import make_ticket
 from .models import Delivery, LocationPoint, Notification, PredictionModel, Proof, PushDevice, Trip, User, Vehicle
 from .serializers import (
@@ -63,7 +63,7 @@ def conflict(error):
 
 class LoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
-        attrs[self.username_field] = accounts.phone_of(attrs[self.username_field])
+        attrs[self.username_field] = accounts.phone_of(attrs[self.username_field], attrs.get("password"))
         if accounts.is_locked(attrs[self.username_field]):
             raise Throttled(detail="Too many wrong passwords.")
         data = super().validate(attrs)
@@ -110,7 +110,7 @@ class AuthOptionsView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        return Response({"sms_reset": accounts.sms_ready()})
+        return Response({"sms_reset": accounts.sms_ready(), "email": mail.ready()})
 
 
 class ForgotView(APIView):
@@ -352,7 +352,9 @@ class DeliveryViewSet(
             qs = qs.prefetch_related("events__actor")
         if self.action == "list":
             q = self.request.query_params
-            if q.get("status") == "open":
+            if q.get("status") == "late":
+                qs = qs.filter(status__in=(Delivery.Status.PENDING, Delivery.Status.ASSIGNED), scheduled_for__lt=timezone.localdate())
+            elif q.get("status") == "open":
                 qs = qs.filter(status__in=Delivery.OPEN).order_by(
                     "-urgent", F("scheduled_for").asc(nulls_last=True), "-created_at"
                 )
@@ -365,8 +367,8 @@ class DeliveryViewSet(
             if q.get("search"):
                 s = q["search"][:80]
                 match = Q(customer_name__icontains=s) | Q(address__icontains=s) | Q(
-                    customer_phone__icontains=s
-                )
+                    customer_phone__icontains=regions.clean_phone(s) if s[:1].isdecimal() or s[:1] in "+(" else s
+                ) | Q(reference__icontains=s)
                 if s.lstrip("#").isdecimal() and len(s) < 12:
                     match |= Q(pk=int(s.lstrip("#")))
                 qs = qs.filter(match)
@@ -517,14 +519,16 @@ class LiveTicketView(APIView):
 class AIView(APIView):
     """What is switched on, and how well each trained model did on unseen deliveries."""
 
-    permission_classes = [IsDispatcher]
+    permission_classes = [IsMember]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        if request.user.role != "dispatcher":
+            return Response({"translate": ai.available()})
         models = PredictionModel.objects.filter(company=request.user.company)
         return Response(
             {
-                "read_message": ai.available(),
+                "read_message": ai.available(), "ask": ai.available(), "translate": ai.available(),
                 "models": {m.kind: {"trained_at": m.trained_at, **m.metrics} for m in models},
             }
         )
@@ -545,7 +549,7 @@ class ReadMessageView(APIView):
         if not ai.available():
             return Response({"code": "not_set_up"}, status=503)
         try:
-            return Response(ai.draft_from_text(text))
+            return Response(ai.draft_from_text(text, request.user.company))
         except ai.AIError:
             return Response({"code": "ai_failed"}, status=502)
 
@@ -820,6 +824,7 @@ class ReportCsvView(APIView):
 
     @extend_schema(parameters=RANGE_PARAMS, responses={(200, "text/csv"): OpenApiTypes.STR})
     def get(self, request):
+        sign = regions.of(request.user.company).sign.strip()
         first, last, start, end = report_range(request)
         rows = Delivery.objects.filter(
             company=request.user.company, created_at__lt=end
@@ -829,8 +834,8 @@ class ReportCsvView(APIView):
         response.write("\ufeff")  # lets Excel read Nepali text
         out = csv.writer(response)
         out.writerow(
-            ["Number", "Status", "Customer", "Phone", "Address", "Driver", "Cash on delivery (Rs)",
-             "Cash received (Rs)", "Cash note", "Created", "Closed"]
+            ["Number", "Status", "Customer", "Phone", "Address", "Driver", f"Cash on delivery ({sign})",
+             f"Cash received ({sign})", "Cash note", "Created", "Closed"]
         )
 
         def local(at):
@@ -856,7 +861,9 @@ def public_state(delivery):
         "number": delivery.pk, "status": delivery.status, "company": delivery.company.name,
         "company_phone": delivery.company.phone, "scheduled_for": delivery.scheduled_for, "rating": delivery.rating,
         "driver": None, "driver_photo": "", "vehicle": None, "position": None, "destination": None, "eta_minutes": None,
-        "closed_at": delivery.closed_at,
+        "closed_at": delivery.closed_at, "country": delivery.company.country, "time_zone": str(regions.zone(delivery.company)), "path": None,
+        "money": {"sign": regions.of(delivery.company).sign, "lakh": regions.of(delivery.company).lakh},
+        "home": [float(x) for x in regions.of(delivery.company).box.split(",")],
         # The customer sees what the driver wrote down, so a wrong amount comes to light.
         "paid": f"{delivery.cash_collected:.2f}" if delivery.status == Delivery.Status.DELIVERED and delivery.cash_collected else None,
         "to_pay": f"{delivery.cod_amount:.2f}" if delivery.status in Delivery.OPEN and delivery.cod_amount else None,
@@ -875,6 +882,11 @@ def public_state(delivery):
         )
         if point:
             state["position"] = {"lat": point.lat, "lng": point.lng, "at": point.recorded_at}
+            if delivery.lat is not None:
+                from .roads import way
+
+                found = way((point.lat, point.lng), (delivery.lat, delivery.lng), trip.vehicle.kind if trip and trip.vehicle else None)
+                state["path"] = found["path"] if found["roads"] else None
         state["eta_minutes"] = ml.predict_eta(delivery)
     return state
 

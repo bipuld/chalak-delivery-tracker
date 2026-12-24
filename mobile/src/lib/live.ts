@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -10,16 +9,16 @@ import { arrive, onReactions, onTicks, onTyping, open as openChat, patchChat } f
 import { API_URL } from './config';
 import { t } from './i18n';
 import { inbox, setLink, signal } from './link';
-import { patchPerson } from './queries';
+import { cache, patchPerson } from './queries';
 import { toast } from './toasts';
-import type { Call, ChatMessage, LiveDriver, Person, Reaction } from './types';
+import type { Call, ChatMessage, LiveDriver, Person, Reaction, VehicleKind } from './types';
 
 type Message =
   | { type: 'location'; driver: number; lat: number; lng: number; speed: number | null; at: string; distance_m: number }
   | { type: 'trip'; driver: number; active: boolean }
   | { type: 'delivery'; id: number }
   | { type: 'cash'; driver: number }
-  | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null }
+  | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null; person?: number | null; vehicle?: VehicleKind | null }
   | { type: 'message'; message: ChatMessage; name: string }
   | { type: 'ticks'; chat: string; got: number; read: number }
   | { type: 'seen'; chat: string; read: number }
@@ -35,10 +34,32 @@ export const useConnected = () => useLink((s) => s.connected);
 
 /** Keeps this app up to date while someone is signed in: once, at the top of the app. */
 export function useLive(signedIn: boolean) {
-  const cache = useQueryClient();
-
   useEffect(() => {
     if (!signedIn) return;
+    return startLive();
+  }, [signedIn]);
+}
+
+let running = 0;
+/** For the service that keeps the phone reachable: connects only while no screen of the app does. */
+export function standIn() {
+  let close: (() => void) | null = null;
+  const timer = setInterval(() => {
+    const alone = !!currentUser() && running === (close ? 1 : 0);
+    if (alone && !close) close = startLive();
+    else if (!alone && close) {
+      close();
+      close = null;
+    }
+  }, 4000);
+  return () => {
+    clearInterval(timer);
+    close?.();
+  };
+}
+
+function startLive() {
+    running++;
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait = 1000;
@@ -122,7 +143,7 @@ export function useLive(signedIn: boolean) {
       toast(
         team ? t('chat.team') : currentUser()?.role === 'driver' ? message.sender_name : name, team ? `${message.sender_name}: ${words}` : words,
         () => router.navigate({ pathname: '/chat/[id]', params: { id: message.chat } }),
-        { person: message.sender, chat: message.chat, icon: 'message', photo, data: { chat: message.chat } },
+        { person: message.sender, chat: message.chat, icon: 'message', photo, sender: team ? message.sender_name : undefined, data: { chat: message.chat } },
       );
     }
 
@@ -158,13 +179,16 @@ export function useLive(signedIn: boolean) {
 
     function onNotice(n: Extract<Message, { type: 'notice' }>) {
       for (const key of ['notices', 'mine', 'deliveries', 'delivery', 'drivers', 'identity', 'calls', 'cash']) void cache.invalidateQueries({ queryKey: [key] });
+      const road = n.kind === 'duty_on' || n.kind === 'set_off' || n.kind === 'driving';
+      if (road) for (const key of ['live', 'overview']) void cache.invalidateQueries({ queryKey: [key] });
       toast(n.title, n.body, () => {
-        if (n.kind.startsWith('cash')) router.push('/cash');
+        if (road && n.person) router.push({ pathname: '/map', params: { driver: String(n.person) } });
+        else if (n.kind.startsWith('cash')) router.push('/cash');
         else if (n.delivery) router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } });
         else if (n.kind === 'identity_new' || n.kind === 'reset_ask') router.push('/team');
         else if (n.kind.startsWith('identity')) router.push('/identity');
         else router.push(inbox());
-      }, { icon: n.kind.startsWith('cash') ? 'cash' : n.delivery ? 'package' : n.kind === 'missed_call' ? 'phone' : 'shield', data: n.delivery ? { deliveryId: n.delivery } : { screen: n.kind } });
+      }, { person: road ? n.person : undefined, vehicle: road ? n.vehicle ?? undefined : undefined, photo: road ? cache.getQueryData<Person[]>(['people'])?.find((p) => p.id === n.person)?.photo : undefined, icon: road ? 'road' : n.kind.startsWith('cash') ? 'cash' : n.delivery ? 'package' : n.kind === 'missed_call' ? 'phone' : 'shield', data: n.delivery ? { deliveryId: n.delivery } : { screen: n.kind } });
     }
 
     function close() {
@@ -193,10 +217,10 @@ export function useLive(signedIn: boolean) {
       }
     });
     return () => {
+      running--;
       open = false;
       clearInterval(alive);
       sub.remove();
       close();
     };
-  }, [cache, signedIn]);
 }

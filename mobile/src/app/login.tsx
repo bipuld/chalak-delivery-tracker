@@ -1,15 +1,17 @@
 import { Link } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { inkOf, Sky, usePhase } from '@/components/home';
 import { Button, Field, Notice, PasswordField, Text, errorText, useStyles } from '@/components/ui';
+import { Vehicle } from '@/components/Vehicle';
 import { ApiError, account, api, startSession } from '@/lib/api';
 import { API_URL, canChooseServer, chooseServer } from '@/lib/config';
-import { setLang, useLang, useT } from '@/lib/i18n';
+import { LANGUAGES, setLang, useLang, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
 import { useColors } from '@/lib/theme';
+import { useRegion } from '@/lib/region';
 import { useWide } from '@/lib/wide';
 
 export default function Login() {
@@ -18,8 +20,7 @@ export default function Login() {
   const tr = useT();
   const lang = useLang((s) => s.lang);
   const wide = useWide();
-  const phase = usePhase();
-  const ink = inkOf(phase);
+  const here = useRegion();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,22 +42,23 @@ export default function Login() {
   }
 
   return (
-    <Sky phase={phase} right={wide ? '54%' : -24} style={{ flex: 1 }}><SafeAreaView style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: color.sign }}><SafeAreaView style={{ flex: 1 }}>
+      <StatusBar style="light" />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, flexDirection: wide ? 'row' : 'column' }}>
-          <View style={{ padding: wide ? 48 : 24, paddingTop: 20, gap: 4, flexGrow: 1, flexBasis: wide ? '50%' : undefined }}>
-            <Pressable
-              accessibilityRole="button" onPress={() => setLang(lang === 'en' ? 'ne' : 'en')}
-              style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}
-            >
-              <Text tint={ink} weight={600}>{lang === 'en' ? 'नेपाली' : 'English'}</Text>
-            </Pressable>
-            <View style={{ flexGrow: 1, minHeight: 40 }} />
-            <View style={{ gap: 8, paddingBottom: wide ? 0 : 20 }}>
-              <Text weight={800} tint={ink} style={{ fontSize: wide ? 96 : 64, lineHeight: wide ? 120 : 84, letterSpacing: -3 }}>{lang === 'ne' ? 'चालक' : 'Chalak'}</Text>
-              <Text size="big" weight={600} tint={ink}>{tr('app.tagline')}</Text>
+          <View style={{ padding: wide ? 48 : 24, paddingTop: 12, flexGrow: 1, flexBasis: wide ? '50%' : undefined, overflow: 'hidden' }}>
+            <View aria-hidden style={{ position: 'absolute', backgroundColor: color.lane, borderRadius: 400, ...(wide ? { width: 620, height: 620, right: -170, bottom: -130 } : { width: 330, height: 330, right: -110, bottom: -96 }) }} />
+            <View style={{ flexDirection: 'row', alignSelf: 'flex-end', gap: 18 }}>
+              {LANGUAGES.filter((l) => l.value !== lang && (l.value !== 'ne' || here.code === 'NP')).map((l) => (
+                <Pressable key={l.value} accessibilityRole="button" onPress={() => setLang(l.value)} style={{ minHeight: 44, justifyContent: 'center' }}><Text tint={color.onSign} weight={600}>{l.label}</Text></Pressable>
+              ))}
             </View>
-            {wide && <View style={{ flexGrow: 1 }} />}
+            <View style={{ gap: 4, maxWidth: wide ? 520 : 330 }}>
+              <Text weight={800} tint={color.onSign} style={{ fontSize: wide ? 96 : 54, lineHeight: wide ? 120 : 70, letterSpacing: -2.5 }}>{lang === 'ne' ? 'चालक' : 'Chalak'}</Text>
+              <Text size="big" weight={600} tint={color.signSoft}>{tr('app.tagline')}</Text>
+            </View>
+            <View style={{ flexGrow: 1 }} />
+            <Vehicle kind="van" driving width={wide ? 560 : 250} style={{ alignSelf: 'flex-end', marginRight: wide ? -20 : -18, marginTop: wide ? 0 : -34, marginBottom: wide ? 10 : -4 }} />
           </View>
           <View style={{ backgroundColor: color.page, borderTopLeftRadius: 36, borderTopRightRadius: wide ? 0 : 36, borderBottomLeftRadius: wide ? 36 : 0, flexBasis: wide ? '50%' : undefined, justifyContent: 'center' }}>
             <View style={[styles.page, { gap: 16, maxWidth: 480 }]}>
@@ -88,7 +90,7 @@ export default function Login() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView></Sky>
+    </SafeAreaView></View>
   );
 }
 

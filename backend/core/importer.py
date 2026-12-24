@@ -12,7 +12,7 @@ COLUMNS = {
     "customer_name": ("name", "customer", "customer name", "customer_name", "नाम"),
     "customer_phone": ("phone", "mobile", "customer phone", "customer_phone", "फोन"),
     "address": ("address", "ठेगाना"),
-    "cod_amount": ("cash", "cod", "amount", "cash on delivery (rs)", "रकम"),
+    "cod_amount": ("cash", "cod", "amount", "cash on delivery (rs)", "cash on delivery ($)", "collect", "रकम"),
     "notes": ("notes", "note", "टिपोट"),
     "lat": ("lat", "latitude"),
     "lng": ("lng", "lon", "longitude"),
@@ -41,7 +41,6 @@ def read(text, context):
                 continue
             if len(ready) + len(errors) >= MAX_ROWS:
                 return [], [{"row": number, "message": f"At most {MAX_ROWS} rows at a time."}]
-            data["customer_phone"] = data["customer_phone"].replace(" ", "").replace("-", "")
             data = {f: v.replace(",", "") if f == "cod_amount" else v for f, v in data.items() if v}
             data["urgent"] = data.get("urgent", "").lower() in ("1", "yes", "y", "true", "x")
             serializer = DeliverySerializer(data=data, context=context)

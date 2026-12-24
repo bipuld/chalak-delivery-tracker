@@ -24,7 +24,7 @@ export const driving = (d: Pick<LiveDriver, 'kind' | 'speed' | 'at'>, now: numbe
 };
 
 /** Every driver on duty and every open stop. */
-export function FleetMap({ chosen = null, fit = 0, view, onDriver }: { chosen?: number | null; fit?: number; view?: MapState['view']; onDriver?: (id: number) => void }) {
+export function FleetMap({ chosen = null, fit = 0, view, room, plain = false, onDriver }: { room?: MapState['room']; plain?: boolean; chosen?: number | null; fit?: number; view?: MapState['view']; onDriver?: (id: number) => void }) {
   const tr = useT();
   const drivers = useLiveDrivers(useConnected()).data;
   const deliveries = useDeliveries('open', '').data;
@@ -42,7 +42,7 @@ export function FleetMap({ chosen = null, fit = 0, view, onDriver }: { chosen?: 
   }, [drivers, deliveries, chosen, people, now]);
   return (
     <Map
-      label={tr('nav.map')} markers={markers} controls view={view} fitKey={`${fit}-${markers.length > 0}`}
+      label={tr('nav.map')} markers={markers} controls={!plain} room={room} view={view} fitKey={`${fit}-${markers.length > 0}`}
       onMarker={(id) => {
         if (id[0] === 'd') router.push({ pathname: '/delivery/[id]', params: { id: id.slice(1) } });
         else if (onDriver) onDriver(Number(id.slice(1)));

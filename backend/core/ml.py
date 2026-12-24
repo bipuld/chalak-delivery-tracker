@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from . import geo, linear
 from .models import Delivery, LocationPoint, PredictionModel, Trip
+from .regions import zone
 
 S = Delivery.Status
 ETA, RISK = PredictionModel.Kind.ETA, PredictionModel.Kind.RISK
@@ -53,14 +54,14 @@ def _params(company_id, kind):
 
 def predict_eta(delivery):
     """Minutes until this delivery arrives, or None when a guess would mislead."""
+    from . import roads
+
     if delivery.status != S.ON_THE_WAY or delivery.lat is None or not delivery.driver_id:
         return None
     # With several stops under way, the driver may be going to another one first.
     if Delivery.objects.filter(driver_id=delivery.driver_id, status=S.ON_THE_WAY).count() > 1:
         return None
     params = _params(delivery.company_id, ETA)
-    if params is None:
-        return None
     now = timezone.now()
     point = (
         LocationPoint.objects.filter(
@@ -71,10 +72,12 @@ def predict_eta(delivery):
     )
     if point is None:
         return None
+    vehicle = point.trip.vehicle
+    if params is None:  # a new company has nothing to learn from yet: the road decides, and two minutes at the door
+        return roads.way((point.lat, point.lng), (delivery.lat, delivery.lng), vehicle.kind if vehicle else None)["minutes"] + 2
     km = geo.metres(point.lat, point.lng, delivery.lat, delivery.lng) / 1000
     if km > params["max_km"] * 1.2:
         return None  # further than anything it learned from
-    vehicle = point.trip.vehicle
     minutes = linear.score(params, eta_features(km, now, vehicle.kind if vehicle else None))
     return max(1, round(minutes))
 
@@ -173,6 +176,7 @@ def _keep(company, kind, better, params, metrics):
 
 
 def train_eta(company):
+    timezone.activate(zone(company))  # rush hour is the company's own
     rows = eta_rows(company)
     if len(rows) < MIN_ETA_ROWS:
         return {"kept": False, "rows": len(rows), "needed": MIN_ETA_ROWS}

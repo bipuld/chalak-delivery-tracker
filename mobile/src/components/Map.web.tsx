@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useT } from '@/lib/i18n';
+import { useRegion } from '@/lib/region';
 import { useColors } from '@/lib/theme';
 import { mapPage, useOnMap, type MapMessage, type MapProps } from './mapPage';
 
-export function Map({ markers: given, path, fitKey, view: wish, controls, follow, onMarker, onPress, label }: MapProps) {
+export function Map({ markers: given, path, fitKey, view: wish, controls, follow, room, onMarker, onPress, label }: MapProps) {
   const { dark, map } = useColors();
   const tr = useT();
+  const home = useRegion().box;
   const { markers, view: place, onLocate } = useOnMap(given, wish);
-  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.nepal'), here: tr('here.show'), deep: tr('map.deep'), none: tr('map.none') };
+  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.country'), here: tr('here.show'), deep: tr('map.deep'), none: tr('map.none') };
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const state = JSON.stringify({ markers, path, fitKey, view: place, controls, follow, dark, text });
+  const state = JSON.stringify({ markers, path, fitKey, view: place, controls, follow, room, home, dark, text });
   const handlers = useRef({ onMarker, onPress, onLocate });
   useEffect(() => {
     handlers.current = { onMarker, onPress, onLocate };

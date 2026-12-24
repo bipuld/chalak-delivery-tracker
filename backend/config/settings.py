@@ -142,7 +142,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication"
+        "core.auth.CompanyAuth"
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -153,11 +153,13 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": os.environ.get("LOGIN_RATE", "10/min"),
         "register": os.environ.get("REGISTER_RATE", "10/hour"),
-        "code": "5/hour",
+        "code": os.environ.get("CODE_RATE", "15/hour"),
         "public": "60/min",
         "ai": "20/min",
         "media": "120/hour",
         "places": "60/minute",
+        "routes": "120/minute",
+        "orders": os.environ.get("ORDERS_RATE", "300/minute"),
     },
     # How many proxies sit in front of the server, so rate limits see real clients.
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
@@ -209,11 +211,33 @@ TURN_SECRET = os.environ.get("TURN_SECRET", "")
 # Optional: password reset codes by text message (sparrowsms.com). Without it the office
 # gives drivers a code in the app, and everyone can use an authenticator app.
 SPARROW_SMS_TOKEN = os.environ.get("SPARROW_SMS_TOKEN", "")
+# This server's address, for the pictures in emails. Render says it by itself.
+PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")).rstrip("/")
+# Email, see core/mail.py. For Gmail: your address and an app password, never the normal one.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_SSL = EMAIL_PORT == 465
+EMAIL_USE_TLS = not EMAIL_USE_SSL
+EMAIL_TIMEOUT = 12
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").replace(" ", "")  # Google shows it in four groups
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
+DEFAULT_FROM_EMAIL = f"Chalak <{os.environ.get('EMAIL_FROM', '').strip() or EMAIL_HOST_USER or 'chalak@localhost'}>"
+# Text messages outside Nepal, through twilio.com.
+TWILIO_SID = os.environ.get("TWILIO_SID", "")
+TWILIO_TOKEN = os.environ.get("TWILIO_TOKEN", "")
+TWILIO_FROM = os.environ.get("TWILIO_FROM", "")
 SPARROW_SMS_FROM = os.environ.get("SPARROW_SMS_FROM", "")
 
 # Reading customer messages with a language model. Switched off without a key.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 AI_MODEL = os.environ.get("AI_MODEL", "claude-haiku-5-5")
+# How many questions one company may ask the assistant in a day, so a bill never surprises.
+AI_DAILY_LIMIT = int(os.environ.get("AI_DAILY_LIMIT", "300"))
+# The country of a new company that does not choose one: NP or US.
+DEFAULT_COUNTRY = os.environ.get("DEFAULT_COUNTRY", "NP")
+# Roads and driving time from an OSRM server. The public demo server is only for trying things out.
+ROUTES_URL = os.environ.get("ROUTES_URL", "https://router.project-osrm.org" if DEBUG and "test" not in sys.argv else "")
 # Vector maps of the whole world, free also for business and without a key.
 MAP_STYLE = os.environ.get("MAP_STYLE", "https://tiles.openfreemap.org/styles/liberty")
 MAP_STYLE_DARK = os.environ.get("MAP_STYLE_DARK", "https://tiles.openfreemap.org/styles/dark")

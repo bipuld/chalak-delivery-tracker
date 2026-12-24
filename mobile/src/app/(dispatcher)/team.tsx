@@ -2,8 +2,11 @@ import { router } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { TripRow } from '@/components/TripRow';
+import { Invitations } from '@/components/Invitations';
 import { IdentityTag } from '@/components/identity';
-import { Avatar, Blank, Button, Icon, Plate, Section, Text, vehicleIcon, useStyles } from '@/components/ui';
+import { Avatar, Blank, Button, Icon, Plate, Section, Text, useStyles } from '@/components/ui';
+import { Vehicle } from '@/components/Vehicle';
+import { phoneText } from '@/lib/region';
 import { useT } from '@/lib/i18n';
 import { useWide } from '@/lib/wide';
 import { useDrivers, useTrips, useVehicles } from '@/lib/queries';
@@ -43,7 +46,7 @@ export default function Team() {
                 >
                   <View style={{ flex: 1 }}>
                     <Text weight={700} numberOfLines={1} tint={d.is_active ? color.text : color.soft}>{d.name}</Text>
-                    <Text size="small" tint={color.soft} numberOfLines={1}>{d.is_active ? d.phone : tr('team.off')}</Text>
+                    <Text size="small" tint={color.soft} numberOfLines={1}>{d.is_active ? phoneText(d.phone) : tr('team.off')}</Text>
                   </View>
                 </Pressable>
                 <Pressable
@@ -58,6 +61,7 @@ export default function Team() {
             <Blank loading={drivers.isPending} error={drivers.error} onRetry={drivers.refetch} text={tr('team.noDrivers')} />
           )}
         </View>
+        <Invitations />
         <Button kind="plain" icon="cash-multiple" label={tr('home.cashLink')} onPress={() => router.push('/cash')} />
         <Button kind="plain" icon="account-plus-outline" label={tr('team.addDriver')} onPress={() => router.push('/driver-form')} />
       </Section>
@@ -69,7 +73,7 @@ export default function Team() {
           {vehicles.data?.length ? (
             vehicles.data.map((v) => (
               <Pressable key={v.id} accessibilityRole="button" style={styles.row} onPress={() => router.push({ pathname: '/vehicle-form', params: { id: String(v.id) } })}>
-                <Icon name={vehicleIcon[v.kind]} tint={v.active ? color.text : color.soft} />
+                <Vehicle kind={v.kind} width={84} faded={!v.active} style={{ marginVertical: -10, marginLeft: -8 }} />
                 <View style={{ flex: 1, opacity: v.active ? 1 : 0.5 }}><Plate plate={v.plate} kind={v.kind} /></View>
                 <Text size="small" tint={color.soft}>{v.active ? tr(`kind.${v.kind}`) : tr('team.off')}</Text>
                 <Icon name="chevron-right" tint={color.soft} />

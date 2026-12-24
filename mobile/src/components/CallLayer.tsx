@@ -62,7 +62,8 @@ export function CallLayer() {
   const talking = inside && !!start;
   const card = { borderRadius: 32, overflow: 'hidden' as const, boxShadow: '0 16px 48px rgba(0,0,0,0.45)' };
   const place = small && talking
-    ? { ...card, borderRadius: 24, right: 14 + edge.right, top: top + 90, width: 124, height: 178, borderWidth: 2, borderColor: '#FFFFFF' }
+    // Android draws no video inside rounded, clipped corners. There the window keeps its corners.
+      ? { ...card, ...(Platform.OS === 'android' ? { borderRadius: 0, overflow: 'visible' as const, elevation: 12 } : { borderRadius: 24 }), ...(wide ? { right: 24, bottom: 24, width: 212, height: 290 } : { right: 14 + edge.right, top: top + 90, width: 132, height: 188 }), borderWidth: 2, borderColor: '#FFFFFF' }
     : wide
       ? talking ? { ...card, right: 24, bottom: 24, width: call.group ? 760 : 440, height: 620 } : { ...card, right: 24, top: 24, width: 400, height: 560 }
       : { inset: 0 };
@@ -78,7 +79,7 @@ export function CallLayer() {
           }}
         />
       </View>
-      {talking && !wide && (small ? (
+      {talking && (small ? (
         <Pressable accessibilityRole="button" accessibilityLabel={tr('call.large')} onPress={() => useCall.setState({ small: false })} style={{ position: 'absolute', inset: 0, justifyContent: 'flex-end' }}>
           <Text size="small" weight={700} tint="#FFFFFF" numberOfLines={1} style={{ backgroundColor: '#00000088', paddingHorizontal: 10, paddingVertical: 4 }}>{title}</Text>
         </Pressable>

@@ -21,7 +21,9 @@ export interface MapState {
   view?: { lat: number; lng: number; zoom: number; key: string } | null;
   /** Keeps the vehicle in the picture. */
   follow?: boolean;
-  /** Buttons for zoom, all of Nepal and 3D. */
+  /** Parts of the map that a panel covers, in points. */
+  room?: { top?: number; bottom?: number; left?: number };
+  /** Buttons for zoom, the whole country and 3D. */
   controls?: boolean;
 }
 export interface MapProps extends MapState {

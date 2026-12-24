@@ -157,9 +157,18 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 | `CSRF_TRUSTED_ORIGINS` | none | Needed for the admin site behind HTTPS |
 | `NUM_PROXIES` | `0` | Proxies in front of the server, for correct rate limits |
 | `PUSH_ENABLED` | `0` | `1` to send push notifications |
-| `ANTHROPIC_API_KEY` | none | Switches on reading customer messages. See [AI features](AI.md) |
-| `AI_MODEL` | `claude-haiku-5-5` | Model that reads the messages |
-| `SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM` | none | Optional: password reset codes by SMS. Without them the office or an authenticator app gives the code |
+| `ANTHROPIC_API_KEY` | none | Switches on the assistant, translation and reading customer messages. See [AI features](AI.md) |
+| `AI_MODEL` | `claude-haiku-5-5` | Model that answers |
+| `AI_DAILY_LIMIT` | `300` | Questions, translations and so on for each company in a day |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | none | Gmail address and app password. See [Deploy](DEPLOY.md#email) |
+| `EMAIL_HOST`, `EMAIL_PORT` | `smtp.gmail.com`, `587` | Another mail server |
+| `BREVO_API_KEY`, `EMAIL_FROM` | none | Email over HTTPS, where mail ports are blocked |
+| `PUBLIC_URL` | Render's address | This server's address, for the pictures in emails |
+| `DEFAULT_COUNTRY` | `NP` | Country of a company that does not say |
+| `ROUTES_URL` | none; the public demo with `DEBUG=1` | An [OSRM](https://project-osrm.org) server, for roads on the map and in arrival times |
+| `ORDERS_RATE`, `CODE_RATE` | `300/minute`, `15/hour` | Orders for each key, and codes asked from one address |
+| `SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM` | none | Optional: reset codes by SMS in Nepal |
+| `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM` | none | Optional: reset codes by SMS in other countries |
 | `ADMIN_PHONE`, `ADMIN_PASSWORD` | none | First control panel account, in Docker |
 | `MAX_VIDEO_MB` | `50` | Largest video in a message |
 | `STUN_URL` | Google's public server | Helps two phones find each other for a call |
@@ -176,7 +185,8 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 
 | Command | What it does |
 |---|---|
-| `seed` | Example company with three months of invented data. Refuses to run on a server |
+| `seed` | Two example companies, in Nepal and in Texas, with three months of invented data. `--country US` makes one. Refuses to run on a server |
+| `testmail you@example.com` | Sends a test email, or says why it cannot |
 | `simulate` | Moves a demo vehicle |
 | `train_models` | Learns arrival times and failure warnings |
 | `ensure_admin` | Makes the account from `ADMIN_PHONE` and `ADMIN_PASSWORD`, if it is missing |

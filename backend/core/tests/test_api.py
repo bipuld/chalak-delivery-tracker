@@ -132,7 +132,7 @@ class DeliveryTests(Base):
         self.assertEqual(self.sync(self.op("status", delivery=pk, status="on_the_way"), self.op("status", delivery=pk, status="delivered")), ["ok", "ok"])
         r = self.b.get(f"/api/deliveries/{pk}/")
         self.assertEqual([e["status"] for e in r.data["events"]], ["pending", "assigned", "on_the_way", "delivered"])
-        self.assertEqual(self.boss.notifications.get().kind, "delivered")
+        self.assertEqual([n.kind for n in self.boss.notifications.order_by("id")], ["set_off", "delivered"])
         self.assertEqual(self.b.post(f"/api/deliveries/{pk}/cancel/").status_code, 409)
         self.assertEqual(self.b.post(f"/api/deliveries/{pk}/assign/", {"driver": self.driver2.pk}, format="json").status_code, 409)
         self.assertEqual(self.b.patch(f"/api/deliveries/{pk}/", {"address": "x"}, format="json").status_code, 400)
@@ -321,6 +321,7 @@ class LiveTests(TransactionTestCase):
                     self.assertEqual((await ws.receive_json_from())["type"], "presence")
             await sync_to_async(drive)()
             self.assertEqual((await mine.receive_json_from())["type"], "trip")
+            self.assertEqual((await mine.receive_json_from())["kind"], "duty_on")
             self.assertEqual((await mine.receive_json_from())["lat"], 27.7)
             self.assertTrue(await theirs.receive_nothing())
             self.assertTrue(await on_the_road.receive_nothing())  # positions are for the office

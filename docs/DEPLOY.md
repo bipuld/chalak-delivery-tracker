@@ -94,6 +94,23 @@ docker compose exec -T api python manage.py purge_media --days 180
 docker compose exec -T api python manage.py train_models
 ```
 
+## Email
+
+Invitations, address checks and forgotten passwords use email. Set it on the server, never in Git or in a chat. On Render: your service > **Environment** > **Add environment variable**.
+
+**Render's free plan blocks mail servers**, so Gmail works there only on a paid plan. Use Brevo on the free plan.
+
+| Way | Where it works | Set |
+|---|---|---|
+| Gmail | Your own server, or a paid Render plan | `EMAIL_HOST_USER`: your Gmail address. `EMAIL_HOST_PASSWORD`: an [app password](https://myaccount.google.com/apppasswords), not your normal one; Google shows it once and needs 2-Step Verification |
+| [Brevo](https://www.brevo.com) | Everywhere, also on Render's free plan | `BREVO_API_KEY`: from Brevo, under SMTP & API. `EMAIL_FROM`: the sender address you confirmed there, which may be your Gmail |
+
+Then try it in the server's shell: `python manage.py testmail you@example.com`. With both set, Brevo is used.
+
+As soon as email is set up, a new company has to confirm its address, **Invite by email** appears under Team, and people can confirm their address in their profile. Accounts from before go on working. An address that nobody has confirmed cannot reset a password.
+
+For many emails, use your own domain with SPF and DKIM; Gmail limits what one account may send in a day.
+
 ## The phone app
 
 **Without an Expo account:** on GitHub, open **Actions > Android test app > Run workflow** and type the address of your server. The finished APK knows it. If you leave it empty, the app asks for the address on the sign-in screen.
@@ -108,6 +125,10 @@ npx eas-cli@latest build --platform android --profile preview
 ```
 
 The result is an APK to install on Android phones. Do the same with `--environment production` and `--profile production` for the stores. iPhone builds need a paid Apple Developer account.
+
+### Calls and messages in the background
+
+On Android the app stays reachable while it waits in the background: calls ring and messages arrive as long as the phone has a network. Android shows a small lasting notification for this; Settings in the app turns it off. Some makers stop background apps anyway, so set the battery use of Chalak to unrestricted.
 
 ### Notifications when the app is closed
 
@@ -125,6 +146,7 @@ Keep the Firebase key out of Git.
 - [ ] `DEBUG` is `0`. The demo accounts do not exist on a server, because `seed` refuses to run there.
 - [ ] The control panel password is strong, and only people you trust have one. It shows **every** company.
 - [ ] Backups run, and you have restored one to check.
+- [ ] An invitation and a forgotten password by email arrive, and not in spam.
 - [ ] `SPARROW_SMS_TOKEN` and `SPARROW_SMS_FROM` are set, if codes should also come by SMS. This is optional.
 - [ ] For guaranteed maps, a paid map provider is set (`MAP_STYLE`, `MAP_STYLE_DARK`, `EXPO_PUBLIC_MAP_STYLE`, `EXPO_PUBLIC_MAP_STYLE_DARK`), and for heavy use an own Photon server (`PLACES_URL`)
 - [ ] The database has room. Photos and videos from messages are kept in it; `purge_media` deletes old ones, and `MAX_VIDEO_MB` limits their size.

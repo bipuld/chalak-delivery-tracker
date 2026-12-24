@@ -8,11 +8,11 @@ import { api, useSession } from '@/lib/api';
 import { fullDay, useT } from '@/lib/i18n';
 import { takePhoto } from '@/lib/photo';
 import { cache, useDocument, useIdentity } from '@/lib/queries';
+import { useRegion } from '@/lib/region';
 import { useColors } from '@/lib/theme';
 import type { DocumentKind, IdType, Identity } from '@/lib/types';
 
 const KINDS: DocumentKind[] = ['selfie', 'licence', 'vehicle'];
-const TYPES: IdType[] = ['citizenship', 'national_id', 'passport'];
 
 /** One side of the ID: an empty frame to fill, or the photo that is there. */
 function Page({ kind, label, have, busy, version, onPress }: { kind: DocumentKind; label: string; have: boolean; busy: boolean; version: number; onPress: () => void }) {
@@ -49,6 +49,7 @@ export default function MyIdentity() {
   const [busy, setBusy] = useState<DocumentKind | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
+  const types = useRegion().ids as IdType[];
   const me = q.data;
   if (!me) return <Blank loading={q.isPending} error={q.error} onRetry={q.refetch} />;
   const keep = (x: Identity) => cache.setQueryData(['identity', 'me'], x);
@@ -82,7 +83,7 @@ export default function MyIdentity() {
           <View style={{ gap: 10 }}>
             <Text size="big" weight={700}>{tr('id.which')}</Text>
             <Choice<IdType>
-              value={me.id_type} options={TYPES.map((t) => ({ value: t, label: tr(`id.${t}`) }))}
+              value={me.id_type} options={types.map((t) => ({ value: t, label: tr(`id.${t}`) }))}
               onChange={(t) => (t === me.id_type ? undefined : me.documents.includes('id_card') || me.documents.includes('id_back') ? confirm(tr('id.switch'), 'id.change', () => void choose(t)) : void choose(t))}
             />
             <View style={{ flexDirection: 'row', gap: 12 }}>

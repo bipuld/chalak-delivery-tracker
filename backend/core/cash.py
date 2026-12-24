@@ -27,12 +27,9 @@ H = CashHandover.Status
 ZERO = Decimal("0.00")
 
 
-def rupees(n):
-    whole, _, cents = f"{abs(n):.2f}".partition(".")
-    head, tail = whole[:-3], whole[-3:]
-    while len(head) > 2:
-        head, tail = head[:-2], f"{head[-2:]},{tail}"
-    return f"{f'{head},' if head else ''}{tail}{'' if cents == '00' else f'.{cents}'}"
+def cash_text(n):
+    """Plain grouping. The sign of the money is added for the person who reads it."""
+    return f"{n:.2f}"
 
 
 def held(company):
@@ -73,7 +70,7 @@ def collected(delivery, amount, note, at):
     if amount != delivery.cod_amount:
         notify(
             dispatchers(delivery.company_id), "cash_short", delivery, driver=delivery.driver.name,
-            amount=rupees(amount), due=rupees(delivery.cod_amount), reason=note or "-",
+            amount=cash_text(amount), due=cash_text(delivery.cod_amount), reason=note or "-",
         )
     changed(delivery.driver)
 
@@ -199,9 +196,9 @@ class CashView(APIView):
         )
         if office:
             _receive(entry, amount, me)
-            notify([driver], "cash_got", name=me.name, amount=rupees(amount), left=rupees(balance(driver)))
+            notify([driver], "cash_got", name=me.name, amount=cash_text(amount), left=cash_text(balance(driver)))
         else:
-            notify(dispatchers(me.company_id), "cash_given", name=me.name, amount=rupees(amount), left=rupees(balance(driver) - waiting(driver)))
+            notify(dispatchers(me.company_id), "cash_given", name=me.name, amount=cash_text(amount), left=cash_text(balance(driver) - waiting(driver)))
         changed(driver)
         return Response(HandoverSerializer(entry).data, status=201)
 
@@ -237,34 +234,34 @@ class CashActionView(APIView):
             counted = money(request.data) if request.data.get("amount") not in (None, "") else entry.amount
             entry.reason = reason
             _receive(entry, counted, me)
-            left = rupees(balance(driver))
+            left = cash_text(balance(driver))
             if counted == entry.declared:
-                notify([driver], "cash_ok", name=me.name, amount=rupees(counted), left=left)
+                notify([driver], "cash_ok", name=me.name, amount=cash_text(counted), left=left)
             else:
-                notify([driver], "cash_diff", name=me.name, amount=rupees(counted), due=rupees(entry.declared), left=left)
+                notify([driver], "cash_diff", name=me.name, amount=cash_text(counted), due=cash_text(entry.declared), left=left)
         elif action in ("reject", "withdraw"):
             entry.status, entry.reason, entry.answered_at = H.REJECTED if office else H.WITHDRAWN, reason, timezone.now()
             entry.received_by = me if office else None
             entry.save()
             if office:
-                notify([driver], "cash_no", name=me.name, amount=rupees(entry.amount), reason=reason)
+                notify([driver], "cash_no", name=me.name, amount=cash_text(entry.amount), reason=reason)
         elif action == "void":
             entry.status, entry.reason, entry.objection = H.VOID, reason, ""
             entry.save()
             CashEntry.objects.create(
                 company=entry.company, driver=driver, kind=CashEntry.Kind.CORRECTION, amount=entry.amount, handover=entry, actor=me, note=reason
             )
-            notify([driver], "cash_void", name=me.name, amount=rupees(entry.amount), left=rupees(balance(driver)), reason=reason)
+            notify([driver], "cash_void", name=me.name, amount=cash_text(entry.amount), left=cash_text(balance(driver)), reason=reason)
         elif action == "object":
             if entry.objection:
                 return Response({"code": "over"}, status=409)
             entry.objection = reason
             entry.save()
-            notify(dispatchers(me.company_id), "cash_wrong", name=me.name, amount=rupees(entry.amount), reason=reason)
+            notify(dispatchers(me.company_id), "cash_wrong", name=me.name, amount=cash_text(entry.amount), reason=reason)
         else:
             entry.objection, entry.reason = "", reason
             entry.save()
-            notify([driver], "cash_settled", name=me.name, amount=rupees(entry.amount), reason=reason)
+            notify([driver], "cash_settled", name=me.name, amount=cash_text(entry.amount), reason=reason)
         changed(driver)
         return Response(HandoverSerializer(entry).data)
 

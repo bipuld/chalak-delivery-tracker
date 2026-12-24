@@ -1,16 +1,18 @@
 import base64
 import binascii
 
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from . import ml
+from . import mail, ml
 from .models import (
     LAT, LNG, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Proof, Trip, User, Vehicle,
 )
 from .notify import render
+from .regions import REGIONS, clean_phone, known_zone
 
 
 def check_password(password, **who):
@@ -20,58 +22,115 @@ def check_password(password, **who):
         raise serializers.ValidationError({"password": e.messages})
 
 
+class CleanPhones:
+    """Accepts a number the way people write it."""
+
+    def to_internal_value(self, data):
+        who = getattr(self.context.get("request"), "user", None)
+        country = data.get("country") or getattr(getattr(who, "company", None), "country", None) or settings.DEFAULT_COUNTRY
+        given = {k: clean_phone(data[k], country if country in REGIONS else None) for k in ("phone", "customer_phone") if isinstance(data.get(k), str)}
+        return super().to_internal_value({**{k: data[k] for k in data}, **given})
+
+
+def check_zone(name):
+    if name and not known_zone(name):
+        raise serializers.ValidationError("Unknown time zone.")
+    return name
+
+
 class EmailMixin(serializers.Serializer):
     email = serializers.EmailField(allow_null=True, allow_blank=True, required=False)
 
     def validate_email(self, email):
         email = (email or "").strip().lower() or None
+        if self.instance and email == self.instance.email:
+            return email
+        if email and isinstance(self, UserSerializer) and mail.ready():
+            raise serializers.ValidationError("Confirm this address with the code from it.")
         others = User.objects.exclude(pk=self.instance.pk) if self.instance else User.objects.all()
         if email and others.filter(email=email).exists():
             raise serializers.ValidationError("This email is already used.")
         return email
+
+    def update(self, user, data):
+        """Written by hand, an address is not proven."""
+        old, proven = user.email, user.email_verified
+        if "email" in data and data["email"] != old:
+            user.email_verified = False
+            if proven and mail.ready():
+                mail.later(old, "moved", user.language, name=user.name, who=mail.person(user))
+        return super().update(user, data)
 
 
 class UserSerializer(EmailMixin, serializers.ModelSerializer):
     company_name = serializers.CharField(source="company.name", read_only=True, default="")
     company_phone = serializers.CharField(source="company.phone", read_only=True, default="")
 
+    country = serializers.CharField(source="company.country", read_only=True, default="NP")
     must_verify = serializers.BooleanField(source="company.require_verification", read_only=True, default=False)
     photo = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "email", "role", "language", "company_name", "company_phone", "identity", "must_verify", "about", "photo"]
-        read_only_fields = ["phone", "role", "identity"]
+        fields = ["id", "name", "phone", "email", "role", "language", "company_name", "company_phone", "country", "identity", "must_verify", "about", "photo", "email_verified"]
+        read_only_fields = ["phone", "role", "identity", "email_verified"]
 
     def get_photo(self, user) -> str:
         return f"/api/photo/{user.photo}/" if user.photo else ""
 
 
-class RegisterSerializer(serializers.ModelSerializer):
+class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
     company_name = serializers.CharField(max_length=120)
+    country = serializers.ChoiceField(choices=[(c, r.name) for c, r in REGIONS.items()], required=False)
+    time_zone = serializers.CharField(max_length=40, required=False, allow_blank=True, validators=[check_zone])
     password = serializers.CharField(write_only=True, max_length=128)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    email_code = serializers.CharField(required=False, allow_blank=True, write_only=True, max_length=10)
 
     class Meta:
         model = User
-        fields = ["company_name", "name", "phone", "password", "language"]
+        fields = ["company_name", "name", "phone", "email", "email_code", "password", "language", "country", "time_zone"]
 
     def validate(self, data):
+        email, code = data.pop("email", "").strip().lower(), data.pop("email_code", "")
+        if mail.ready():  # everyone who opens a company proves an address
+            if not email:
+                raise serializers.ValidationError({"email": ["This field is required."]})
+            data["proof"] = (email, code)
         check_password(data["password"], phone=data["phone"], name=data["name"])
         return data
 
-    @transaction.atomic
     def create(self, data):
-        company = Company.objects.create(name=data.pop("company_name"))
-        return User.objects.create_user(company=company, role=User.Role.DISPATCHER, **data)
+        if "proof" in data:
+            # Outside the transaction, so that a wrong try is counted.
+            from . import invites
+
+            invites.use_code(data["proof"][0], "register", data["proof"][1])
+            if invites.owner_of(data["proof"][0]):
+                raise serializers.ValidationError({"email_code": ["This code is wrong or too old."]})
+        with transaction.atomic():
+            return self.make(data)
+
+    def make(self, data):
+        from . import invites
+
+        company = Company.objects.create(
+            name=data.pop("company_name"), country=data.pop("country", settings.DEFAULT_COUNTRY), time_zone=data.pop("time_zone", ""),
+        )
+        email, code = data.pop("proof", (None, None))
+        user = User.objects.create_user(company=company, role=User.Role.DISPATCHER, **data)
+        if email:
+            invites.give_email(user, email)
+        return user
 
 
-class DriverSerializer(EmailMixin, serializers.ModelSerializer):
+class DriverSerializer(CleanPhones, EmailMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, max_length=128)
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "email", "password", "language", "is_active", "identity", "licence_expires"]
-        read_only_fields = ["identity", "licence_expires"]
+        fields = ["id", "name", "phone", "email", "password", "language", "is_active", "identity", "licence_expires", "email_verified"]
+        read_only_fields = ["identity", "licence_expires", "email_verified"]
 
     def validate(self, data):
         if not self.instance and not data.get("password"):
@@ -91,6 +150,8 @@ class DriverSerializer(EmailMixin, serializers.ModelSerializer):
         password = data.pop("password", None)
         if password:
             user.set_password(password)
+            if user.email_verified and mail.ready():
+                mail.later(user.email, "password", user.language, name=user.name, who=mail.person(user))
         return super().update(user, data)
 
 
@@ -119,7 +180,7 @@ class EventSerializer(serializers.ModelSerializer):
         fields = ["id", "status", "note", "occurred_at", "actor_name"]
 
 
-class DeliverySerializer(serializers.ModelSerializer):
+class DeliverySerializer(CleanPhones, serializers.ModelSerializer):
     driver_name = serializers.CharField(source="driver.name", read_only=True, default=None)
     tracking_url = serializers.SerializerMethodField()
 
@@ -127,11 +188,11 @@ class DeliverySerializer(serializers.ModelSerializer):
         model = Delivery
         fields = [
             "id", "status", "driver", "driver_name", "customer_name", "customer_phone",
-            "address", "lat", "lng", "notes", "cod_amount", "created_at", "closed_at",
+            "address", "lat", "lng", "notes", "cod_amount", "created_at", "closed_at", "reference",
             "tracking_url", "urgent", "scheduled_for", "recipient_name", "rating", "rating_comment",
             "cash_collected", "cash_note",
         ]
-        read_only_fields = ["status", "closed_at", "recipient_name", "rating", "rating_comment", "cash_collected", "cash_note"]
+        read_only_fields = ["status", "closed_at", "reference", "recipient_name", "rating", "rating_comment", "cash_collected", "cash_note"]
 
     def get_tracking_url(self, d) -> str:
         return self.context["request"].build_absolute_uri(f"/track/{d.tracking_token}/")
@@ -276,9 +337,10 @@ class SyncSerializer(serializers.Serializer):
 # --- Account, cash and import ------------------------------------------------
 
 
-class CompanySerializer(serializers.ModelSerializer):
+class CompanySerializer(CleanPhones, serializers.ModelSerializer):
     class Meta:
         model = Company
-        fields = ["name", "phone", "require_verification"]
+        fields = ["name", "phone", "require_verification", "country", "time_zone"]
+        extra_kwargs = {"time_zone": {"validators": [check_zone]}}
 
 

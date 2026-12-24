@@ -30,7 +30,9 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.USE_FULL_SCREEN_INTENT",
+        "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"
       ]
     },
     "web": {
@@ -86,8 +88,13 @@
         {
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#14171A",
-          "defaultChannel": "deliveries"
+          "defaultChannel": "deliveries",
+          "sounds": ["./assets/sounds/ring.wav", "./assets/sounds/notice.wav"]
         }
+      ],
+      [
+        "react-native-notify-kit",
+        { "android": { "foregroundService": { "types": ["remoteMessaging"] } } }
       ],
       [
         "expo-audio",

@@ -1,9 +1,9 @@
 export type Role = 'dispatcher' | 'driver';
-export type Lang = 'en' | 'ne';
+export type Lang = 'en' | 'ne' | 'es';
 export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
 export type VehicleKind = 'bike' | 'scooter' | 'cycle' | 'car' | 'auto' | 'van' | 'pickup' | 'truck';
 
-export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null }
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; country?: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null; email_verified?: boolean }
 export interface Driver { id: number; name: string; phone: string; email: string | null; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
 export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
@@ -11,7 +11,7 @@ export interface Delivery {
   id: number; status: Status; driver: number | null; driver_name: string | null;
   customer_name: string; customer_phone: string; address: string;
   lat: number | null; lng: number | null; notes: string; cod_amount: string;
-  created_at: string; closed_at: string | null; tracking_url: string;
+  created_at: string; closed_at: string | null; tracking_url: string; reference?: string;
   urgent: boolean; scheduled_for: string | null; recipient_name: string; rating: number | null; rating_comment: string;
   cash_collected?: string | null; cash_note?: string;
   has_photo?: boolean;
@@ -20,6 +20,8 @@ export interface Delivery {
   risk?: { reason: 'missed_before' | 'known_customer' | 'cash' | 'no_pin' } | null;
 }
 export interface MessageDraft { customer_name: string; customer_phone: string; address: string; cod_amount: string; notes: string }
+export interface PlanItem { delivery: number; customer_name: string; address: string; urgent: boolean; driver: number; driver_name: string; extra_m: number | null; stops: number | null; on_duty: boolean }
+export interface Way { path: [number, number][]; distance_m: number; minutes: number; roads: boolean }
 export interface Trip {
   id: string; driver: number; driver_name: string; plate: string;
   started_at: string; ended_at: string | null; distance_m: number;
@@ -62,7 +64,7 @@ export interface Cash {
 export interface MyCash extends CashPerson { history: Handover[] }
 export interface CashBook extends CashPerson { rows: CashLine[] }
 export interface Customer { customer_name: string; customer_phone: string; address: string; lat: number | null; lng: number | null }
-export type IdType = 'citizenship' | 'national_id' | 'passport';
+export type IdType = 'citizenship' | 'national_id' | 'passport' | 'state_id';
 export type IdentityState = 'none' | 'pending' | 'verified' | 'rejected';
 export type DocumentKind = 'licence' | 'id_card' | 'id_back' | 'selfie' | 'vehicle';
 export interface Identity {

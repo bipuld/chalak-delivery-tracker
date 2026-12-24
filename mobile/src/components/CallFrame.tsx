@@ -70,7 +70,7 @@ export function CallFrame({ call, video, start, onEnd, onMoved, onDenied }: Fram
   if (!html) return <View style={{ flex: 1 }} />;
   return (
     <WebView<object>
-      ref={view} source={{ html, baseUrl: API_URL.replace(/^http:/, 'https:') }} originWhitelist={['*']} style={{ flex: 1, backgroundColor: '#0B0D0F' }} mixedContentMode="always"
+      ref={view} source={{ html, baseUrl: API_URL.replace(/^http:/, 'https:') }} originWhitelist={['*']} style={{ flex: 1, backgroundColor: '#0B0D0F' }} mixedContentMode="always" androidLayerType="hardware"
       allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grant"
       onShouldStartLoadWithRequest={({ url }) => url === 'about:blank' || url.startsWith(API_URL.replace(/^http:/, 'https:'))}
       onMessage={(e) => {

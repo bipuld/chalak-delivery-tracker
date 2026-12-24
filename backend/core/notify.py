@@ -3,12 +3,14 @@ import json
 import logging
 import threading
 import urllib.request
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import connection, transaction
 
 from .live import tell
 from .models import Notification, PushDevice
+from .regions import amount
 
 log = logging.getLogger(__name__)
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
@@ -24,15 +26,18 @@ TEXT = {
         "identity_ok": ("You are verified", "The office has confirmed your identity"),
         "identity_no": ("Documents not accepted", "{reason}"),
         "reset_ask": ("Password help", "{name} forgot the password. Open Team to give a code"),
-        "cash_given": ("Cash to confirm", "{name} says: gave Rs {amount}. Count it and confirm"),
-        "cash_got": ("Cash received", "{name} received Rs {amount} from you. Still to give: Rs {left}"),
-        "cash_ok": ("Cash confirmed", "{name} received Rs {amount}. Still to give: Rs {left}"),
-        "cash_diff": ("Cash counted differently", "You said Rs {due}, {name} counted Rs {amount}. Still to give: Rs {left}"),
-        "cash_no": ("Cash not received", "{name} did not receive Rs {amount}: {reason}"),
-        "cash_void": ("Handover taken back", "Rs {amount} counts as not given: {reason}. Still to give: Rs {left}"),
-        "cash_wrong": ("Driver objects", "{name} says Rs {amount} is not right: {reason}"),
-        "cash_settled": ("Objection answered", "Rs {amount}: {reason}"),
-        "cash_short": ("Different amount paid", "{driver} got Rs {amount} of Rs {due} from {customer}: {reason}"),
+        "cash_given": ("Cash to confirm", "{name} says: gave {amount}. Count it and confirm"),
+        "cash_got": ("Cash received", "{name} received {amount} from you. Still to give: {left}"),
+        "cash_ok": ("Cash confirmed", "{name} received {amount}. Still to give: {left}"),
+        "cash_diff": ("Cash counted differently", "You said {due}, {name} counted {amount}. Still to give: {left}"),
+        "cash_no": ("Cash not received", "{name} did not receive {amount}: {reason}"),
+        "cash_void": ("Handover taken back", "{amount} counts as not given: {reason}. Still to give: {left}"),
+        "cash_wrong": ("Driver objects", "{name} says {amount} is not right: {reason}"),
+        "cash_settled": ("Objection answered", "{amount}: {reason}"),
+        "cash_short": ("Different amount paid", "{driver} got {amount} of {due} from {customer}: {reason}"),
+        "duty_on": ("{name} is on duty", "Started with {vehicle}"),
+        "set_off": ("{name} is on the way", "Driving to {customer}, {address}"),
+        "driving": ("{name} started driving", "{vehicle} is moving. {stops}"),
         "failed": ("Delivery failed", "{driver} could not deliver to {customer}: {reason}"),
     },
     "ne": {
@@ -45,24 +50,68 @@ TEXT = {
         "identity_ok": ("तपाईं प्रमाणित हुनुभयो", "कार्यालयले तपाईंको परिचय पुष्टि गर्‍यो"),
         "identity_no": ("कागजात स्वीकृत भएन", "{reason}"),
         "reset_ask": ("पासवर्ड सहयोग", "{name} ले पासवर्ड बिर्सनुभयो। टिम खोलेर कोड दिनुहोस्"),
-        "cash_given": ("नगद पुष्टि गर्नुहोस्", "{name}: रु {amount} बुझाएँ। गनेर पुष्टि गर्नुहोस्"),
-        "cash_got": ("नगद बुझियो", "{name} ले तपाईंबाट रु {amount} बुझ्नुभयो। बुझाउन बाँकी: रु {left}"),
-        "cash_ok": ("नगद पुष्टि भयो", "{name} ले रु {amount} बुझ्नुभयो। बुझाउन बाँकी: रु {left}"),
-        "cash_diff": ("नगद फरक पर्‍यो", "तपाईंले रु {due} भन्नुभयो, {name} ले रु {amount} गन्नुभयो। बुझाउन बाँकी: रु {left}"),
-        "cash_no": ("नगद बुझिएन", "{name} ले रु {amount} बुझ्नुभएन: {reason}"),
-        "cash_void": ("बुझाएको रद्द भयो", "रु {amount} नबुझाएको मानियो: {reason}। बुझाउन बाँकी: रु {left}"),
-        "cash_wrong": ("चालकको आपत्ति", "{name}: रु {amount} मिलेन। {reason}"),
-        "cash_settled": ("आपत्तिको जवाफ", "रु {amount}: {reason}"),
-        "cash_short": ("फरक रकम तिरियो", "{driver} ले {customer} बाट रु {due} मध्ये रु {amount} पाउनुभयो: {reason}"),
+        "cash_given": ("नगद पुष्टि गर्नुहोस्", "{name}: {amount} बुझाएँ। गनेर पुष्टि गर्नुहोस्"),
+        "cash_got": ("नगद बुझियो", "{name} ले तपाईंबाट {amount} बुझ्नुभयो। बुझाउन बाँकी: {left}"),
+        "cash_ok": ("नगद पुष्टि भयो", "{name} ले {amount} बुझ्नुभयो। बुझाउन बाँकी: {left}"),
+        "cash_diff": ("नगद फरक पर्‍यो", "तपाईंले {due} भन्नुभयो, {name} ले {amount} गन्नुभयो। बुझाउन बाँकी: {left}"),
+        "cash_no": ("नगद बुझिएन", "{name} ले {amount} बुझ्नुभएन: {reason}"),
+        "cash_void": ("बुझाएको रद्द भयो", "{amount} नबुझाएको मानियो: {reason}। बुझाउन बाँकी: {left}"),
+        "cash_wrong": ("चालकको आपत्ति", "{name}: {amount} मिलेन। {reason}"),
+        "cash_settled": ("आपत्तिको जवाफ", "{amount}: {reason}"),
+        "cash_short": ("फरक रकम तिरियो", "{driver} ले {customer} बाट {due} मध्ये {amount} पाउनुभयो: {reason}"),
+        "duty_on": ("{name} ड्युटीमा", "{vehicle} मा सुरु गर्नुभयो"),
+        "set_off": ("{name} बाटोमा", "{customer}, {address} तर्फ जाँदै"),
+        "driving": ("{name} ले चलाउन थाल्नुभयो", "{vehicle} चल्दैछ। {stops}"),
         "failed": ("डेलिभरी हुन सकेन", "{driver} ले {customer} लाई डेलिभरी गर्न सक्नुभएन: {reason}"),
+    },
+    "es": {
+        "assigned": ("Nueva entrega", "{customer}, {address}"),
+        "unassigned": ("La entrega pasó a otra persona", "{customer}, {address}"),
+        "cancelled": ("Entrega cancelada", "{customer}, {address}"),
+        "delivered": ("Entregado", "{driver} entregó a {customer}"),
+        "missed_call": ("Llamada perdida", "{name} le llamó"),
+        "identity_new": ("Verificar identidad", "{name} envió documentos para revisar"),
+        "identity_ok": ("Identidad verificada", "La oficina confirmó su identidad"),
+        "identity_no": ("Documentos no aceptados", "{reason}"),
+        "reset_ask": ("Ayuda con la contraseña", "{name} olvidó la contraseña. Abra Equipo para darle un código"),
+        "cash_given": ("Efectivo por confirmar", "{name} dice que entregó {amount}. Cuéntelo y confirme"),
+        "cash_got": ("Efectivo recibido", "{name} recibió {amount} de usted. Falta entregar: {left}"),
+        "cash_ok": ("Efectivo confirmado", "{name} recibió {amount}. Falta entregar: {left}"),
+        "cash_diff": ("El efectivo no coincide", "Usted dijo {due}, {name} contó {amount}. Falta entregar: {left}"),
+        "cash_no": ("Efectivo no recibido", "{name} no recibió {amount}: {reason}"),
+        "cash_void": ("Entrega de efectivo anulada", "{amount} cuenta como no entregado: {reason}. Falta entregar: {left}"),
+        "cash_wrong": ("El conductor objeta", "{name} dice que {amount} no es correcto: {reason}"),
+        "cash_settled": ("Objeción respondida", "{amount}: {reason}"),
+        "cash_short": ("Se pagó otra cantidad", "{driver} recibió {amount} de {due} de {customer}: {reason}"),
+        "duty_on": ("{name} está en turno", "Empezó con {vehicle}"),
+        "set_off": ("{name} va en camino", "Hacia {customer}, {address}"),
+        "driving": ("{name} empezó a conducir", "{vehicle} está en movimiento. {stops}"),
+        "failed": ("Entrega fallida", "{driver} no pudo entregar a {customer}: {reason}"),
     },
 }
 
 
+MONEY = ("amount", "due", "left")
+
+
+def money(value, company, language):
+    """Older notifications hold the amount as it was written then."""
+    try:
+        text = amount(Decimal(str(value).replace(",", "")), company)
+    except InvalidOperation:
+        return value
+    return text.replace("Rs", "रु") if language == "ne" else text
+
+
 def render(notification, language):
     title, body = TEXT[language][notification.kind]
-    params = {"customer": "", "address": "", "driver": "", "reason": "", "name": "", "amount": "", "due": "", "left": "", **notification.params}
-    return title, body.format(**params)
+    params = {"customer": "", "address": "", "driver": "", "reason": "", "name": "", "amount": "", "due": "", "left": "", "vehicle": "", **notification.params}
+    params |= {k: money(params[k], notification.user.company, language) for k in MONEY if params[k] != ""}
+    if "stops" in params:
+        n = params["stops"]
+        many = "" if n == 1 else "s"
+        params["stops"] = {"ne": f"{n} वटा बाँकी", "es": f"Faltan {n} entregas" if many else "Falta 1 entrega"}.get(language, f"{n} stop{many} to go") if n else ""
+    return title.format(**params), body.format(**params).strip()
 
 
 def notify(users, kind, delivery=None, **extra):
@@ -75,6 +124,7 @@ def notify(users, kind, delivery=None, **extra):
         title, body = render(n, user.language)
         tell(user.pk, {
             "type": "notice", "kind": kind, "title": title, "body": body, "delivery": delivery.pk if delivery else None,
+            "person": extra.get("person"), "vehicle": extra.get("vehicle_kind"),
         })
         push(user, title, body, {"deliveryId": delivery.pk} if delivery else {"screen": kind})
 

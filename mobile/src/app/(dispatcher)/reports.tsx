@@ -36,17 +36,17 @@ export default function Reports() {
         <Blank loading={isPending} error={error} onRetry={refetch} />
       ) : (
         <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 }}>
-            <Total label={tr('report.delivered')} value={digits(String(data.totals.delivered))} />
-            <Total label={tr('report.failed')} value={digits(String(data.totals.failed))} />
-            <Total label={tr('report.cash')} value={money(data.totals.cash)} />
-            <Total label={tr('report.distance')} value={distance(data.totals.distance_m)} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            <Total back={color.mint} label={tr('report.delivered')} value={digits(String(data.totals.delivered))} />
+            <Total back={color.rose} label={tr('report.failed')} value={digits(String(data.totals.failed))} />
+            <Total back={color.butter} label={tr('report.cash')} value={money(data.totals.cash)} />
+            <Total back={color.sky} label={tr('report.distance')} value={distance(data.totals.distance_m)} />
           </View>
           <Section title={tr('report.byDay')}>
             {data.totals.delivered + data.totals.failed ? <Days days={data.days} /> : <Text tint={color.soft}>{tr('report.none')}</Text>}
           </Section>
           <Section title={tr('report.byDriver')}>
-            <View style={{ backgroundColor: color.card, borderRadius: 12 }}>
+            <View style={{ backgroundColor: color.card, borderRadius: 28, overflow: 'hidden' }}>
               {data.drivers.map((d) => (
                 <View key={d.id} style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 2, borderBottomWidth: 1, borderColor: color.line }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
@@ -71,12 +71,12 @@ export default function Reports() {
   );
 }
 
-function Total({ label, value }: { label: string; value: string }) {
+function Total({ label, value, back }: { label: string; value: string; back: string }) {
   const color = useColors();
   return (
-    <View style={{ width: useWide() ? '25%' : '50%', paddingRight: 12 }}>
-      <Text size="title" weight={700}>{value}</Text>
-      <Text size="small" tint={color.soft}>{label}</Text>
+    <View style={{ flexGrow: 1, flexBasis: useWide() ? 180 : 140, backgroundColor: back, borderRadius: 28, padding: 18, gap: 2 }}>
+      <Text weight={800} tint={color.onTile} numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 40, letterSpacing: -0.8 }}>{value}</Text>
+      <Text size="small" weight={600} tint={color.onTile}>{label}</Text>
     </View>
   );
 }
@@ -92,10 +92,10 @@ function Days({ days }: { days: Report['days'] }) {
   const every = few ? 1 : Math.ceil(days.length / 6);
   const label = (iso: string) => {
     const date = new Date(`${iso}T12:00:00`);
-    return date.toLocaleDateString(lang === 'ne' ? 'ne-NP' : 'en-GB', few ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
+    return date.toLocaleDateString(lang === 'ne' ? 'ne-NP' : lang === 'es' ? 'es' : 'en-GB', few ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
   };
   return (
-    <View style={{ backgroundColor: color.card, borderRadius: 12, padding: 16, gap: 12 }}>
+    <View style={{ backgroundColor: color.card, borderRadius: 28, padding: 16, gap: 12 }}>
       <View style={{ flexDirection: 'row', gap: 16 }}>
         <Legend tint={color.main} text={tr('report.delivered')} />
         <Legend tint={color.red} text={tr('report.failed')} />

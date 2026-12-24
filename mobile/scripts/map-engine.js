@@ -1,7 +1,8 @@
 // The live map, shared by the app (inside a page of its own) and the customer's tracking page.
 // Needs maplibregl and VEHICLES. `apply` takes the whole state and works out what changed.
 function chalakMap(el, opt) {
-  var NEPAL = [[80.05, 26.34], [88.21, 30.45]];
+  // The country of the company: west, south, east, north.
+  var home = function () { var b = (state && state.home) || [-125, -45, 150, 62]; return [[b[0], b[1]], [b[2], b[3]]]; };
   var map, styled = false, plain = false, shown = {}, state = null, fitted = null, viewed = null, look = null, deep = false, buttons = {}, touched = 0;
   var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var raster = function () {
@@ -11,7 +12,7 @@ function chalakMap(el, opt) {
 
   function start(s) {
     look = s.dark ? 'dark' : 'light';
-    map = new maplibregl.Map({ container: el, style: opt[look], bounds: NEPAL, fitBoundsOptions: { padding: 10 }, maxPitch: 70, attributionControl: false, fadeDuration: 120 });
+    map = new maplibregl.Map({ container: el, style: opt[look], bounds: home(), fitBoundsOptions: { padding: 10 }, maxPitch: 70, attributionControl: false, fadeDuration: 120 });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
     map.on('style.load', dress);
     map.on('error', function (e) { if (!styled && !plain && !(e && e.sourceId)) fallback(); });
@@ -59,8 +60,8 @@ function chalakMap(el, opt) {
     if (!on) return;
     map.addSource('c-path', { type: 'geojson', data: data });
     var round = { 'line-cap': 'round', 'line-join': 'round' };
-    map.addLayer({ id: 'c-under', type: 'line', source: 'c-path', layout: round, paint: { 'line-color': '#FFFFFF', 'line-width': 9 } });
-    map.addLayer({ id: 'c-path', type: 'line', source: 'c-path', layout: round, paint: { 'line-color': '#FF7A2F', 'line-width': 5 } });
+    map.addLayer({ id: 'c-under', type: 'line', source: 'c-path', layout: round, paint: { 'line-color': '#FFFFFF', 'line-width': 10, 'line-opacity': 0.95 } });
+    map.addLayer({ id: 'c-path', type: 'line', source: 'c-path', layout: round, paint: { 'line-color': '#FF6A1F', 'line-width': 5.5 } });
   }
   // Hills from open height data, only when asked for, because it costs mobile data.
   function relief(on) {
@@ -76,7 +77,7 @@ function chalakMap(el, opt) {
      ['out', '<path d="M5 12h14"/>', function () { map.zoomOut(); }],
      ['fit', '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', function () { fit(true); }],
      ['here', '<path d="M3 11 21 3l-8 18-2-8z"/>', function () { opt.send({ type: 'locate' }); }],
-     ['nepal', '<path d="M2 19 9 6l4 7 2-3 7 9z"/>', function () { map.fitBounds(NEPAL, { padding: 10, pitch: 0, bearing: 0 }); }],
+     ['nepal', '<path d="M2 19 9 6l4 7 2-3 7 9z"/>', function () { map.fitBounds(home(), { padding: 10, pitch: 0, bearing: 0 }); }],
      ['deep', '<path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12v9M12 12 4 7.500"/>', function () {
        deep = !deep; buttons.deep.setAttribute('aria-pressed', deep); relief(deep);
        map.easeTo({ pitch: deep ? 60 : 0, bearing: deep ? 20 : 0, duration: reduced ? 0 : 800 });
@@ -92,22 +93,20 @@ function chalakMap(el, opt) {
     if (m.look === 'driver') {
       make('i', 'c-wave', d);
       make('i', 'c-arrow', d);
-      var b = make('b', '', d);
-      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + (VEHICLES[m.kind] || VEHICLES.van) + '"/></svg>';
+      make('b', '', d).style.backgroundImage = 'url(' + (PICTURES[m.kind] || PICTURES.van) + ')';
       if (m.photo) { var p = make('img', '', d); p.src = m.photo; p.alt = ''; p.onerror = function () { p.remove(); }; }
     } else make('b', '', d);
     if (m.label) make('span', '', d).textContent = m.label;
     return d;
   }
-  // The arrow points where the vehicle goes, and the drawing faces that way.
+  // The picture taken from the right side, so the vehicle always faces along its road.
   function turn(k) {
-    var a = k.el.querySelector('.c-arrow'), s = k.el.querySelector('b svg');
-    if (!a) return;
+    var a = k.el.querySelector('.c-arrow'), v = k.el.querySelector('.c-driver b');
+    if (!v) return;
+    var angle = ((k.way == null ? 60 : k.way - map.getBearing()) + 720) % 360;
+    v.style.backgroundPositionX = -(Math.round(angle / 15) % 24) * 70 + 'px';
     a.style.display = k.way == null ? 'none' : '';
-    if (k.way == null) return;
-    var angle = (k.way - map.getBearing() + 720) % 360;
     a.style.transform = 'rotate(' + angle + 'deg)';
-    s.style.transform = angle > 180 ? 'scaleX(-1)' : '';
   }
   function put(m, k) {
     var wrap = make('div', 'c-hold');
@@ -140,11 +139,17 @@ function chalakMap(el, opt) {
     var pts = (state.path || []).map(function (p) { return [p[1], p[0]]; }).concat(state.markers.filter(function (m) { return m.look !== 'me' || state.markers.length === 1; }).map(function (m) { return [m.lng, m.lat]; }));
     var only = state.markers.filter(function (m) { return m.selected; });
     if (only.length) pts = only.map(function (m) { return [m.lng, m.lat]; });
-    if (!pts.length) return map.fitBounds(NEPAL, { padding: 10, animate: !!smooth });
+    if (!pts.length) return map.fitBounds(home(), { padding: 10, animate: !!smooth });
     var b = new maplibregl.LngLatBounds(pts[0], pts[0]);
     pts.forEach(function (p) { b.extend(p); });
-    var pad = Math.min(56, el.clientHeight / 5);
-    map.fitBounds(b, { padding: { top: pad, bottom: pad, left: pad, right: state.controls ? 74 : pad }, maxZoom: 15.5, animate: !!smooth && !reduced });
+    var room = state.room || {}, pad = Math.min(56, (el.clientHeight - (room.top || 0) - (room.bottom || 0)) / 5);
+    map.fitBounds(b, { padding: { top: pad + (room.top || 0), bottom: pad + (room.bottom || 0), left: pad + (room.left || 0), right: state.controls ? 74 : pad }, maxZoom: 15.5, animate: !!smooth && !reduced });
+  }
+
+  // Inside the part of the map that no panel covers.
+  function inside(m) {
+    var p = map.project([m.lng, m.lat]), room = state.room || {};
+    return p.x > (room.left || 0) && p.x < el.clientWidth && p.y > (room.top || 0) && p.y < el.clientHeight - (room.bottom || 0);
   }
 
   return function apply(s) {
@@ -152,6 +157,7 @@ function chalakMap(el, opt) {
     state = s;
     if (first) try { start(s); } catch (e) { el.textContent = (s.text && s.text.none) || ''; el.classList.add('none'); return; }
     document.body.classList.toggle('dark', !!s.dark);
+    el.style.setProperty('--top', ((s.room && s.room.top) || 0) + 'px'); el.style.setProperty('--bottom', ((s.room && s.room.bottom) || 0) + 'px');
     var want = s.dark ? 'dark' : 'light';
     if (want !== look) { look = want; if (!plain) map.setStyle(opt[look], { diff: false }); }
     Object.keys(buttons).forEach(function (id) { var t = s.text && s.text[id]; if (t) { buttons[id].title = t; buttons[id].setAttribute('aria-label', t); } });
@@ -164,7 +170,7 @@ function chalakMap(el, opt) {
       if (k.to[0] !== to[0] || k.to[1] !== to[1]) { k.to = to; move(k, to); }
     });
     // A vehicle that leaves the picture is brought back, unless someone is just looking around.
-    if (s.follow && !first && Date.now() - touched > 20000 && s.markers.some(function (m) { return m.look === 'driver' && !map.getBounds().contains([m.lng, m.lat]); })) fit(true);
+    if (s.follow && !first && Date.now() - touched > 20000 && s.markers.some(function (m) { return m.look === 'driver' && !inside(m); })) fit(true);
     Object.keys(shown).forEach(function (id) { if (!keep[id]) { cancelAnimationFrame(shown[id].run); shown[id].at.remove(); delete shown[id]; } });
     if (styled) line();
     if (fitted !== s.fitKey && !(s.view && viewed !== s.view.key)) { fit(fitted !== null); fitted = s.fitKey; }

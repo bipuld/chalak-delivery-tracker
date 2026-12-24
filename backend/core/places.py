@@ -18,11 +18,12 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .regions import REGIONS
 from .views import IsMember
+from . import weather
 from .weather import AGENT
 
 log = logging.getLogger(__name__)
-BOX = "80.0,26.3,88.3,30.5"  # west, south, east, north of Nepal
 LIMIT = 8
 
 
@@ -48,29 +49,33 @@ def at_home(q):
     return [f[-1] for f in sorted(found)[:LIMIT]]
 
 
-def ask(q):
-    url = f"{settings.PLACES_URL}?{urllib.parse.urlencode({'q': q, 'limit': LIMIT, 'bbox': BOX, 'lang': 'en'})}"
+def ask(q, country, near=None):
+    wish = {'q': q, 'limit': LIMIT, 'bbox': REGIONS[country].box, 'lang': 'en'}
+    if near:  # there is a Main Street in every town: the closest first
+        wish |= {'lat': near[0], 'lon': near[1], 'zoom': 11}
+    url = f"{settings.PLACES_URL}?{urllib.parse.urlencode(wish)}"
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=4) as r:
         features = json.load(r)["features"]
     out = []
     for f in features:
         p, (lng, lat) = f["properties"], f["geometry"]["coordinates"]
         name = p.get("name") or " ".join(filter(None, [p.get("housenumber"), p.get("street")]))
-        if p.get("countrycode") != "NP" or not name:
+        if p.get("countrycode") != country or not name:
             continue
-        area = ", ".join(dict.fromkeys(x for x in (p.get("street"), p.get("district"), p.get("city"), p.get("county")) if x and x != name))
+        area = ", ".join(dict.fromkeys(x for x in (p.get("street"), p.get("district"), p.get("city"), p.get("county") if country == "NP" else p.get("state"), None if country == "NP" else p.get("postcode")) if x and x != name))
         out.append({"name": name, "name_ne": "", "area": area, "lat": lat, "lng": lng, "zoom": 16})
     return out
 
 
-def outside(q):
+def outside(q, country="NP", near=None):
     if not settings.PLACES_URL:
         return []
-    key = "places:" + urllib.parse.quote(plain(q))[:200]
+    near = near and (round(near[0], 1), round(near[1], 1))
+    key = f"places:{country}:{near}:".replace(" ", "") + urllib.parse.quote(plain(q))[:200]
     known_answer = cache.get(key)
     if known_answer is None:
         try:
-            known_answer = ask(q)
+            known_answer = ask(q, country, near)
             cache.set(key, known_answer, 24 * 3600)
         except Exception as e:
             log.warning("No place search: %s", type(e).__name__)
@@ -88,9 +93,10 @@ class PlacesView(APIView):
         q = request.query_params.get("q", "").strip()[:80]
         if len(q) < 2:
             return Response([])
-        rows = at_home(q)
+        country = request.user.company.country
+        rows = at_home(q) if country == "NP" else []
         if len(q) >= 3:
-            rows += [p for p in outside(q) if not any(abs(p["lat"] - r["lat"]) + abs(p["lng"] - r["lng"]) < 0.02 and p["name"] == r["name"] for r in rows)]
+            rows += [p for p in outside(q, country, None if country == "NP" else weather.place(request.user)) if not any(abs(p["lat"] - r["lat"]) + abs(p["lng"] - r["lng"]) < 0.02 and p["name"] == r["name"] for r in rows)]
         return Response(rows[: LIMIT + 4])
 
 
@@ -118,7 +124,7 @@ def name_at(lat, lng):
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=4) as r:
                 p = (json.load(r)["features"] or [{}])[0].get("properties", {})
             near = p.get("street") or p.get("locality") or p.get("district") or p.get("name")
-            area = p.get("city") or p.get("county") or found.get("name", "")
+            area = p.get("city") or p.get("county") or p.get("state") or found.get("name", "")
             if near:
                 found = {"name": near, "name_ne": "", "area": "" if area == near else area}
         except Exception as e:

@@ -216,7 +216,7 @@ sequenceDiagram
 | Where the app is | What happens |
 |---|---|
 | Open | A card at the top with sound, photo and quick reply |
-| In the background, on Android | A system notification with Reply, or Answer and Decline, while Android keeps the app alive |
+| In the background, on Android | A conversation with photo and Reply, or a ringing call with Answer and Decline (`mobile/src/lib/rich.android.ts`). A small service keeps the live link open (`stay.ts`) |
 | Closed | A push through Expo. Needs your own build, Firebase and `PUSH_ENABLED=1` |
 
 Every notification is also in the list behind the bell.
@@ -227,6 +227,9 @@ Every notification is also in the list behind the bell.
 - **Passwords:** at least 8 characters and not a common one. After ten wrong ones an account rests for 15 minutes. A new password signs out every device.
 - **Tokens:** 30 minutes for access. Refresh tokens work once.
 - **Reset codes** are stored as hashes, work once for 10 minutes, and allow five tries.
+- **Email** counts only after a code from it. An unconfirmed address cannot reset a password, and gives way to whoever proves it.
+- **Invitations** hold a secret after the `#` of the link, which no server logs. Only its fingerprint is stored; it works once, for 72 hours, and a new email ends the old link. Company, role and address come from the invitation, not from the form.
+- **API keys** are stored as fingerprints and open only the orders of their company. **Webhooks** are signed and reach public addresses only.
 - **Links** for media work for two hours. Tracking links and photo addresses are long random values.
 - **Spreadsheets:** text that looks like a formula is made harmless.
 - **Rate limits** protect sign-in, search, uploads and public pages.

@@ -110,6 +110,8 @@ stateDiagram-v2
 
 **If something is wrong:** the same number plate cannot be added twice in one company.
 
+**By email:** if the server can send email, tap **Invite by email**, type the name and address, and send. The person opens the link, chooses a password and is in your team. The list under Team shows who has not joined yet; send the email again or withdraw it there.
+
 ## 3. Create a delivery
 
 **Goal:** record what must go where.
@@ -528,5 +530,5 @@ Sign in as dispatcher `9800000000` in a browser and as driver `9800000001` on a 
 ## Not included yet
 
 - Online payment, such as eSewa or Khalti
-- Routes and arrival times based on real roads or live traffic
+- Live traffic
 - Customers booking a delivery themselves

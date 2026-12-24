@@ -1,13 +1,16 @@
 # AI features
 
-Four features that save time. Each one gives advice, and a person always decides.
+Seven features that save time. Each one gives advice, and a person always decides.
 
 | Feature | Helps | Method | Where it runs |
 |---|---|---|---|
 | Arrival time | Dispatcher, customer | Machine learning (ridge regression) | Server |
 | Failure warning | Dispatcher | Machine learning (logistic regression) | Server |
 | Best order of stops | Driver | Route optimisation, not machine learning | Phone, offline |
+| Plan for me | Dispatcher | Route optimisation, not machine learning | Server |
 | Fill in the form from a message | Dispatcher | Generative AI (Claude API) | Server and Anthropic |
+| Ask Chalak | Dispatcher | Generative AI with tools that only read | Server and Anthropic |
+| Translate a chat message | Everyone | Generative AI | Server and Anthropic |
 
 | Failure warning | Arrival time | Reading a message |
 |---|---|---|
@@ -24,13 +27,13 @@ python manage.py train_models
 
 `train_models` learns from finished deliveries. Run it once a week on a server, for example with cron. Best order needs no setup.
 
-Reading messages needs an API key from the [Claude Console](https://platform.claude.com/), which charges for use. Set it on the **server** only, never in the mobile app or in Git:
+Ask Chalak, translation and reading messages need an API key from the [Claude Console](https://platform.claude.com/), which charges for use. Set it on the **server** only, never in the mobile app or in Git:
 
 ```bash
 export ANTHROPIC_API_KEY=your-key      # Windows Command Prompt: set ANTHROPIC_API_KEY=your-key
 ```
 
-Without a key the box is simply not shown. `AI_MODEL` chooses the model (default `claude-haiku-5-5`).
+Without a key they are simply not shown. `AI_DAILY_LIMIT` (300) stops a company from using too much in a day. `AI_MODEL` chooses the model (default `claude-haiku-5-5`).
 
 ## Arrival time
 
@@ -94,6 +97,20 @@ The dispatcher pastes a message in English, Nepali or Nepali in Latin letters an
 
 The automated tests use a stand-in for the AI service. Try real messages with your own key before relying on it.
 
+## Ask Chalak
+
+The assistant answers questions such as "What needs my attention now?" or "How did each driver do this week?". It looks everything up in the company's own data with tools that can only read.
+
+It can also prepare work: a plan, an assignment, a new delivery or a message to a driver. Each becomes a card, and nothing happens until the dispatcher taps it. Names, addresses and notes from the data go to Anthropic with the question; phone numbers do not. Text written by customers or drivers is treated as information, never as an instruction.
+
+## Plan for me
+
+Shares waiting deliveries out among drivers: urgent ones first, then each to the driver whose round grows least, with a balance between drivers. It needs places on the map. Deliveries that change meanwhile are skipped.
+
+<img src="screenshots/desktop-plan.png" width="700" alt="A suggested plan with one button to assign it">
+
+The automated tests use a stand-in for the AI service, so try real questions with your own key.
+
 ## The code
 
 | File | What |
@@ -101,6 +118,8 @@ The automated tests use a stand-in for the AI service. Try real messages with yo
 | `backend/core/ml.py` | Features, training, checks and predictions |
 | `backend/core/linear.py` | The two models, trained in plain Python |
 | `backend/core/ai.py` | Reading a message |
+| `backend/core/assistant.py` | Ask Chalak and translation |
+| `backend/core/planner.py` | Plan for me |
 | `backend/core/management/commands/train_models.py` | The training command |
 | `mobile/src/lib/route.ts` | Best order of stops |
 | `backend/core/tests/test_ai.py`, `mobile/src/lib/route.test.ts` | Tests |

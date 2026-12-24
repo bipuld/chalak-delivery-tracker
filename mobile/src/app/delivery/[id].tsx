@@ -13,7 +13,7 @@ import { ApiError, api, useSession } from '@/lib/api';
 import { startCall } from '@/lib/calls';
 import { day, digits, money, t, useT, when, type Key } from '@/lib/i18n';
 import { useConnected } from '@/lib/live';
-import { cache, markDelivery, useDelivery, useDrivers, useLiveDrivers, usePerson, usePhoto } from '@/lib/queries';
+import { cache, markDelivery, useDelivery, useDrivers, useLiveDrivers, usePerson, usePhoto, useWay } from '@/lib/queries';
 import { useDuty } from '@/lib/tracking';
 import { takePhoto } from '@/lib/photo';
 import type { Delivery } from '@/lib/types';
@@ -25,7 +25,8 @@ export default function DeliveryScreen() {
   const color = useColors();
   const styles = useStyles();
   const tr = useT();
-  const id = Number(useLocalSearchParams<{ id: string }>().id);
+  const asked = useLocalSearchParams<{ id: string; finish?: string }>();
+  const id = Number(asked.id);
   const role = useSession((s) => s.user?.role);
   const q = useDelivery(id);
   const d = q.data;
@@ -45,8 +46,14 @@ export default function DeliveryScreen() {
     void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}`);
   };
   return (
-    <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}>
       <Stack.Screen options={{ title }} />
+      {d.lat != null && d.lng != null && (
+        <View style={{ height: 340 }}>
+          <DeliveryMap d={d} lat={d.lat} lng={d.lng} />
+        </View>
+      )}
+      <View style={[styles.page, { gap: 20, backgroundColor: color.page, borderTopLeftRadius: 32, borderTopRightRadius: 32, marginTop: d.lat != null ? -30 : 0, paddingTop: 22, paddingBottom: 0 }]}>
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <StatusTag status={d.status} />
@@ -55,6 +62,7 @@ export default function DeliveryScreen() {
         {!!d.eta_minutes && d.status === 'on_the_way' && <Text size="big" weight={600}>{tr('delivery.eta', { n: d.eta_minutes })}</Text>}
         <Text size="title" weight={700} selectable>{d.address}</Text>
         <Text size="big">{d.customer_name}</Text>
+        {!!d.reference && <Text size="small" weight={600} tint={color.soft}>{tr('delivery.reference', { ref: d.reference })}</Text>}
         <Text size="big" weight={600}>{d.status === 'delivered' && d.cash_collected != null && cash ? tr('delivery.got', { amount: money(d.cash_collected), due: money(d.cod_amount) }) : cash ? tr('delivery.collect', { amount: money(d.cod_amount) }) : tr('delivery.paid')}</Text>
         {!!d.cash_note && <Text>{d.cash_note}</Text>}
         {d.scheduled_for && <Text>{tr('delivery.for', { day: day(`${d.scheduled_for}T12:00:00`) })}</Text>}
@@ -82,16 +90,11 @@ export default function DeliveryScreen() {
           </View>
         )}
       </View>
-      {d.lat != null && d.lng != null && (
-        <View style={{ height: 280, borderRadius: 28, overflow: 'hidden' }}>
-          <DeliveryMap d={d} lat={d.lat} lng={d.lng} />
-        </View>
-      )}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button kind="plain" icon="phone" label={tr('delivery.call')} style={{ flex: 1 }} onPress={() => void Linking.openURL(`tel:${d.customer_phone}`)} />
         <Button kind="plain" icon="directions" label={tr('delivery.navigate')} style={{ flex: 1 }} onPress={directions} />
       </View>
-      {role === 'driver' ? <DriverActions d={d} /> : <DispatcherActions d={d} />}
+      {role === 'driver' ? <DriverActions d={d} finish={asked.finish === '1'} /> : <DispatcherActions d={d} />}
       {d.rating != null && (
         <View style={{ gap: 4 }}>
           <Stars n={d.rating} />
@@ -112,6 +115,7 @@ export default function DeliveryScreen() {
           </View>
         </Section>
       )}
+      </View>
     </ScrollView>
   );
 }
@@ -127,7 +131,9 @@ function DeliveryMap({ d, lat, lng }: { d: Delivery; lat: number; lng: number })
   if (me.role === 'driver' && duty?.last && isOpen(d))
     markers.push({ id: 'v', lat: duty.last.lat, lng: duty.last.lng, look: 'driver', kind: duty.kind, photo, stale: now - duty.last.at > 120000 });
   else if (live?.lat != null && live.lng != null) markers.push({ id: 'v', lat: live.lat, lng: live.lng, look: 'driver', photo, ...driving(live, now) });
-  return <Map controls follow label={d.address} fitKey={`${lat},${lng},${markers.length}`} markers={markers} />;
+  const v = markers.find((m) => m.id === 'v');
+  const way = useWay(isOpen(d) ? v : null, d, v?.kind).data;
+  return <Map controls follow label={d.address} room={{ bottom: 30 }} path={v && way?.roads ? way.path : undefined} fitKey={`${lat},${lng},${markers.length}`} markers={markers} />;
 }
 
 function Photo({ id }: { id: number }) {
@@ -147,10 +153,10 @@ function Photo({ id }: { id: number }) {
 
 const REASONS: Key[] = ['reason.away', 'reason.phone', 'reason.address', 'reason.refused', 'reason.other'];
 
-function DriverActions({ d }: { d: Delivery }) {
+function DriverActions({ d, finish }: { d: Delivery; finish: boolean }) {
   const tr = useT();
   const [asking, setAsking] = useState(false);
-  const [finishing, setFinishing] = useState(false);
+  const [finishing, setFinishing] = useState(finish && d.status === 'on_the_way');
   const [recipient, setRecipient] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const [paid, setPaid] = useState(d.cod_amount.replace(/\.00$/, ''));

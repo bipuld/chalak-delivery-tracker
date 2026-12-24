@@ -210,7 +210,7 @@ class DeliveryFeatureTests(Base):
         self.assertEqual((done.data["amount"], done.data["declared"]), ("14500.00", "15000.00"))
         self.assertEqual(send(self.b, f"{pk}/confirm/").status_code, 409)  # only once
         self.assertEqual(mine(), {"held": "5500.00", "waiting": "0.00", "free": "5500.00", "given": "14500.00"})
-        self.assertEqual(self.driver.notifications.first().params["left"], "5,500")
+        self.assertEqual(self.driver.notifications.first().params["left"], "5500.00")
         self.assertEqual(send(self.d, f"{pk}/object/").status_code, 400)  # needs a reason
         send(self.d, f"{pk}/object/", reason="I gave 15000")
         self.assertEqual(len(self.b.get("/api/cash/").data["objections"]), 1)

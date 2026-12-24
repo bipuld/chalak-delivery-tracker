@@ -30,7 +30,7 @@ function Inner({ driver }: { driver?: Driver }) {
     save.run(async () => {
       await api(driver ? `/api/drivers/${driver.id}/` : '/api/drivers/', {
         method: driver ? 'PATCH' : 'POST',
-        body: { name: name.trim(), phone: phone.replace(/[\s-]/g, ''), email: email.trim(), is_active: active, ...(password && { password }) },
+        body: { name: name.trim(), phone: phone.trim(), email: email.trim(), is_active: active, ...(password && { password }) },
       });
       await cache.invalidateQueries({ queryKey: ['drivers'] });
       goBack();

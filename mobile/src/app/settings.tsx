@@ -4,12 +4,16 @@ import { useEffect, useState } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { useSave } from '@/components/Form';
+import { Picker } from '@/components/Picker';
 import { IdentityTag } from '@/components/identity';
 import { Avatar, Button, Choice, Field, Icon, Notice, PasswordField, Section, Text, Toggle, confirm, errorText, useStyles } from '@/components/ui';
 import { api, setUser, startSession, useSession } from '@/lib/api';
-import { setLang, useLang, useT } from '@/lib/i18n';
+import { LANGUAGES, setLang, useLang, useT } from '@/lib/i18n';
 import { canLock, setLock, useLock } from '@/lib/lock';
 import { cache, signOut, useIdentity } from '@/lib/queries';
+import { COUNTRIES, myZone, phoneText, regionOf, useRegion } from '@/lib/region';
+import { rich } from '@/lib/rich';
+import { setStay, useStay } from '@/lib/stay';
 import { useDuty } from '@/lib/tracking';
 import type { Lang, User } from '@/lib/types';
 import { setMode, useColors, useMode, type Mode } from '@/lib/theme';
@@ -26,6 +30,7 @@ export default function Settings() {
   const mode = useMode((s) => s.mode);
   const [ask, setAsk] = useState(canAskBrowser);
   const lock = useLock((s) => s.enabled);
+  const stay = useStay((s) => s.on);
   const [lockable, setLockable] = useState(false);
   useEffect(() => void canLock().then(setLockable), []);
   if (!user) return null;
@@ -49,7 +54,7 @@ export default function Settings() {
       <View style={{ flex: 1 }}>
         <Text size="big" weight={700}>{user.name}</Text>
         <Text tint={color.soft}>{`${tr(`settings.role.${user.role}`)}, ${user.company_name}`}</Text>
-        <Text tint={color.soft}>{user.phone}</Text>
+        <Text tint={color.soft}>{phoneText(user.phone)}</Text>
       </View>
         <Icon name="chevron-right" tint={color.soft} />
       </Pressable>
@@ -59,11 +64,13 @@ export default function Settings() {
       </Section>
       {ask && <Button kind="plain" icon="bell-ring-outline" label={tr('settings.browser')} onPress={() => void askBrowser().then(() => setAsk(false))} />}
       <Section title={tr('settings.language')}>
-        <Choice<Lang> value={lang} onChange={(l) => void change(l)} options={[{ value: 'en', label: 'English' }, { value: 'ne', label: 'नेपाली' }]} />
+        <Choice<Lang> value={lang} onChange={(l) => void change(l)} options={LANGUAGES} />
       </Section>
       {lockable && <Toggle label={tr('lock.setting')} value={lock} onChange={(v) => void setLock(v, tr('lock.reason'))} />}
+      {rich.possible && <Toggle label={tr('stay.setting')} value={stay} onChange={(v) => void setStay(v)} />}
       {user.role === 'dispatcher' && <RequireIdentity />}
       {user.role === 'dispatcher' && <CompanyPhone />}
+      {user.role === 'dispatcher' && <Button kind="plain" icon="connection" label={tr('connect.title')} onPress={() => router.push('/connect')} />}
       <Authenticator />
       <ChangePassword />
       <Text size="small" tint={color.soft} onPress={() => void Linking.openURL('https://www.met.no/en')} accessibilityRole="link">{tr('settings.weather')}</Text>
@@ -108,14 +115,31 @@ function CompanyPhone() {
   const save = useSave();
   const [phone, setPhone] = useState(user.company_phone ?? '');
   const [done, setDone] = useState(false);
+  const here = useRegion();
+  const company = useQuery({ queryKey: ['company'], queryFn: () => api<{ time_zone: string }>('/api/company/') }).data;
+  const move = (country: string) =>
+    save.run(async () => {
+      const c = await api<{ country: string; time_zone: string }>('/api/company/', { method: 'PATCH', body: { country, time_zone: regionOf(country).zones.includes(myZone()) ? myZone() : regionOf(country).zones[0] } });
+      cache.setQueryData(['company'], c);
+      await setUser({ ...user, country: c.country });
+      void cache.invalidateQueries();
+    });
   const go = () =>
     save.run(async () => {
-      const c = await api<{ phone: string }>('/api/company/', { method: 'PATCH', body: { phone: phone.replace(/[\s-]/g, '') } });
+      const c = await api<{ phone: string }>('/api/company/', { method: 'PATCH', body: { phone: phone.trim() } });
+      cache.setQueryData(['company'], c);
       await setUser({ ...user, company_phone: c.phone });
       setDone(true);
     });
   return (
     <Section title={tr('account.company')}>
+      <Picker label={tr('country.title')} hint={tr('country.hint')} value={here.code} onChange={(c) => void move(c)} options={COUNTRIES} />
+      {company && here.zones.length > 1 && (
+        <Picker
+          label={tr('country.zone')} value={company.time_zone || here.zones[0]} options={here.zones.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
+          onChange={(time_zone) => void save.run(async () => void cache.setQueryData(['company'], await api('/api/company/', { method: 'PATCH', body: { time_zone } })))}
+        />
+      )}
       <Field
         label={tr('account.companyPhone')} hint={tr('account.companyHint')} value={phone} keyboardType="phone-pad" error={save.field('phone')}
         onChangeText={(v) => {

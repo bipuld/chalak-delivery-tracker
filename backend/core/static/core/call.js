@@ -93,7 +93,7 @@ function meet(who) {
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     note(`${s}${setup.group ? ` with ${who.name}` : ""}`);
-    if (s === "connected") { quality(); started ??= Date.now(); clearInterval(timer); timer = setInterval(tick, 1000); tick(); report("connected"); }
+    if (s === "connected") { quality(); started ??= Date.now(); clearInterval(timer); timer = setInterval(tick, 1000); tick(); camera(who.id); report("connected"); }
     p.tile.classList.toggle("away", s === "disconnected" || s === "failed");
     if (s === "failed" && p.gone) return part(p);
     if (!setup.group && s === "disconnected") { clearInterval(timer); state(text.again); }
@@ -143,6 +143,7 @@ function signal(m) {
   if (m.page) p.page = m.page;
   if (m.kind === "offer") p.heard = m.con;
   p.gone = false;
+  if (m.kind === "cam") { p.dark = !m.on; return faces(p); }
   p.queue = p.queue.then(() => handle(p, m)).catch(e => console.warn("signal", e.name));
 }
 async function handle(p, m) {
@@ -190,7 +191,25 @@ async function watch() {
 setInterval(watch, 800);
 
 const tick = () => { const s = Math.floor((Date.now() - started) / 1000); state(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}${setup.group ? `  ${text.people.replace("{n}", peers.size + 1)}` : ""}${weak ? `  ${text.weak}` : ""}`); };
-function faces(p) { p.face.hidden = p.video.srcObject.getVideoTracks().some(t => !t.muted); }
+// A photo instead of a black square: camera off, nothing arriving, or a picture that stands still.
+function faces(p) { p.face.hidden = !p.dark && !p.still && p.video.srcObject.getVideoTracks().some(t => !t.muted); }
+const camera = to => { const v = stream && stream.getVideoTracks()[0]; send({ kind: "cam", on: !!(v && v.enabled), ...(to && { to }) }); };
+// Phones sometimes lose the picture when the window changes its size or the app was away. Shown afresh, it is back.
+function revive(p) { const s = p.video.srcObject; p.video.srcObject = null; p.video.srcObject = s; p.video.play().catch(() => {}); }
+let sizing;
+window.addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(() => peers.forEach(revive), 250); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) peers.forEach(revive); });
+setInterval(() => {
+  if (document.hidden) return;
+  for (const p of peers.values()) {
+    if (p.pc.connectionState !== "connected") continue;
+    const seen = p.video.getVideoPlaybackQuality ? p.video.getVideoPlaybackQuality().totalVideoFrames : p.video.currentTime;
+    p.count = seen === p.seen ? (p.count || 0) + 1 : 0; p.seen = seen;
+    if (p.count === 2 || (p.count > 2 && p.count % 5 === 0)) revive(p);
+    const still = p.count >= 3;
+    if (still !== !!p.still) { p.still = still; faces(p); }
+  }
+}, 1000);
 
 function buttons() {
   const [a] = stream.getAudioTracks(), [v] = stream.getVideoTracks();
@@ -219,6 +238,7 @@ $("cam").onclick = async () => {
   if (!stream) return;
   const [v] = stream.getVideoTracks();
   if (v) { v.enabled = !v.enabled; buttons(); } else await newCamera().catch(() => {});
+  camera();
 };
 $("flip").onclick = async () => { facing = facing === "user" ? "environment" : "user"; try { await newCamera(); } catch { facing = facing === "user" ? "environment" : "user"; await newCamera().catch(buttons); } };
 function stop() {

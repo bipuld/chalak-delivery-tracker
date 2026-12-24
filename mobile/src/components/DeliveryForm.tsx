@@ -5,6 +5,8 @@ import { goBack } from '@/lib/back';
 import { Form, useSave } from './Form';
 import { DriverPick } from './DriverPick';
 import { Map } from './Map';
+import { phoneText } from '@/lib/region';
+import { useDraft } from './Ask';
 import { PlaceSearch } from './PlaceSearch';
 import type { MapState } from './mapPage';
 import { Button, Choice, Field, Notice, Text, Toggle, errorText, useStyles } from './ui';
@@ -21,13 +23,16 @@ export function DeliveryForm({ old }: { old?: Delivery }) {
   const tr = useT();
   const save = useSave();
   const drivers = useDrivers();
-  const [name, setName] = useState(old?.customer_name ?? '');
-  const [phone, setPhone] = useState(old?.customer_phone ?? '');
-  const [address, setAddress] = useState(old?.address ?? '');
+  // The assistant may have filled the form in.
+  const [draft] = useState(() => (old ? null : useDraft.getState().draft));
+  useEffect(() => useDraft.setState({ draft: null }), []);
+  const [name, setName] = useState(old?.customer_name ?? draft?.customer_name ?? '');
+  const [phone, setPhone] = useState(old?.customer_phone ?? draft?.customer_phone ?? '');
+  const [address, setAddress] = useState(old?.address ?? draft?.address ?? '');
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(old?.lat != null && old.lng != null ? { lat: old.lat, lng: old.lng } : null);
   const [view, setView] = useState<MapState['view']>(null);
-  const [cash, setCash] = useState(Number(old?.cod_amount) ? old!.cod_amount.replace(/\.00$/, '') : '');
-  const [notes, setNotes] = useState(old?.notes ?? '');
+  const [cash, setCash] = useState(Number(old?.cod_amount) ? old!.cod_amount.replace(/\.00$/, '') : (draft?.cod_amount.replace(/\.00$/, '') ?? ''));
+  const [notes, setNotes] = useState(old?.notes ?? draft?.notes ?? '');
   const [driver, setDriver] = useState<number | null>(null);
   const [urgent, setUrgent] = useState(old?.urgent ?? false);
   const [date, setDate] = useState<string | null>(old?.scheduled_for ?? null);
@@ -63,7 +68,7 @@ export function DeliveryForm({ old }: { old?: Delivery }) {
       await api(old ? `/api/deliveries/${old.id}/` : '/api/deliveries/', {
         method: old ? 'PATCH' : 'POST',
         body: {
-          customer_name: name.trim(), customer_phone: phone.replace(/[\s-]/g, ''), address: address.trim(),
+          customer_name: name.trim(), customer_phone: phone.trim(), address: address.trim(),
           notes: notes.trim(), cod_amount: cash.replace(/,/g, '').trim() || '0', urgent, scheduled_for: date,
           lat: pin?.lat ?? null, lng: pin?.lng ?? null, ...(old ? {} : { driver }),
         },
@@ -104,7 +109,7 @@ export function DeliveryForm({ old }: { old?: Delivery }) {
                 }}
               >
                 <Text weight={600}>{c.customer_name}</Text>
-                <Text size="small" tint={color.soft}>{`${c.customer_phone}, ${c.address}`}</Text>
+                <Text size="small" tint={color.soft}>{`${phoneText(c.customer_phone)}, ${c.address}`}</Text>
               </Pressable>
             ))}
           </View>

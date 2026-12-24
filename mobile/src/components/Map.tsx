@@ -5,19 +5,21 @@ import { WebView } from 'react-native-webview';
 import { API_URL } from '@/lib/config';
 import { mapPage, useOnMap, toScript, type MapMessage, type MapProps } from './mapPage';
 import { useT } from '@/lib/i18n';
+import { useRegion } from '@/lib/region';
 import { useColors } from '@/lib/theme';
 
 // The base address gives map tiles a referrer, which map services ask for.
 
-export function Map({ markers: given, path, fitKey, view: wish, controls, follow, onMarker, onPress, label }: MapProps) {
+export function Map({ markers: given, path, fitKey, view: wish, controls, follow, room, onMarker, onPress, label }: MapProps) {
   const [source] = useState(() => ({ html: mapPage(), baseUrl: API_URL }));
   const { dark, map } = useColors();
   const tr = useT();
+  const home = useRegion().box;
   const { markers, view: place, onLocate } = useOnMap(given, wish);
-  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.nepal'), here: tr('here.show'), deep: tr('map.deep'), none: tr('map.none') };
+  const text = { in: tr('map.in'), out: tr('map.out'), fit: tr('map.fit'), nepal: tr('map.country'), here: tr('here.show'), deep: tr('map.deep'), none: tr('map.none') };
   const view = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
-  const state = toScript({ markers, path, fitKey, view: place, controls, follow, dark, text });
+  const state = toScript({ markers, path, fitKey, view: place, controls, follow, room, home, dark, text });
 
   useEffect(() => {
     if (ready) view.current?.injectJavaScript(`apply(${state});true;`);

@@ -122,6 +122,7 @@ class MessagesView(APIView):
 
 MEDIA_WORDS = {
     "en": {"photo": "Photo", "video": "Video", "file": "File"}, "ne": {"photo": "फोटो", "video": "भिडियो", "file": "फाइल"},
+    "es": {"photo": "Foto", "video": "Video", "file": "Archivo"},
 }
 
 
@@ -248,6 +249,14 @@ def media_file(request, token):
     if status == 206:
         r["Content-Range"] = f"bytes {start}-{end}/{size}"
     return r
+
+
+def message_for(user, pk):
+    """A message, for someone who is in its conversation."""
+    message = get_object_or_404(Message.objects.select_related("room__driver", "room__a", "room__b"), pk=pk)
+    if user.pk not in {u.pk for u in rooms.members(message.room)}:
+        raise Http404
+    return message
 
 
 class ReactView(APIView):
@@ -422,7 +431,7 @@ class CallsView(APIView):
         call = Call.objects.create(company=me.company, room=rooms.saved(room), caller=me, video=bool(request.data.get("video")))
         announce_call(call)
         for user in callees(call):
-            push(user, me.name, {"en": "is calling you", "ne": "कल गर्दै हुनुहुन्छ"}[user.language], {"call": str(call.pk)})
+            push(user, me.name, {"en": "is calling you", "ne": "कल गर्दै हुनुहुन्छ", "es": "le está llamando"}[user.language], {"call": str(call.pk)})
         return Response(call_data(call, me), status=201)
 
 
@@ -440,7 +449,7 @@ class CallsView(APIView):
         call = Call.objects.create(company=me.company, room=room, caller=me, video=video, state=Call.State.ACTIVE, answered_at=timezone.now())
         enter(call, me)
         for user in callees(call):
-            push(user, me.company.name, {"en": f"{me.name} started a group call", "ne": f"{me.name} ले समूह कल सुरु गर्नुभयो"}[user.language], {"call": str(call.pk)})
+            push(user, me.company.name, {"en": f"{me.name} started a group call", "ne": f"{me.name} ले समूह कल सुरु गर्नुभयो", "es": f"{me.name} inició una llamada grupal"}[user.language], {"call": str(call.pk)})
         return Response(call_data(call, me), status=201)
 
 

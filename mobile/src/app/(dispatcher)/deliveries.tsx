@@ -1,17 +1,27 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 
 import { Board } from '@/components/Board';
 import { DeliveryRow, DeliveryTableHead, DeliveryTableRow } from '@/components/DeliveryRow';
 import { Blank, Button, Choice, Field, Notice, errorText } from '@/components/ui';
-import { useT } from '@/lib/i18n';
+import { useT, type Key } from '@/lib/i18n';
 import { useDeliveries, useDrivers } from '@/lib/queries';
 import { useWide } from '@/lib/wide';
 
+type Show = 'open' | 'pending' | 'on_the_way' | 'late' | 'closed';
+const shows: Record<Show, Key> = { open: 'list.open', pending: 'home.unassigned', on_the_way: 'home.way', late: 'cat.late', closed: 'list.closed' };
+
 export default function Deliveries() {
   const tr = useT();
-  const [status, setStatus] = useState<'open' | 'closed'>('open');
+  // Opened from the home screen, it shows what was tapped there.
+  const { show } = useLocalSearchParams<{ show?: string }>();
+  const [status, setStatus] = useState<Show>('open');
+  useEffect(() => {
+    if (!show) return;
+    setStatus(show in shows ? (show as Show) : 'open');
+    router.setParams({ show: undefined });
+  }, [show]);
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
@@ -42,7 +52,7 @@ export default function Deliveries() {
               )}
               <Choice
                 value={status} onChange={setStatus}
-                options={[{ value: 'open', label: tr('list.open') }, { value: 'closed', label: tr('list.closed') }]}
+                options={(Object.keys(shows) as Show[]).map((s) => ({ value: s, label: tr(shows[s]) }))}
               />
               {wide && drivers.data && (
                 <Choice<number | null>
@@ -51,7 +61,7 @@ export default function Deliveries() {
                 />
               )}
             </View>
-            <Field label={tr('list.search')} value={typed} onChangeText={setTyped} autoCorrect={false} returnKeyType="search" />
+            <Field bare label={tr('list.search')} accessibilityLabel={tr('list.search')} placeholder={tr('list.search')} value={typed} onChangeText={setTyped} autoCorrect={false} returnKeyType="search" />
             {!!q.error && q.rows.length > 0 && <Notice tone="bad" text={errorText(q.error)} />}
           </View>
           {wide && !board && q.rows.length > 0 && <DeliveryTableHead />}
@@ -60,7 +70,7 @@ export default function Deliveries() {
         ListEmptyComponent={
           board && q.rows.length ? <View style={{ paddingHorizontal: 20 }}><Board rows={q.rows} /></View> : <Blank
             loading={q.isPending} error={q.error} onRetry={q.refetch}
-            text={search ? tr('list.noMatch', { q: search }) : tr(status === 'open' ? 'list.emptyOpen' : 'list.emptyClosed')}
+            text={search ? tr('list.noMatch', { q: search }) : tr(status === 'closed' ? 'list.emptyClosed' : 'list.emptyOpen')}
           />
         }
         contentContainerStyle={{ paddingBottom: 24 }}
@@ -72,7 +82,7 @@ export default function Deliveries() {
 
 function Actions({ wide = false }: { wide?: boolean }) {
   const tr = useT();
-  const main = <Button key="new" icon="plus" label={tr('delivery.new')} style={wide ? undefined : { flex: 1 }} onPress={() => router.push('/delivery/new')} />;
+  const main = <Button key="new" kind="lane" icon="plus" label={tr('delivery.new')} style={wide ? undefined : { flex: 1 }} onPress={() => router.push('/delivery/new')} />;
   const list = <Button key="import" kind="plain" icon="file-upload-outline" label={tr('import.title')} style={wide ? undefined : { flex: 1 }} onPress={() => router.push('/delivery/import')} />;
   return <View style={{ flexDirection: 'row', gap: 10, padding: wide ? 0 : 14 }}>{wide ? [main, list] : [list, main]}</View>;
 }

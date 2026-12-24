@@ -2,17 +2,20 @@ import { router, useIsFocused } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
 import { Animated, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 
-import { useSession } from '@/lib/api';
+import { api, useSession } from '@/lib/api';
 import { startCall, useCall, useGroupCall } from '@/lib/calls';
 import { drop, markRead, open, react, say, typing, useMessages, useTyping, type Typist } from '@/lib/chat';
-import { clock, day, useT, when } from '@/lib/i18n';
+import { clock, day, useLang, useT, when } from '@/lib/i18n';
+import { useAI } from '@/lib/queries';
 import { pickMedia, type Source } from '@/lib/photo';
+import { reads } from '@/lib/region';
+import { play } from '@/lib/sounds';
 import { useColors } from '@/lib/theme';
 import { toast } from '@/lib/toasts';
 import type { ChatInfo, ChatMessage } from '@/lib/types';
 import { Media } from './Media';
 import { ReactionBar, ReactionChips, ReactionNames } from './Reactions';
-import { Avatar, Blank, Button, Icon, IconButton, Notice, Text, confirm, useFont } from './ui';
+import { Avatar, Blank, Button, Icon, IconButton, Notice, Text, confirm, useFont, errorText } from './ui';
 
 const stage = (m: ChatMessage, got: number, read: number) => (m.local === 'sending' ? 'sending' : m.id <= read ? 'read' : m.id <= got ? 'got' : 'sent');
 
@@ -87,6 +90,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
     const words = text.trim();
     if (!words) return;
     setText('');
+    play('sent');
     void say(key, words);
   };
 
@@ -225,6 +229,23 @@ const Bubble = memo(function Bubble({ m, newer, older, mine, got, read, ticks, n
       <Icon name="emoticon-happy-outline" size={19} tint={color.soft} />
     </Pressable>
   );
+  const lang = useLang((s) => s.lang);
+  // The app speaks two languages; a phone set to Spanish still gets Spanish here.
+  const other = lang === 'en' ? reads().slice(0, 2) || lang : lang;
+  const can = useAI().data?.translate && !mine && !!m.id && m.text.trim().length > 1;
+  const [words, setWords] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const translate = async () => {
+    if (words) return setWords(null);
+    setWorking(true);
+    try {
+      setWords((await api<{ text: string }>(`/api/messages/${m.id}/translate/`, { method: 'POST', body: { to: other } })).text);
+    } catch (e) {
+      toast(tr('chat.translate'), errorText(e));
+    } finally {
+      setWorking(false);
+    }
+  };
   const last = newer?.sender !== m.sender || new Date(newer.created_at).toDateString() !== new Date(m.created_at).toDateString();
   return (
     <View style={{ gap: 4 }}>
@@ -252,7 +273,9 @@ const Bubble = memo(function Bubble({ m, newer, older, mine, got, read, ticks, n
         {first && !mine && names && <Text size="small" weight={700} tint={color.main} style={{ paddingHorizontal: m.media ? 8 : 0 }}>{m.sender_name}</Text>}
         {!!m.media && <Media m={m} tint={mine ? color.onBubble : color.text} onHold={hold} />}
         {!!m.text && <Text tint={mine ? color.onBubble : color.text} selectable={Platform.OS === 'web'} style={{ paddingHorizontal: m.media ? 8 : 0, maxWidth: m.media ? 250 : undefined }}>{m.text}</Text>}
+        {!!words && <Text weight={600} style={{ paddingHorizontal: m.media ? 8 : 0, paddingTop: 6, marginTop: 6, borderTopWidth: 1, borderColor: color.line }}>{words}</Text>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', paddingHorizontal: m.media ? 8 : 0 }}>
+          {can && <Pressable accessibilityRole="button" disabled={working} hitSlop={12} onPress={() => void translate()}><Text weight={700} tint={color.soft} style={{ fontSize: 12, lineHeight: 16, marginRight: 8, opacity: working ? 0.5 : 1 }}>{tr(words ? 'chat.translated' : 'chat.translate')}</Text></Pressable>}
           <Text tint={mine ? color.onBubble : color.soft} style={{ fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{clock(m.created_at)}</Text>
           {mine && ticks && <Ticks m={m} got={got} read={read} tint={color.onBubble} bright={color.dark ? '#9DCBFF' : '#1F57D6'} />}
         </View>

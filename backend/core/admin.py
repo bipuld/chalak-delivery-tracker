@@ -99,7 +99,7 @@ def dashboard(request, context):
                 {"title": "Open deliveries", "value": rows["open"], "link": link + "?open=yes"},
                 {"title": "Delivered today", "value": rows["delivered"], "link": link + "?status__exact=delivered"},
                 {"title": "Failed today", "value": rows["failed"], "link": link + "?status__exact=failed"},
-                {"title": "Cash collected today", "value": f"Rs {rows['cash'] or 0:,.0f}", "link": link},
+                {"title": "Cash collected today", "value": f"{rows['cash'] or 0:,.0f}", "link": link},
                 {"title": "Companies", "value": Company.objects.count(), "link": reverse("admin:core_company_changelist")},
             ],
             "days": days,

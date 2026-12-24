@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api';
 import { digits, t, useLang, useT, type Key } from '@/lib/i18n';
 import { API_URL } from '@/lib/config';
 import { usePerson } from '@/lib/queries';
+import { useRegion } from '@/lib/region';
 import { tileOf, useColors, type Colors } from '@/lib/theme';
 import type { Status, VehicleKind } from '@/lib/types';
 
@@ -40,8 +41,9 @@ export function Icon({ name, size = 22, tint }: { name: IconName; size?: number;
 }
 
 export function Button({
-  label, onPress, kind = 'main', icon, busy = false, disabled = false, style,
+  label, onPress, kind = 'main', icon, busy = false, disabled = false, style, accessibilityLabel, selected, light = false,
 }: {
+  accessibilityLabel?: string; selected?: boolean; light?: boolean;
   label: string; onPress: () => void; kind?: 'main' | 'lane' | 'plain' | 'danger';
   icon?: IconName; busy?: boolean; disabled?: boolean; style?: ViewStyle;
 }) {
@@ -52,10 +54,11 @@ export function Button({
     plain: { back: color.press, front: color.text },
     danger: { back: color.redPale, front: color.red },
   }[kind];
+  if (light) look.front = '#FFFFFF';
   const off = busy || disabled;
   return (
     <Pressable
-      onPress={onPress} disabled={off} accessibilityRole="button" accessibilityState={{ disabled: off, busy }}
+      onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: off, busy, selected }}
       style={({ pressed }) => [
         {
           minHeight: 54, borderRadius: 27, backgroundColor: look.back, paddingHorizontal: 22, paddingVertical: 9,
@@ -66,7 +69,7 @@ export function Button({
       ]}
     >
       {busy ? <ActivityIndicator color={look.front} /> : icon && <Icon name={icon} tint={look.front} />}
-      <Text weight={700} tint={look.front} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Text>
+      {!!label && <Text weight={700} tint={look.front} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Text>}
     </Pressable>
   );
 }
@@ -115,32 +118,38 @@ export function Avatar({ id, name, size = 44, on }: { id?: number | null; name: 
   );
 }
 
-export function Field({ label, bare, hint, error, style, ...rest }: TextInputProps & { label: string; bare?: boolean; hint?: string; error?: string }) {
+/**
+ * The box is drawn around the input, not by it: browser extensions and password managers rewrite the
+ * looks of an input, and the field has to stay a field.
+ */
+export function Field({ label, bare, hint, error, end, style, ...rest }: TextInputProps & { label: string; bare?: boolean; hint?: string; error?: string; end?: ReactNode }) {
   const color = useColors();
   const font = useFont();
   const [focused, setFocused] = useState(false);
+  const tall = rest.multiline ? 90 : 50;
   return (
     <View style={{ gap: 5 }}>
       {!bare && <Text size="small" weight={600}>{label}</Text>}
-      <TextInput
-        accessibilityLabel={label} placeholderTextColor={color.soft} keyboardAppearance={color.dark ? 'dark' : 'light'} {...rest}
-        onFocus={(e) => {
-          setFocused(true);
-          rest.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          rest.onBlur?.(e);
-        }}
-        style={[
-          {
-            minHeight: 54, borderWidth: 2, borderRadius: 18, backgroundColor: color.card, paddingHorizontal: 17, color: color.text,
-            borderColor: error ? color.red : focused ? color.main : color.line, fontFamily: font(400), fontSize: 17,
-          },
-          rest.multiline && { minHeight: 90, paddingTop: 13, textAlignVertical: 'top' as const },
-          { outlineWidth: 0 }, style,
-        ]}
-      />
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: tall + 4, borderWidth: 2, borderRadius: 18, overflow: 'hidden', backgroundColor: color.card, borderColor: error ? color.red : focused ? color.main : color.line }}>
+        <TextInput
+          accessibilityLabel={label} placeholderTextColor={color.soft} keyboardAppearance={color.dark ? 'dark' : 'light'} {...rest}
+          {...(Platform.OS === 'web' ? ({ dataSet: { field: rest.multiline ? 'many' : 'one' } } as object) : null)}
+          onFocus={(e) => {
+            setFocused(true);
+            rest.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            rest.onBlur?.(e);
+          }}
+          style={[
+            { flex: 1, minWidth: 0, minHeight: tall, alignSelf: 'stretch', paddingHorizontal: 17, color: color.text, fontFamily: font(400), fontSize: 17 },
+            rest.multiline && { paddingTop: 13, textAlignVertical: 'top' as const },
+            { outlineWidth: 0 }, style,
+          ]}
+        />
+        {end}
+      </View>
       {(error || hint) && <Text size="small" tint={error ? color.red : color.soft}>{error || hint}</Text>}
     </View>
   );
@@ -150,12 +159,10 @@ export function PasswordField(props: TextInputProps & { label: string; hint?: st
   const tr = useT();
   const [shown, setShown] = useState(false);
   return (
-    <View>
-      <Field {...props} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false} style={{ paddingRight: 52 }} />
-      <View style={{ position: 'absolute', right: 3, top: 27 }}>
-        <IconButton icon={shown ? 'eye-off-outline' : 'eye-outline'} label={tr(shown ? 'login.hide' : 'login.show')} onPress={() => setShown(!shown)} />
-      </View>
-    </View>
+    <Field
+      {...props} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false}
+      end={<IconButton icon={shown ? 'eye-off-outline' : 'eye-outline'} label={tr(shown ? 'login.hide' : 'login.show')} onPress={() => setShown(!shown)} />}
+    />
   );
 }
 
@@ -240,8 +247,15 @@ export function StatusTag({ status }: { status: Status }) {
 export const vehicleIcon: Record<VehicleKind, IconName> = {
   bike: 'motorbike', scooter: 'moped', cycle: 'bicycle', car: 'car-side', auto: 'rickshaw', van: 'van-utility', pickup: 'car-pickup', truck: 'truck',
 };
-/** Drawn like the plate on the vehicle: red for private cars and two-wheelers, black for goods vehicles. */
+/** Drawn like the plate on the vehicle. In Nepal red for private cars and two-wheelers, black for goods vehicles. */
 export function Plate({ plate, kind }: { plate: string; kind?: VehicleKind }) {
+  const us = useRegion().code === 'US';
+  if (us)
+    return (
+      <View style={{ borderRadius: 6, borderWidth: 1.5, borderColor: '#1F3A6E', paddingHorizontal: 8, alignSelf: 'flex-start', backgroundColor: '#F8FAFD' }}>
+        <Text size="small" weight={800} tint="#1F3A6E" style={{ letterSpacing: 1 }}>{plate}</Text>
+      </View>
+    );
   const two = kind === 'bike' || kind === 'scooter' || kind === 'car' || kind === 'cycle';
   return (
     <View style={{ borderRadius: 5, borderWidth: 1.5, borderColor: '#FFFFFF', paddingHorizontal: 7, alignSelf: 'flex-start', outlineWidth: 1, outlineColor: '#111111', outlineStyle: 'solid', backgroundColor: two ? '#B3202A' : '#111111' }}>

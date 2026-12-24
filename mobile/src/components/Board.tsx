@@ -17,10 +17,10 @@ export function Board({ rows, short = false }: { rows: Delivery[]; short?: boole
       {LANES.map((status) => {
         const lane = rows.filter((d) => d.status === status);
         return (
-          <View key={status} style={{ flex: 1, backgroundColor: color.press, borderRadius: 18, overflow: 'hidden', maxHeight: short ? 420 : undefined }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, borderTopWidth: 5, borderColor: status === 'pending' ? color.edge : status === 'assigned' ? color.blue : color.lane }}>
-              <Text weight={700}>{tr(`status.${status}`)}</Text>
-              <Text weight={700} tint={color.soft}>{digits(String(lane.length))}</Text>
+          <View key={status} style={{ flex: 1, backgroundColor: color.press, borderRadius: 30, overflow: 'hidden', maxHeight: short ? 420 : undefined }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, paddingBottom: 12 }}>
+              <Text size="big" weight={700}>{tr(`status.${status}`)}</Text>
+              <View style={{ minWidth: 34, height: 34, borderRadius: 17, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: status === 'pending' ? color.butter : status === 'assigned' ? color.sky : color.lane }}><Text weight={800} tint={status === 'on_the_way' ? color.onLane : color.onTile}>{digits(String(lane.length))}</Text></View>
             </View>
             <ScrollView contentContainerStyle={{ gap: 10, padding: 12, paddingTop: 0 }}>{lane.map((d) => <Card key={d.id} d={d} />)}</ScrollView>
           </View>
@@ -36,7 +36,7 @@ function Card({ d }: { d: Delivery }) {
   return (
     <Pressable
       accessibilityRole="button" onPress={() => router.push({ pathname: '/delivery/[id]', params: { id: String(d.id) } })}
-      style={(s) => [styles.card, { padding: 14, gap: 5, borderColor: (s as { hovered?: boolean }).hovered ? color.main : color.line, opacity: s.pressed ? 0.7 : 1 }]}
+      style={(s) => [styles.card, { padding: 16, gap: 5, borderWidth: 1, borderRadius: 24, borderColor: (s as { hovered?: boolean }).hovered ? color.main : color.card, opacity: s.pressed ? 0.7 : 1 }]}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
         <Text size="small" tint={color.soft}>#{digits(String(d.id))}</Text>

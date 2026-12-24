@@ -6,44 +6,61 @@
 <title>Track your delivery</title>
 <link rel="stylesheet" href="{% static 'core/map/map.css' %}">
 <style>
-  :root { color-scheme:light dark; --ink:#14171a; --soft:#5c646c; --line:#e1e4e7; --paper:#f2f3f5; --gold:#ff7a2f; --card:#fff; --sign:#14171a; }
+  :root { color-scheme:light dark; --ink:#14171a; --soft:#5c646c; --line:#e1e4e7; --paper:#f2f3f5; --gold:#ff6a1f; --card:#fff; --sign:#14171a; }
   @media (prefers-color-scheme:dark) { :root { --ink:#f3f5f6; --soft:#a0a8b0; --line:#2b3035; --paper:#0b0d0f; --card:#16191c; --sign:#1d2226; } }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--paper); color:var(--ink); font:17px/1.5 Mukta, "Noto Sans Devanagari", system-ui, sans-serif; }
-  main { max-width:560px; margin:0 auto; padding:24px 20px 48px; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:17px/1.5 Onest, Mukta, "Noto Sans Devanagari", system-ui, sans-serif; }
+  #map { position:fixed; inset:0; overflow:hidden; background:var(--line); }
+  #hero { position:relative; height:300px; background:#14171a; overflow:hidden; }
+  #hero::before { content:""; position:absolute; width:340px; height:340px; border-radius:50%; right:max(-90px, calc(50% - 330px)); top:40px; background:#ff6a1f; }
+  #hero img { position:absolute; width:320px; right:max(-6px, calc(50% - 280px)); top:58px; }
+  main { position:relative; background:var(--paper); border-radius:32px 32px 0 0; padding:22px 20px 32px; margin-top:-34px; box-shadow:0 -8px 30px rgba(0,0,0,.16); }
+  main > * { max-width:560px; margin-left:auto; margin-right:auto; }
+  body.live main { margin-top:calc(100svh - 330px); min-height:330px; }
+  @media (min-width:900px) {
+    main, body.live main { position:absolute; left:24px; top:24px; width:430px; margin:0; min-height:0; border-radius:32px; }
+    #hero { height:100vh; }
+    #hero::before { width:760px; height:760px; right:-120px; top:calc(50vh - 340px); }
+    #hero img { width:720px; right:20px; top:calc(50vh - 260px); }
+  }
   header { display:flex; justify-content:space-between; gap:16px; align-items:center; color:var(--soft); }
   button { font:inherit; color:var(--ink); border:0; background:var(--card); border-radius:22px; padding:6px 16px; min-height:44px; cursor:pointer; }
-  h1 { font-size:32px; line-height:1.2; margin:28px 0 6px; text-wrap:balance; }
-  #detail { margin:0 0 24px; color:var(--soft); }
-  #map { position:relative; overflow:hidden; height:min(52vh,420px); border-radius:26px; background:var(--line); }
-  ol { list-style:none; margin:28px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  li { border-top:5px solid var(--line); padding-top:8px; color:var(--soft); font-size:15px; }
+  .top { display:flex; align-items:center; gap:14px; margin-top:12px; }
+  h1 { flex:1; font-size:27px; line-height:1.2; margin:0; letter-spacing:-.5px; text-wrap:balance; }
+  #eta { background:#14171a; color:#fff; border-radius:24px; padding:9px 16px; text-align:center; line-height:1.1; font-weight:800; font-size:27px; }
+  #eta small { display:block; font-size:14px; font-weight:600; color:#b4bbc2; }
+  #detail { margin:8px auto 20px; color:var(--soft); }
+  ol { list-style:none; margin:20px auto 0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  li { border-top:5px solid var(--line); border-radius:3px; padding-top:8px; color:var(--soft); font-size:15px; }
   li.done { border-color:var(--ink); color:var(--ink); }
   li.now { border-color:var(--gold); color:var(--ink); font-weight:600; }
-  #who { display:flex; align-items:center; gap:14px; margin:0 0 20px; }
+  #who { display:flex; align-items:center; gap:14px; margin:0 auto 16px; padding:14px 4px 14px 16px; border-radius:28px; background:var(--card); overflow:hidden; }
+  #who div { flex:1; }
+  #who .car { width:118px; height:auto; border-radius:0; margin:-12px 0; }
   #who img { width:58px; height:58px; border-radius:50%; object-fit:cover; }
   #who b { display:block; }
   #who span { color:var(--soft); }
-  form { margin:24px 0; padding:20px; background:var(--card); border-radius:26px; }
+  form { margin:20px auto; padding:20px; background:var(--card); border-radius:26px; }
   h2 { font-size:20px; margin:0 0 8px; }
   #stars { display:flex; gap:4px; margin-bottom:12px; }
   #stars button { border:0; padding:0; width:48px; height:48px; font-size:36px; line-height:1; color:#aeb7be; }
   #stars button.on { color:#c07f00; }
   label span { display:block; font-size:15px; font-weight:600; }
   textarea { width:100%; font:inherit; padding:10px 12px; border:1px solid #8b949c; border-radius:16px; background:var(--card); color:inherit; margin:4px 0 14px; }
-  .main { background:#ff7a2f; color:#1b0e05; border:0; width:100%; min-height:54px; border-radius:27px; font-weight:600; }
+  .main { background:#ff6a1f; color:#1b0e05; border:0; width:100%; min-height:54px; border-radius:27px; font-weight:600; }
   .main:disabled { opacity:.5; }
   #call { display:flex; align-items:center; justify-content:center; min-height:50px; margin-top:20px; border-radius:26px; color:var(--ink); background:var(--card); font-weight:600; text-decoration:none; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
+<div id="map" hidden></div>
+<div id="hero"><img alt=""></div>
 <main>
   <header><span id="company"></span><button id="lang" type="button"></button></header>
-  <h1 id="title" aria-live="polite"></h1>
+  <div class="top"><h1 id="title" aria-live="polite"></h1><div id="eta" hidden></div></div>
   <p id="detail"></p>
-  <div id="who" hidden><img alt=""><div><b></b><span></span></div></div>
-  <div id="map" hidden></div>
+  <div id="who" hidden><img class="face" alt=""><div><b></b><span></span></div><img class="car" alt=""></div>
   <form id="rate" hidden>
     <h2></h2>
     <div id="stars" role="radiogroup"></div>
@@ -54,46 +71,64 @@
   <a id="call" hidden></a>
   <ol id="steps"><li></li><li></li><li></li></ol>
 </main>
-{{ token|json_script:"token" }}{{ map|json_script:"map-look" }}
+{% static 'core/vehicles/van.webp' as van %}{{ van|json_script:"van" }}{{ token|json_script:"token" }}{{ map|json_script:"map-look" }}
 <script src="{% static 'core/map/map.js' %}"></script>
 <script>
 const read = id => JSON.parse(document.getElementById(id).textContent);
 const token = read("token"), $ = id => document.getElementById(id);
 const T = {
-  en: { other:"नेपाली", kinds:{ bike:"Motorbike", scooter:"Scooter", cycle:"Bicycle", car:"Car", auto:"Auto rickshaw", van:"Van", pickup:"Pickup", truck:"Truck" }, map:{ in:"Zoom in", out:"Zoom out", fit:"Show the driver and you", nepal:"All of Nepal", deep:"3D", none:"This device cannot show the map." }, steps:["Preparing","On the way","Delivered"],
+  en: { other:"नेपाली", kinds:{ bike:"Motorbike", scooter:"Scooter", cycle:"Bicycle", car:"Car", auto:"Auto rickshaw", van:"Van", pickup:"Pickup", truck:"Truck" }, map:{ in:"Zoom in", out:"Zoom out", fit:"Show the driver and you", nepal:"Whole country", deep:"3D", none:"This device cannot show the map." }, steps:["Preparing","On the way","Delivered"],
     pending:["We have your delivery","We will send it out with a driver soon."],
     assigned:["Your delivery is ready to go","A driver has it on today's list."],
     on_the_way:["Your delivery is on the way","{driver} is bringing it to you."],
     delivered:["Delivered","Delivered on {time}."],
     failed:["We could not deliver this time","{company} will contact you about the next step."],
     cancelled:["This delivery was cancelled","Contact {company} if you did not expect this."],
-    day:"Planned for {day}.", rate:"How did it go?", star:"{n} of 5 stars", comment:"Comment, if you like", send:"Send", thanks:"Thank you for your stars.", call:"Call {company}", pay:"Please have {amount} ready.", paid:"You paid {amount}. If that is not right, tell {company}.", eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
-  ne: { other:"English", kinds:{ bike:"मोटरसाइकल", scooter:"स्कुटर", cycle:"साइकल", car:"कार", auto:"अटो रिक्सा", van:"भ्यान", pickup:"पिकअप", truck:"ट्रक" }, map:{ in:"ठूलो", out:"सानो", fit:"चालक र तपाईं", nepal:"पूरै नेपाल", deep:"3D", none:"यो यन्त्रमा नक्सा देखिँदैन।" }, steps:["तयारी हुँदै","बाटोमा","डेलिभरी भयो"],
+    day:"Planned for {day}.", rate:"How did it go?", star:"{n} of 5 stars", comment:"Comment, if you like", send:"Send", thanks:"Thank you for your stars.", call:"Call {company}", pay:"Please have {amount} ready.", paid:"You paid {amount}. If that is not right, tell {company}.", min:"min", eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
+  es: { other:"English", kinds:{ bike:"Motocicleta", scooter:"Escúter", cycle:"Bicicleta", car:"Auto", auto:"Mototaxi", van:"Furgoneta", pickup:"Camioneta", truck:"Camión" }, map:{ in:"Acercar", out:"Alejar", fit:"Ver al conductor y a usted", nepal:"Todo el país", deep:"3D", none:"Este dispositivo no puede mostrar el mapa." }, steps:["Preparando","En camino","Entregado"],
+    pending:["Tenemos su entrega","Pronto la enviaremos con un conductor."],
+    assigned:["Su entrega está lista para salir","Un conductor la tiene en su lista de hoy."],
+    on_the_way:["Su entrega está en camino","{driver} se la lleva."],
+    delivered:["Entregado","Entregado el {time}."],
+    failed:["Esta vez no pudimos entregar","{company} se comunicará con usted sobre el siguiente paso."],
+    cancelled:["Esta entrega fue cancelada","Comuníquese con {company} si no lo esperaba."],
+    day:"Programada para el {day}.", rate:"¿Cómo le fue?", star:"{n} de 5 estrellas", comment:"Comentario, si gusta", send:"Enviar", thanks:"Gracias por sus estrellas.", call:"Llamar a {company}", pay:"Tenga {amount} a la mano, por favor.", paid:"Usted pagó {amount}. Si no es correcto, avise a {company}.", min:"min", eta:"Llegará en unos {n} min.", seen:"Posición de las {time}.", offline:"Sin conexión. La página se actualizará cuando vuelva." },
+  ne: { other:"English", kinds:{ bike:"मोटरसाइकल", scooter:"स्कुटर", cycle:"साइकल", car:"कार", auto:"अटो रिक्सा", van:"भ्यान", pickup:"पिकअप", truck:"ट्रक" }, map:{ in:"ठूलो", out:"सानो", fit:"चालक र तपाईं", nepal:"पूरै देश", deep:"3D", none:"यो यन्त्रमा नक्सा देखिँदैन।" }, steps:["तयारी हुँदै","बाटोमा","डेलिभरी भयो"],
     pending:["तपाईंको डेलिभरी दर्ता भयो","चाँडै चालकमार्फत पठाउनेछौं।"],
     assigned:["तपाईंको डेलिभरी पठाउन तयार छ","चालकको आजको सूचीमा छ।"],
     on_the_way:["तपाईंको डेलिभरी बाटोमा छ","{driver} ले ल्याउँदै हुनुहुन्छ।"],
     delivered:["डेलिभरी भयो","{time} मा डेलिभरी भयो।"],
     failed:["यस पटक डेलिभरी हुन सकेन","{company} ले तपाईंलाई सम्पर्क गर्नेछ।"],
     cancelled:["यो डेलिभरी रद्द भयो","थाहा नभएको भए {company} लाई सम्पर्क गर्नुहोस्।"],
-    day:"{day} का लागि।", rate:"सेवा कस्तो लाग्यो?", star:"५ मध्ये {n} तारा", comment:"चाहनुभए प्रतिक्रिया लेख्नुहोस्", send:"पठाउनुहोस्", thanks:"ताराका लागि धन्यवाद।", call:"{company} लाई फोन", pay:"कृपया {amount} तयार राख्नुहोस्।", paid:"तपाईंले {amount} तिर्नुभयो। नमिलेको भए {company} लाई भन्नुहोस्।", eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
+    day:"{day} का लागि।", rate:"सेवा कस्तो लाग्यो?", star:"५ मध्ये {n} तारा", comment:"चाहनुभए प्रतिक्रिया लेख्नुहोस्", send:"पठाउनुहोस्", thanks:"ताराका लागि धन्यवाद।", call:"{company} लाई फोन", pay:"कृपया {amount} तयार राख्नुहोस्।", paid:"तपाईंले {amount} तिर्नुभयो। नमिलेको भए {company} लाई भन्नुहोस्।", min:"मिनेट", eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
 };
-let lang = navigator.language.startsWith("ne") ? "ne" : "en", state, offline = false, map;
+let lang = navigator.language.startsWith("ne") ? "ne" : navigator.language.startsWith("es") ? "es" : "en", state, offline = false, map;
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
-const rs = n => (lang === "ne" ? "रु " : "Rs ") + new Intl.NumberFormat(lang === "ne" ? "ne-NP" : "en-IN").format(+n);
-const when = iso => iso ? new Intl.DateTimeFormat(lang === "ne" ? "ne-NP" : "en-GB", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kathmandu" }).format(new Date(iso)) : "";
+const home = () => state.country === "NP";
+const place = () => (lang === "ne" ? "ne-NP" : lang === "es" ? "es" : state.country === "US" ? "en-US" : "en-GB");
+const picture = kind => read("van").replace("van", /^(bike|scooter|cycle|car|auto|van|pickup|truck)$/.test(kind) ? kind : "van");
+const rs = n => {
+  const [whole, cents] = Number(n).toFixed(2).split("."), many = whole.length > 3 && state.money.lakh;
+  const text = many ? whole.slice(0, -3).replace(/\B(?=(\d{2})+$)/g, ",") + "," + whole.slice(-3) : whole.replace(/\B(?=(\d{3})+$)/g, ",");
+  const all = (lang === "ne" ? "रु " : state.money.sign) + text + (cents === "00" ? "" : "." + cents);
+  return lang === "ne" ? all.replace(/\d/g, d => "०१२३४५६७८९"[d]) : all;
+};
+const when = iso => iso ? new Intl.DateTimeFormat(place(), { dateStyle:"medium", timeStyle:"short", timeZone:state.time_zone }).format(new Date(iso)) : "";
 
 function draw() {
   const t = T[lang];
   document.documentElement.lang = lang;
-  $("lang").textContent = t.other;
   if (!state) { $("detail").textContent = offline ? t.offline : ""; return; }
+  $("lang").textContent = lang !== "en" ? "English" : home() ? "नेपाली" : "Español";
   const [title, detail] = t[state.status];
   $("company").textContent = `${state.company}  #${state.number}`;
   $("title").textContent = title;
   let line = fill(detail, { driver: state.driver, company: state.company, time: when(state.closed_at) });
-  if (state.scheduled_for && ["pending","assigned"].includes(state.status)) line += " " + fill(t.day, { day: new Intl.DateTimeFormat(lang === "ne" ? "ne-NP" : "en-GB", { dateStyle:"full" }).format(new Date(state.scheduled_for + "T12:00:00")) });
-  if (state.eta_minutes) line += " " + fill(t.eta, { n: state.eta_minutes });
-  if (state.position) line += " " + fill(t.seen, { time: when(state.position.at) });
+  if (state.scheduled_for && ["pending","assigned"].includes(state.status)) line += " " + fill(t.day, { day: new Intl.DateTimeFormat(place(), { dateStyle:"full" }).format(new Date(state.scheduled_for + "T12:00:00")) });
+  $("eta").hidden = !state.eta_minutes;
+  $("eta").replaceChildren(String(state.eta_minutes || ""), Object.assign(document.createElement("small"), { textContent: t.min }));
+  $("eta").setAttribute("aria-label", fill(t.eta, { n: state.eta_minutes }));
+  if (state.position) line += " " + fill(t.seen, { time: new Intl.DateTimeFormat(place(), { timeStyle:"short", timeZone:state.time_zone }).format(new Date(state.position.at)) });
   if (state.to_pay) line += " " + fill(t.pay, { amount: rs(state.to_pay) });
   if (state.paid) line += " " + fill(t.paid, { amount: rs(state.paid), company: state.company });
   $("detail").textContent = offline ? t.offline : line;
@@ -134,16 +169,21 @@ const night = matchMedia("(prefers-color-scheme: dark)");
 function drawMap() {
   const p = state.position, v = state.vehicle, t = T[lang];
   $("who").hidden = !state.driver;
-  $("who").querySelector("img").hidden = !state.driver_photo;
-  if (state.driver_photo) $("who").querySelector("img").src = state.driver_photo;
+  $("who").querySelector(".car").src = $("hero").querySelector("img").src = picture(v ? v.kind : "van");
+  $("who").querySelector(".car").hidden = !p;
+  $("who").querySelector(".face").hidden = !state.driver_photo;
+  if (state.driver_photo) $("who").querySelector(".face").src = state.driver_photo;
   $("who").querySelector("b").textContent = state.driver || "";
   $("who").querySelector("span").textContent = v ? `${t.kinds[v.kind] || ""}, ${v.plate}` : "";
   $("map").hidden = !p;
+  $("hero").hidden = !!p;
+  document.body.classList.toggle("live", !!p);
   if (!p) return;
   map ??= chalakMap($("map"), { ...read("map-look"), send() {} });
   const markers = [{ id: "car", lat: p.lat, lng: p.lng, look: "driver", kind: v ? v.kind : "van", moving: Date.now() - Date.parse(p.at) < 90000 }];
   if (state.destination) markers.push({ id: "home", lat: state.destination[0], lng: state.destination[1], look: "delivery" });
-  map({ markers, fitKey: "1", follow: true, dark: night.matches, controls: true, text: t.map });
+  const wide = innerWidth >= 900;
+  map({ markers, home: state.home, path: state.path || undefined, room: wide ? { left: 460 } : { bottom: 330 }, fitKey: "1", follow: true, dark: night.matches, controls: true, text: t.map });
 }
 night.onchange = () => state && draw();
 async function refresh() {
@@ -154,7 +194,7 @@ async function refresh() {
   draw();
   if (!state || !["delivered","cancelled"].includes(state.status)) setTimeout(refresh, 10000);
 }
-$("lang").onclick = () => { lang = lang === "en" ? "ne" : "en"; draw(); };
+$("lang").onclick = () => { lang = lang !== "en" ? "en" : home() ? "ne" : "es"; draw(); };
 refresh();
 </script>
 </body>
