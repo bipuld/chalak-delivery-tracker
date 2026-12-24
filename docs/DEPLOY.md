@@ -115,6 +115,12 @@ For many emails, use your own domain with SPF and DKIM; Gmail limits what one ac
 
 **Without an Expo account:** on GitHub, open **Actions > Android test app > Run workflow** and type the address of your server. The finished APK knows it. If you leave it empty, the app asks for the address on the sign-in screen.
 
+The finished app is also published under **Releases**. Everyone can download the newest one without signing in, and apps that are installed show **New version ready** within an hour of being opened:
+
+`https://github.com/bipuld/chalak-delivery-tracker/releases/latest/download/chalak.apk`
+
+`APP_RELEASES` on the server names the repository; empty turns this off. It works only while the repository is public. These builds are signed with a test key that everyone knows, so use a store or your own key for real customers.
+
 **With an Expo account**, for push notifications and the stores. The app needs the address when it is built:
 
 ```bash

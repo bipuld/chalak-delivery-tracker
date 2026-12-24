@@ -166,6 +166,7 @@ The backend reads environment variables. Docker Compose reads them from `.env` i
 | `PUBLIC_URL` | Render's address | This server's address, for the pictures in emails |
 | `DEFAULT_COUNTRY` | `NP` | Country of a company that does not say |
 | `ROUTES_URL` | none; the public demo with `DEBUG=1` | An [OSRM](https://project-osrm.org) server, for roads on the map and in arrival times |
+| `APP_RELEASES` | this repository | GitHub repository with the Android app. Empty: no news about versions |
 | `ORDERS_RATE`, `CODE_RATE` | `300/minute`, `15/hour` | Orders for each key, and codes asked from one address |
 | `SPARROW_SMS_TOKEN`, `SPARROW_SMS_FROM` | none | Optional: reset codes by SMS in Nepal |
 | `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM` | none | Optional: reset codes by SMS in other countries |

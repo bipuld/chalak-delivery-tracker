@@ -11,7 +11,7 @@ on:
   push:
     tags: ["android-test-*"]
 permissions:
-  contents: read
+  contents: write  # to publish the finished app
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -22,6 +22,7 @@ jobs:
     env:
       CHALAK_TEST_BUILD: "1"
       EXPO_PUBLIC_API_URL: ${{ inputs.server }}
+      EXPO_PUBLIC_BUILD: ${{ github.run_number }}
     steps:
       - name: Check the server address
         if: ${{ inputs.server != '' }}
@@ -51,3 +52,14 @@ jobs:
           name: chalak-test-apk
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
+      # Installed apps ask their server for the newest release and offer it. A build
+      # without a server address is only for trying out, so it is not published.
+      - name: Publish as the newest version
+        if: ${{ inputs.server != '' && github.ref == 'refs/heads/main' }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk chalak.apk
+          gh release create "app-$EXPO_PUBLIC_BUILD" chalak.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Chalak for Android, version $EXPO_PUBLIC_BUILD" --notes "Download chalak.apk on an Android phone and tap Install. Works with $EXPO_PUBLIC_API_URL"

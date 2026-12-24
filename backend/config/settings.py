@@ -242,6 +242,8 @@ ROUTES_URL = os.environ.get("ROUTES_URL", "https://router.project-osrm.org" if D
 MAP_STYLE = os.environ.get("MAP_STYLE", "https://tiles.openfreemap.org/styles/liberty")
 MAP_STYLE_DARK = os.environ.get("MAP_STYLE_DARK", "https://tiles.openfreemap.org/styles/dark")
 # Search for streets and shops. Free for modest use: run your own Photon for a busy service, or leave empty.
+# Where the Android app is published, as owner/repository on GitHub. Empty: the app never mentions new versions.
+APP_RELEASES = os.environ.get("APP_RELEASES", "bipuld/chalak-delivery-tracker")
 PLACES_URL = os.environ.get("PLACES_URL", "https://photon.komoot.io/api/")
 # Used only when the vector map cannot be reached.
 MAP_TILE_URL = os.environ.get("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")

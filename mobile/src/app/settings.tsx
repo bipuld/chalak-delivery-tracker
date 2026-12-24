@@ -17,6 +17,7 @@ import { setStay, useStay } from '@/lib/stay';
 import { useDuty } from '@/lib/tracking';
 import type { Lang, User } from '@/lib/types';
 import { setMode, useColors, useMode, type Mode } from '@/lib/theme';
+import { BUILD, canUpdate, checkUpdate, getUpdate, useUpdate } from '@/lib/update';
 import { askBrowser, canAskBrowser } from '@/lib/toasts';
 
 export default function Settings() {
@@ -73,12 +74,28 @@ export default function Settings() {
       {user.role === 'dispatcher' && <Button kind="plain" icon="connection" label={tr('connect.title')} onPress={() => router.push('/connect')} />}
       <Authenticator />
       <ChangePassword />
+      {canUpdate && <Version />}
       <Text size="small" tint={color.soft} onPress={() => void Linking.openURL('https://www.met.no/en')} accessibilityRole="link">{tr('settings.weather')}</Text>
       <Button
         kind="danger" label={tr('settings.signOut')} busy={busy}
         onPress={() => (duty ? confirm(tr('settings.signOutDuty'), 'settings.signOut', leave) : leave())}
       />
     </ScrollView>
+  );
+}
+
+/** Which version this is, and whether there is a newer one. */
+function Version() {
+  const tr = useT();
+  const save = useSave();
+  const found = useUpdate((s) => s.found);
+  const [checked, setChecked] = useState(false);
+  return (
+    <Section title={tr('update.version', { n: String(BUILD) })}>
+      {checked && !found && <Notice text={tr('update.none')} />}
+      {!!save.error && <Notice tone="bad" text={errorText(save.error)} />}
+      {found ? <Button kind="lane" icon="download" label={tr('update.go')} onPress={getUpdate} /> : <Button kind="plain" icon="update" label={tr('update.check')} busy={save.busy} onPress={() => void save.run(async () => { await checkUpdate(true); setChecked(true); })} />}
+    </Section>
   );
 }
 

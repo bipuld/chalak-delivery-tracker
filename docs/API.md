@@ -43,6 +43,7 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 | `POST, PUT /api/me/email/` | staff | A code to a new address (needs the password), and the code back |
 | `POST /api/auth/login/` | anyone | Sign in with phone or email |
 | `POST /api/auth/refresh/`, `logout/` | anyone with a refresh token | New tokens, or end the session |
+| `GET /api/app/` | anyone | Newest Android app: its build number and address |
 | `GET /api/auth/options/` | anyone | Whether reset codes come by SMS or email |
 | `POST /api/auth/forgot/` | anyone | Ask for a reset code. Never says whether the number has an account |
 | `POST /api/auth/reset/` | anyone | New password, with a code |

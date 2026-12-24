@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CallLayer } from '@/components/CallLayer';
 import { LockScreen } from '@/components/LockScreen';
 import { Toasts } from '@/components/Toasts';
+import { UpdateCard } from '@/components/UpdateCard';
 import { IconButton, useFont } from '@/components/ui';
 import { loadSession, useSession } from '@/lib/api';
 import { answerFrom, declineFrom } from '@/lib/calls';
@@ -32,6 +33,7 @@ import { cache, forgetData, persister } from '@/lib/queries';
 import { countWaiting, flush } from '@/lib/sync';
 import { resumeDuty, stopUpdates } from '@/lib/tracking';
 import { loadMode, useColors } from '@/lib/theme';
+import { watchUpdates } from '@/lib/update';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -68,6 +70,7 @@ export default function Root() {
       [data-field=one]{height:auto!important;min-height:50px!important}[data-field=many]{min-height:90px!important}
       [data-field]:-webkit-autofill,[data-field]:-webkit-autofill:focus{-webkit-text-fill-color:${color.text}!important;box-shadow:0 0 0 200px ${color.card} inset!important;caret-color:${color.text}}`;
   }, [color]);
+  useEffect(() => (loaded ? watchUpdates() : undefined), [loaded]);
   useEffect(() => {
     if (loaded) void SplashScreen.hideAsync();
   }, [loaded]);
@@ -160,6 +163,7 @@ export default function Root() {
         </Stack.Protected>
       </Stack>
       <CallLayer />
+      <UpdateCard />
       <Toasts />
       <LockScreen />
     </PersistQueryClientProvider>

@@ -42,6 +42,9 @@ Newest first. The project began on 23 December 2026.
 - Docker image, Render blueprint, HTTPS and TURN for your own server
 - Android test app built by GitHub, and automatic tests
 
+**App updates**
+- The Android app says when a new version is ready and opens the download
+
 **Fixed**
 - Call buttons can be seen on a bright picture
 - Signing in at `/admin/login/` leads to the control panel
