@@ -7,7 +7,8 @@ import { Form, useSave } from '@/components/Form';
 import { Button, Field, Notice, Section, Text, Toggle, errorText } from '@/components/ui';
 import { api } from '@/lib/api';
 import { digits, useT } from '@/lib/i18n';
-import { cache, useDrivers } from '@/lib/queries';
+import { cache, useAuthOptions, useDrivers } from '@/lib/queries';
+import { useColors } from '@/lib/theme';
 import type { Driver } from '@/lib/types';
 
 export default function DriverForm() {
@@ -20,6 +21,8 @@ export default function DriverForm() {
 function Inner({ driver }: { driver?: Driver }) {
   const tr = useT();
   const save = useSave();
+  const color = useColors();
+  const byMail = useAuthOptions().data?.email;
   const [name, setName] = useState(driver?.name ?? '');
   const [phone, setPhone] = useState(driver?.phone ?? '');
   const [email, setEmail] = useState(driver?.email ?? '');
@@ -30,7 +33,7 @@ function Inner({ driver }: { driver?: Driver }) {
     save.run(async () => {
       await api(driver ? `/api/drivers/${driver.id}/` : '/api/drivers/', {
         method: driver ? 'PATCH' : 'POST',
-        body: { name: name.trim(), phone: phone.trim(), email: email.trim(), is_active: active, ...(password && { password }) },
+        body: { name: name.trim(), phone: phone.trim(), ...(!(byMail && driver?.email_verified) && { email: email.trim() }), is_active: active, ...(password && { password }) },
       });
       await cache.invalidateQueries({ queryKey: ['drivers'] });
       goBack();
@@ -41,12 +44,12 @@ function Inner({ driver }: { driver?: Driver }) {
       <Stack.Screen options={{ title: tr(driver ? 'team.editDriver' : 'team.addDriver') }} />
       <Field label={tr('team.name')} value={name} onChangeText={setName} error={save.field('name')} />
       <Field label={tr('team.phone')} value={phone} onChangeText={setPhone} error={save.field('phone')} hint={tr('team.phoneHint')} keyboardType="phone-pad" />
-      <Field label={tr('team.email')} value={email} onChangeText={setEmail} error={save.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
-      <Field
+      {byMail && driver?.email_verified ? <Text tint={color.soft}>{`${driver.email}, ${tr('email.byDriver')}`}</Text> : <Field label={tr('team.email')} value={email} onChangeText={setEmail} error={save.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />}
+      {!byMail && <Field
         label={tr(driver ? 'team.newPassword' : 'team.password')} value={password} onChangeText={setPassword} error={save.field('password')}
         hint={tr(driver ? 'team.passwordKeep' : 'register.hint')} autoCapitalize="none" autoCorrect={false} autoComplete="off"
-      />
-      {driver?.is_active && <ResetCode id={driver.id} name={driver.name} />}
+      />}
+      {driver?.is_active && !(byMail && driver.email_verified) && <ResetCode id={driver.id} name={driver.name} />}
       {driver && <Toggle label={tr('team.active')} value={active} onChange={setActive} />}
     </Form>
   );

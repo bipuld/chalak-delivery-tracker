@@ -45,9 +45,19 @@ class IsDriver(BasePermission):
         return bool(u.is_authenticated and u.company_id and u.role == User.Role.DRIVER)
 
 
-class IsMember(BasePermission):
+class IsStaff(BasePermission):
+    """Everyone of a company, also a driver who is not verified yet: for one's own account and the office."""
+
     def has_permission(self, request, view):
         return bool(request.user.is_authenticated and request.user.company_id)
+
+
+class IsMember(IsStaff):
+    message = "The office has to confirm your identity first."
+    code = "not_verified"
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and not request.user.locked
 
 
 def is_dispatcher(user):
@@ -296,6 +306,9 @@ class CompanyMixin:
         serializer.save(company=self.request.user.company)
 
 
+NOT_CHECKED = "This driver's identity is not confirmed yet."
+
+
 class DriverViewSet(
     CompanyMixin, mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
     mixins.UpdateModelMixin, viewsets.GenericViewSet,
@@ -304,6 +317,12 @@ class DriverViewSet(
     serializer_class = DriverSerializer
     permission_classes = [IsDispatcher]
     pagination_class = None
+
+    def perform_create(self, serializer):
+        # Whoever holds the address chooses the password, so nobody in the office ever knows it.
+        if mail.ready():
+            raise ValidationError({"detail": "Invite the driver by email instead."})
+        super().perform_create(serializer)
 
     def perform_update(self, serializer):
         from .people import show
@@ -315,6 +334,8 @@ class DriverViewSet(
     def reset_code(self, request, pk=None):
         """A code to tell a driver who forgot the password. Shown once, good for ten minutes."""
         driver = self.get_object()
+        if driver.email_verified and mail.ready():
+            raise ValidationError({"detail": "This driver gets the code by email, on Forgot password."})
         if not driver.is_active:
             raise ValidationError({"detail": "This driver cannot sign in."})
         return Response({"code": accounts.new_code(driver), "minutes": accounts.CODE_MINUTES})
@@ -417,6 +438,8 @@ class DeliveryViewSet(
             ).first()
             if driver is None:
                 raise ValidationError({"driver": ["Choose one of your active drivers."]})
+            if driver.locked:
+                raise ValidationError({"driver": [NOT_CHECKED]})
         try:
             services.assign(delivery.pk, driver, request.user)
         except services.Rejected as e:

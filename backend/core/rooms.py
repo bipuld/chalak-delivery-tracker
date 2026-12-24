@@ -22,6 +22,8 @@ ONLINE_SECONDS = 75  # apps say hello every 30 seconds
 def find(user, key):
     """The room behind a key, saved or not, if this person belongs in it."""
     kind, _, pk = str(key).partition("-")
+    if kind != K.OFFICE and user.locked:
+        raise Http404  # until the identity is confirmed, only the office
     if kind == K.TEAM and not pk:
         return Room.objects.filter(company=user.company_id, kind=K.TEAM).first() or Room(company=user.company, kind=K.TEAM)
     person = User.objects.filter(pk=pk, company=user.company_id).first() if pk.isdecimal() and len(pk) < 19 else None
@@ -52,10 +54,12 @@ def saved(room):
 
 def members(room):
     if room.kind == K.DIRECT:
-        return [u for u in (room.a, room.b) if u.is_active]
+        return [u for u in (room.a, room.b) if u.is_active and not u.locked]
     staff = User.objects.filter(company=room.company_id, is_active=True)
     if room.kind == K.OFFICE:
         staff = staff.filter(Q(role=User.Role.DISPATCHER) | Q(pk=room.driver_id))
+    elif room.company.require_verification:
+        return [u for u in staff.select_related("company") if not u.locked]
     return list(staff)
 
 
@@ -182,14 +186,15 @@ def overview(user, message_data):
         }
 
     chats = []
+    alone = user.locked  # until the identity is confirmed, only the office
     active = [u for u in staff if u.is_active]
     if not office:
         desk = [u.pk for u in active if u.role == User.Role.DISPATCHER]
         chats.append(chat(f"office-{user.pk}", K.OFFICE, user.company.name, online=bool(here & set(desk)), people=len(desk)))
-    if len(active) > 1:
+    if len(active) > 1 and not alone:
         chats.append(chat("team", K.TEAM, "", people=len(active)))
     for u in staff:
-        if u.pk == user.pk:
+        if u.pk == user.pk or alone:
             continue
         if office and u.role == User.Role.DRIVER:
             key, kind = f"office-{u.pk}", K.OFFICE

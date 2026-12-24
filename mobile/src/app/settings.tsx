@@ -119,7 +119,7 @@ function RequireIdentity() {
     <View style={{ gap: 8 }}>
       <Toggle
         label={tr('id.require')} value={company.data.require_verification}
-        onChange={(v) => void save.run(async () => void cache.setQueryData(['company'], await api('/api/company/', { method: 'PATCH', body: { require_verification: v } })))}
+        onChange={(v) => void save.run(async () => void cache.setQueryData(['company'], await api('/api/company/', { method: 'PATCH', body: { require_verification: v } }).then(async (c) => { await setUser({ ...useSession.getState().user!, must_verify: v }); return c; })))}
       />
       {!!save.error && <Notice tone="bad" text={errorText(save.error)} />}
     </View>

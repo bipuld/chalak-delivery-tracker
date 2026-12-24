@@ -9,7 +9,7 @@ import { Vehicle } from '@/components/Vehicle';
 import { phoneText } from '@/lib/region';
 import { useT } from '@/lib/i18n';
 import { useWide } from '@/lib/wide';
-import { useDrivers, useTrips, useVehicles } from '@/lib/queries';
+import { useAuthOptions, useDrivers, useTrips, useVehicles } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 
 export default function Team() {
@@ -20,6 +20,7 @@ export default function Team() {
   const vehicles = useVehicles();
   const trips = useTrips();
   const wide = useWide();
+  const byMail = useAuthOptions().data?.email;
   const box = styles.card;
 
   return (
@@ -63,7 +64,7 @@ export default function Team() {
         </View>
         <Invitations />
         <Button kind="plain" icon="cash-multiple" label={tr('home.cashLink')} onPress={() => router.push('/cash')} />
-        <Button kind="plain" icon="account-plus-outline" label={tr('team.addDriver')} onPress={() => router.push('/driver-form')} />
+        {!byMail && <Button kind="plain" icon="account-plus-outline" label={tr('team.addDriver')} onPress={() => router.push('/driver-form')} />}
       </Section>
 
       </View>

@@ -110,7 +110,7 @@ stateDiagram-v2
 
 **If something is wrong:** the same number plate cannot be added twice in one company.
 
-**By email:** if the server can send email, tap **Invite by email**, type the name and address, and send. The person opens the link, chooses a password and is in your team. The list under Team shows who has not joined yet; send the email again or withdraw it there.
+**By email:** if the server can send email, this is the only way to add a driver. Tap **Invite by email**, type the name and address, and send. The person opens the link, chooses a password and is in your team. The list under Team shows who has not joined yet; send the email again or withdraw it there.
 
 ## 3. Create a delivery
 

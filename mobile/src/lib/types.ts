@@ -4,7 +4,7 @@ export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'fail
 export type VehicleKind = 'bike' | 'scooter' | 'cycle' | 'car' | 'auto' | 'van' | 'pickup' | 'truck';
 
 export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; country?: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null; email_verified?: boolean }
-export interface Driver { id: number; name: string; phone: string; email: string | null; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null }
+export interface Driver { id: number; name: string; phone: string; email: string | null; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null; email_verified?: boolean }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
 export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
 export interface Delivery {

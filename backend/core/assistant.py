@@ -22,7 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import ai, cash, planner, regions
-from .models import Delivery, Message, Trip, User
+from .models import Delivery, Message, Trip, User, cleared
 from .views import IsDispatcher, IsMember
 
 log = logging.getLogger(__name__)
@@ -120,7 +120,7 @@ class Desk:
     def drivers(self):
         held = cash.held(self.company)
         trips = {t.driver_id: t for t in Trip.objects.filter(company=self.company, ended_at=None).select_related("vehicle")}
-        rows = User.objects.filter(company=self.company, role=User.Role.DRIVER, is_active=True).annotate(n=Count("deliveries", filter=Q(deliveries__status__in=(S.ASSIGNED, S.ON_THE_WAY))))
+        rows = User.objects.filter(cleared(self.company), company=self.company, role=User.Role.DRIVER, is_active=True).annotate(n=Count("deliveries", filter=Q(deliveries__status__in=(S.ASSIGNED, S.ON_THE_WAY))))
         out = []
         for d in rows:
             t = trips.get(d.pk)
@@ -139,7 +139,7 @@ class Desk:
         return {"drivers": [{"name": r["driver__name"] or "none", "delivered": r["delivered"], "failed": r["failed"], "cash": float(r["cash"] or 0)} for r in rows], "why_failed": [{"reason": w["events__note"], "times": w["n"]} for w in why]}
 
     def driver(self, pk):
-        return User.objects.filter(company=self.company, role=User.Role.DRIVER, is_active=True, pk=pk).first()
+        return User.objects.filter(cleared(self.company), company=self.company, role=User.Role.DRIVER, is_active=True, pk=pk).first()
 
     def suggest_plan(self):
         rows = planner.plan(self.company)

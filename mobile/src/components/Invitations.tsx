@@ -18,9 +18,10 @@ export function Invitations() {
   const color = useColors();
   const styles = useStyles();
   const save = useSave();
-  const ready = useAuthOptions().data?.email;
+  const options = useAuthOptions().data;
+  const ready = options?.email;
   const q = useQuery({ queryKey: ['invitations'], enabled: !!ready, queryFn: () => api<Invitation[]>('/api/invitations/') });
-  if (!ready) return null;
+  if (!ready) return options ? <Notice text={tr('invite.off')} /> : null;
   const act = (id: number, method: 'POST' | 'DELETE') => void save.run(async () => { await api(`/api/invitations/${id}/`, { method }); await q.refetch(); });
   return (
     <>

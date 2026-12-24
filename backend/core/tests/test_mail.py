@@ -140,10 +140,16 @@ class Post(TestCase):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertIn("password was changed", box.outbox[-1].subject)
 
-    def test_an_address_changed_by_the_office_is_not_proven(self):
+    def test_the_office_cannot_take_over_an_account(self):
+        boss, url = client(self.boss), f"/api/drivers/{self.driver.pk}/"
+        self.assertEqual(boss.post("/api/drivers/", {"name": "A", "phone": "5125550177", "password": PW}, format="json").status_code, 400)
+        self.assertIn("password", boss.patch(url, {"password": NEW}, format="json").data)
+        self.assertEqual(boss.patch(url, {"email": "typed@example.com"}, format="json").data["email_verified"], False)
+        self.assertEqual(boss.post(f"{url}reset-code/").status_code, 200)  # a driver without a proven address needs this help
         User.objects.filter(pk=self.driver.pk).update(email="dee@example.com", email_verified=True)
-        r = client(self.boss).patch(f"/api/drivers/{self.driver.pk}/", {"email": "x@example.com"}, format="json")
-        self.assertEqual((r.data["email"], r.data["email_verified"], box.outbox[-1].to), ("x@example.com", False, ["dee@example.com"]))
+        self.assertIn("email", boss.patch(url, {"email": "x@example.com"}, format="json").data)
+        self.assertEqual(boss.post(f"{url}reset-code/").status_code, 400)
+        self.assertEqual(boss.patch(url, {"name": "Dee Two", "is_active": False}, format="json").status_code, 200)
 
     def test_brevo_and_failure(self):
         with override_settings(BREVO_API_KEY="k"), mock.patch.object(mail.urllib.request, "urlopen") as door:

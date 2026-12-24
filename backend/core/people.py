@@ -2,6 +2,7 @@
 import secrets
 
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -14,7 +15,7 @@ from . import rooms
 from .live import _send, staff_group
 from .models import ProfilePhoto, User
 from .serializers import UserSerializer, jpeg
-from .views import IsMember
+from .views import IsMember, IsStaff
 
 
 def photo_path(user):
@@ -36,12 +37,15 @@ def show(user):
 
 
 class PeopleView(APIView):
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         me = request.user
-        staff = User.objects.filter(company=me.company_id).prefetch_related("photo_reactions")
+        staff = User.objects.filter(company=me.company_id)
+        if me.locked:
+            staff = staff.filter(Q(role=User.Role.DISPATCHER) | Q(pk=me.pk))
+        staff = staff.prefetch_related("photo_reactions")
         here = rooms.online([u.pk for u in staff])
         office = me.role == User.Role.DISPATCHER
         return Response([
@@ -55,7 +59,7 @@ class PeopleView(APIView):
 
 
 class MyPhotoView(APIView):
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
     throttle_scope = "media"
 
     @extend_schema(request=inline_serializer("ProfilePhoto", {"photo": serializers.CharField()}), responses=UserSerializer)

@@ -228,6 +228,7 @@ Every notification is also in the list behind the bell.
 - **Tokens:** 30 minutes for access. Refresh tokens work once.
 - **Reset codes** are stored as hashes, work once for 10 minutes, and allow five tries.
 - **Email** counts only after a code from it. An unconfirmed address cannot reset a password, and gives way to whoever proves it.
+- **Drivers** join only by invitation once email is set up, and choose the password themselves. With *Drivers must be verified*, a driver whose identity is not confirmed gets nothing of the company from the server: only the own account, the identity check and the conversation with the office. Someone on duty is not cut off on the road.
 - **Invitations** hold a secret after the `#` of the link, which no server logs. Only its fingerprint is stored; it works once, for 72 hours, and a new email ends the old link. Company, role and address come from the invitation, not from the form.
 - **API keys** are stored as fingerprints and open only the orders of their company. **Webhooks** are signed and reach public addresses only.
 - **Links** for media work for two hours. Tracking links and photo addresses are long random values.

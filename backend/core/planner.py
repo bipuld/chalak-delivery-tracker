@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import geo, services
-from .models import Delivery, LocationPoint, Trip, User
+from .models import Delivery, LocationPoint, Trip, User, cleared
 from .views import IsDispatcher
 
 S = Delivery.Status
@@ -23,7 +23,7 @@ MOST = 60
 
 def crew(company):
     """Drivers on duty, or everyone when nobody has started yet: where each one is and what they already have."""
-    active = User.objects.filter(company=company, role=User.Role.DRIVER, is_active=True)
+    active = User.objects.filter(cleared(company), company=company, role=User.Role.DRIVER, is_active=True)
     trips = {t.driver_id: t for t in Trip.objects.filter(company=company, ended_at=None).select_related("vehicle")}
     on_duty = [d for d in active if d.pk in trips]
     out = []
@@ -103,7 +103,7 @@ class PlanView(APIView):
     def post(self, request):
         items = serializers.ListField(child=serializers.DictField(child=serializers.IntegerField()), max_length=MOST, min_length=1).run_validation(request.data.get("items"))
         company = request.user.company
-        drivers = {d.pk: d for d in User.objects.filter(company=company, role=User.Role.DRIVER, is_active=True)}
+        drivers = {d.pk: d for d in User.objects.filter(cleared(company), company=company, role=User.Role.DRIVER, is_active=True)}
         mine = set(Delivery.objects.filter(company=company, pk__in=[i.get("delivery") for i in items]).values_list("pk", flat=True))
         if any(i.get("driver") not in drivers or i.get("delivery") not in mine for i in items):
             raise ValidationError({"items": ["Choose your own deliveries and active drivers."]})

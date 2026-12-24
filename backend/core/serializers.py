@@ -115,7 +115,7 @@ class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
         from . import invites
 
         company = Company.objects.create(
-            name=data.pop("company_name"), country=data.pop("country", settings.DEFAULT_COUNTRY), time_zone=data.pop("time_zone", ""),
+            name=data.pop("company_name"), require_verification=True, country=data.pop("country", settings.DEFAULT_COUNTRY), time_zone=data.pop("time_zone", ""),
         )
         email, code = data.pop("proof", (None, None))
         user = User.objects.create_user(company=company, role=User.Role.DISPATCHER, **data)
@@ -135,6 +135,11 @@ class DriverSerializer(CleanPhones, EmailMixin, serializers.ModelSerializer):
     def validate(self, data):
         if not self.instance and not data.get("password"):
             raise serializers.ValidationError({"password": ["This field is required."]})
+        if self.instance and mail.ready():
+            if data.get("password"):
+                raise serializers.ValidationError({"password": ["Only the driver can change the password."]})
+            if self.instance.email_verified and "email" in data and data["email"] != self.instance.email:
+                raise serializers.ValidationError({"email": ["Only the driver can change a confirmed address."]})
         if data.get("password"):
             check_password(
                 data["password"],
@@ -205,6 +210,8 @@ class DeliverySerializer(CleanPhones, serializers.ModelSerializer):
             or not driver.is_active
         ):
             raise serializers.ValidationError("Choose one of your active drivers.")
+        if driver and driver.locked:
+            raise serializers.ValidationError("This driver's identity is not confirmed yet.")
         return driver
 
     def validate(self, data):

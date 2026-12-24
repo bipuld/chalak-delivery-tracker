@@ -42,6 +42,10 @@ Newest first. The project began on 23 December 2026.
 - Docker image, Render blueprint, HTTPS and TURN for your own server
 - Android test app built by GitHub, and automatic tests
 
+**Who gets in**
+- With email set up, drivers join only by invitation and choose their own password; the office cannot set it or change a confirmed address
+- Where the company asks for it, now the usual for new companies, a driver sees only the identity check and the office until the office has confirmed who they are
+
 **App updates**
 - The Android app says when a new version is ready and opens the download
 

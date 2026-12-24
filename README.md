@@ -109,6 +109,7 @@ The people and deliveries are invented demo data. In these pictures the streets 
 - Forgotten password: a code by email, from the office or an authenticator app, or SMS if you set it up
 - Unlock the phone app with fingerprint, face or PIN; accounts rest after ten wrong passwords
 - Profiles with a photo that changes everywhere at once
+- Drivers see nothing of the company until the office has confirmed their identity
 - Identity check: face, licence, and both pages of the citizenship, national ID or passport, approved by a person in the office
 - Each company sees only its own data
 

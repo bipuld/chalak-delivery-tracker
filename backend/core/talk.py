@@ -33,7 +33,7 @@ from .notify import notify, push
 from .people import card
 from .serializers import jpeg
 from .services import dispatchers
-from .views import IsDispatcher, IsDriver, IsMember, is_dispatcher
+from .views import IsDispatcher, IsDriver, IsStaff, is_dispatcher
 
 RING_SECONDS = 45
 GROUP_LIMIT = 8  # everyone sends to everyone, so more would be too much for a phone
@@ -88,7 +88,7 @@ def give(user, sign, **target):
 class ChatsView(APIView):
     """Every conversation the person can have, with unread counts and who is online."""
 
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -96,7 +96,7 @@ class ChatsView(APIView):
 
 
 class MessagesView(APIView):
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
     PAGE = 50
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
@@ -181,7 +181,7 @@ class MediaValues(serializers.Serializer):
 class SendMediaView(APIView):
     """A message with a photo (JPEG), a video or any file. The body is the file itself."""
 
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
     throttle_scope = "media"
 
     @extend_schema(parameters=[MediaValues], request={"application/octet-stream": bytes}, responses=MessageSerializer)
@@ -209,7 +209,7 @@ class SendMediaView(APIView):
 class MediaLinkView(APIView):
     """An address that a video player can open for two hours, because players cannot sign in."""
 
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request, message):
@@ -262,7 +262,7 @@ def message_for(user, pk):
 class ReactView(APIView):
     """A sign for a message, from anyone in the conversation."""
 
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(request=inline_serializer("React", {"sign": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
     @transaction.atomic
@@ -287,7 +287,7 @@ class ReactView(APIView):
 class ReadView(APIView):
     """For apps without a live link at the moment. Otherwise reading goes over the live link."""
 
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(request=None, responses={204: None})
     @transaction.atomic
@@ -400,7 +400,7 @@ def busy(ids):
 
 
 class CallsView(APIView):
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -465,7 +465,7 @@ def join_group(call, me):
 
 
 class CallActionView(APIView):
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     @transaction.atomic
@@ -514,7 +514,7 @@ def ice_servers(user):
 class CallSetupView(APIView):
     """What the call page needs, for the two people in an answered call."""
 
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, call):
@@ -645,7 +645,7 @@ class IdentityView(APIView):
 
 
 class DocumentPhotoView(APIView):
-    permission_classes = [IsMember]
+    permission_classes = [IsStaff]
 
     @extend_schema(responses={(200, "image/jpeg"): OpenApiTypes.BINARY})
     def get(self, request, driver, kind):

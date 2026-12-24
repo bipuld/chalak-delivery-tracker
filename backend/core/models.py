@@ -32,7 +32,7 @@ class Company(models.Model):
     name = models.CharField(max_length=120)
     # Shown to customers on the tracking page.
     phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
-    # Drivers may only start duty once the office has checked who they are.
+    # Drivers may only use the system once the office has checked who they are.
     require_verification = models.BooleanField(default=False)
     # Decide money, miles or kilometres, and where places are searched.
     country = models.CharField(max_length=2, default="NP", validators=[known_country])
@@ -44,6 +44,11 @@ class Company(models.Model):
 
     def __str__(self):
         return self.name
+
+
+def cleared(company):
+    """For lists of drivers: those who may work."""
+    return Q(identity="verified") if company.require_verification else Q()
 
 
 class UserManager(BaseUserManager):
@@ -121,6 +126,16 @@ class User(AbstractUser):
     def save(self, *args, **kwargs):
         self.email = (self.email or "").strip().lower() or None
         super().save(*args, **kwargs)
+
+    @property
+    def locked(self):
+        """A driver whose identity the office has not confirmed yet, where the company asks for it.
+
+        Someone who is on duty is not cut off in the middle of the road.
+        """
+        if self.role != self.Role.DRIVER or self.identity == self.Identity.VERIFIED or not (self.company and self.company.require_verification):
+            return False
+        return not self.trips.filter(ended_at=None).exists()
 
     def get_full_name(self):
         return self.name
