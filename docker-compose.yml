@@ -55,7 +55,7 @@ services:
   # Emails, notifications, text messages, webhooks and the nightly work. Only one of these, because of -B, the clock.
   worker:
     <<: *app
-    ports: !reset []
+    ports: []
     command: celery -A config worker -B -s /tmp/beat -l info --concurrency 4
     depends_on:
       api: { condition: service_started }
