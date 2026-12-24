@@ -32,7 +32,7 @@ Render runs the server and the web app. Neon keeps the data. Checked in December
 - The server sleeps after 15 minutes without visitors. The next visit takes about a minute. While it sleeps, no calls or messages arrive.
 - Render gives 750 hours a month, which is one server.
 - Neon gives 1 GB, including all photos and videos from messages, and 100 compute hours a month. `render.yaml` therefore limits videos to 10 MB.
-- Render does not offer a shell on the free plan, so run the `purge` commands from your own computer, with `DATABASE_URL` and any `SECRET_KEY` set for that one terminal.
+- Render does not offer a shell on the free plan. On Windows, double-click **`cloud.bat`**, paste the Neon connection string, and choose: check the database, make a control panel account, change a password, or update the predictions. Run the `purge` commands from your own computer, with `DATABASE_URL` and any `SECRET_KEY` set for that one terminal.
 
 They are fine for a demo and a small trial. Use a paid server before a business depends on it.
 

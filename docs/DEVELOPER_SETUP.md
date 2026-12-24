@@ -43,6 +43,7 @@ mobile/             Expo app for iOS, Android and web
 docs/               guides and screenshots
 .github/workflows/  automatic tests, and the Android test app
 setup.bat, start.bat, setup-postgres.bat   for Windows
+cloud.bat           commands for the online database
 docker-compose.yml  backend with PostgreSQL and Redis
 ```
 
