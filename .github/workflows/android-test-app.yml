@@ -3,6 +3,11 @@
 name: Android test app
 on:
   workflow_dispatch:
+    inputs:
+      server:
+        description: "Address of your server, such as https://chalak.onrender.com. Empty: the app asks for it"
+        required: false
+        default: ""
   push:
     tags: ["android-test-*"]
 permissions:
@@ -16,6 +21,7 @@ jobs:
         working-directory: mobile
     env:
       CHALAK_TEST_BUILD: "1"
+      EXPO_PUBLIC_API_URL: ${{ inputs.server }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

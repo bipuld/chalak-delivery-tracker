@@ -11,14 +11,30 @@ One Docker image holds everything: the web app, the API, live updates and the co
 
 Pick **one** of these two ways.
 
-## A. Render (easiest)
+## A. Render and Neon (free)
 
-1. Sign in at [render.com](https://render.com) with GitHub.
-2. Choose **New > Blueprint** and this repository. Render reads `render.yaml` and proposes a web service and a PostgreSQL database.
-3. Type `ADMIN_PHONE` and a strong `ADMIN_PASSWORD`. They become your control panel account.
-4. Approve, and wait for the first build.
+Render runs the server and the web app. Neon keeps the data. Checked in December 2026; plans change, so look at [Render's](https://render.com/docs/free) and [Neon's](https://neon.com/docs/introduction/plans) pages.
 
-The free plans are for trying it out. They sleep when nobody uses them and free databases have limits, so check [Render's current plans](https://render.com/pricing) and move to paid ones before real customers depend on it.
+1. **Database.** Sign in at [neon.com](https://neon.com) and create a project in the region **AWS Asia Pacific (Singapore)**. Press **Connect**, switch **Connection pooling** off, and copy the connection string. It starts with `postgresql://`. Treat it like a password.
+2. **Server.** Sign in at [render.com](https://render.com) with GitHub, then open [this link](https://render.com/deploy?repo=https://github.com/bipuld/chalak-delivery-tracker), or choose **New > Blueprint** and this repository.
+3. Fill in the three values Render asks for:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | The connection string from Neon |
+| `ADMIN_PHONE` | Your phone number for the control panel |
+| `ADMIN_PASSWORD` | A new, strong password |
+
+4. Approve and wait for the first build. Then open the address Render shows, and choose **Set up a new company**.
+
+**Limits of the free plans**
+
+- The server sleeps after 15 minutes without visitors. The next visit takes about a minute. While it sleeps, no calls or messages arrive.
+- Render gives 750 hours a month, which is one server.
+- Neon gives 1 GB, including all photos and videos from messages, and 100 compute hours a month. `render.yaml` therefore limits videos to 10 MB.
+- Render does not offer a shell on the free plan, so run the `purge` commands from your own computer, with `DATABASE_URL` and any `SECRET_KEY` set for that one terminal.
+
+They are fine for a demo and a small trial. Use a paid server before a business depends on it.
 
 One server process needs no Redis. If you run more than one, add a Redis-compatible service and set `REDIS_URL`.
 
@@ -80,7 +96,9 @@ docker compose exec -T api python manage.py train_models
 
 ## The phone app
 
-The phone app needs the address of your server when it is built:
+**Without an Expo account:** on GitHub, open **Actions > Android test app > Run workflow** and type the address of your server. The finished APK knows it. If you leave it empty, the app asks for the address on the sign-in screen.
+
+**With an Expo account**, for push notifications and the stores. The app needs the address when it is built:
 
 ```bash
 cd mobile

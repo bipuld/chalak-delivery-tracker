@@ -24,7 +24,8 @@ export async function chooseServer(typed: string) {
   let url = typed.trim().replace(/\/+$/, '');
   if (!/^https?:\/\//.test(url)) url = /^[\d.]+(:\d+)?$/.test(url) ? `http://${url}${url.includes(':') ? '' : ':8000'}` : `https://${url}`;
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 8000);
+  // A free cloud server sleeps when nobody uses it, and needs about a minute to wake up.
+  const timer = setTimeout(() => stop.abort(), url.startsWith('https:') ? 100000 : 8000);
   const ok = await fetch(`${url}/healthz`, { signal: stop.signal }).then((r) => r.json()).then((r) => r.ok === true).catch(() => false);
   clearTimeout(timer);
   if (ok) {

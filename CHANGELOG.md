@@ -37,6 +37,7 @@ Newest first. The project began on 23 December 2026.
 - Arrival times, failure warnings, best order of stops, and reading customer messages
 
 **Setup**
+- Free cloud setup with Render and Neon, and an Android app built for your own server address
 - One-click setup for Windows, VS Code tasks, PostgreSQL setup
 - Docker image, Render blueprint, HTTPS and TURN for your own server
 - Android test app built by GitHub, and automatic tests

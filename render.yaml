@@ -8,19 +8,14 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: chalak-db
-          property: connectionString
+        sync: false  # the connection string from Neon; Render deletes its own free databases after a month
       - key: SECRET_KEY
         generateValue: true
       - key: NUM_PROXIES
         value: "1"
+      - key: MAX_VIDEO_MB  # photos and videos live in the database, and the free one holds 1 GB
+        value: "10"
       - key: ADMIN_PHONE
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-databases:
-  - name: chalak-db
-    plan: free
-    region: singapore
-    postgresMajorVersion: "17"
