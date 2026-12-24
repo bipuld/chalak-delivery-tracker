@@ -109,4 +109,5 @@ jobs:
           curl -sf -H "$H" localhost:8000/admin/login/ | grep -q "Chalak"
           curl -sf -H "$H" localhost:8000$(curl -s -H "$H" localhost:8000/ | grep -o '/_expo/[^"]*\.js' | head -1) > /dev/null
           docker compose exec -T api python manage.py check --deploy
+          docker compose exec -T api bash -lc 'cd /app && test -d ~/.ssh && python manage.py showmigrations core | tail -1'
       - run: DOMAIN=example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet

@@ -13,7 +13,9 @@ COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 COPY --from=web /web ./webapp
-RUN SECRET_KEY=build-only python manage.py collectstatic --noinput && useradd --system app
+RUN SECRET_KEY=build-only python manage.py collectstatic --noinput \
+    && useradd --system --create-home --shell /bin/bash app \
+    && install -d -m 0700 -o app /home/app/.ssh  # the home and shell are for Render's Shell page
 USER app
 EXPOSE 8000
 CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_admin && exec daphne -b 0.0.0.0 -p ${PORT:-8000} config.asgi:application"]
