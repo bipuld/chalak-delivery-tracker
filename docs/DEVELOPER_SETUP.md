@@ -250,6 +250,7 @@ Open a pull request on GitHub.
 | Start again with clean data (SQLite) | Stop the server, delete `backend/db.sqlite3`, then `migrate`, `seed` and `train_models` |
 | Position stops when the screen is off | Expected in Expo Go. Make a development build |
 | Calls say a secure address is needed | Browsers give the microphone only to `https://` and `localhost`. On a phone, use the app (Expo Go), or a server with HTTPS |
+| An online server does not answer at first | A free server sleeps. Wait about a minute and try again |
 | A call rings but never connects | One network blocks direct calls. Set up TURN, see [Deploy](DEPLOY.md) |
 | No push notifications | They need a development build, an EAS project and `PUSH_ENABLED=1`. The list in the app still works |
 

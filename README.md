@@ -12,7 +12,7 @@ Delivery and vehicle tracking for businesses in Nepal: one React Native app for 
 
 ## Contents
 
-[Screenshots](#screenshots) · [Features](#features) · [Built with](#built-with) · [Installation](#installation) · [Phone app](#put-it-on-phones) · [How it works](#how-it-works) · [Tests](#tests) · [Limits](#limits) · [Credits](#data-and-credits)
+[Screenshots](#screenshots) · [Features](#features) · [Built with](#built-with) · [Installation](#installation) · [Cloud](#put-it-online-free) · [Phone app](#put-it-on-phones) · [How it works](#how-it-works) · [Tests](#tests) · [Limits](#limits) · [Credits](#data-and-credits)
 
 ## Documentation
 
@@ -24,7 +24,7 @@ Delivery and vehicle tracking for businesses in Nepal: one React Native app for 
 | [Architecture](docs/ARCHITECTURE.md) | See how the parts fit together: data, live updates, offline work, calls, security |
 | [API](docs/API.md) | Find every endpoint, who may use it, and the live events |
 | [AI features](docs/AI.md) | See what the predictions do, how they are checked, and their limits |
-| [Deploy](docs/DEPLOY.md) | Put it online, on Render or your own server |
+| [Deploy](docs/DEPLOY.md) | Put it online: free with Render and Neon, or on your own server |
 | [Changelog](CHANGELOG.md) | See what was added and when |
 
 ## Screenshots
@@ -113,7 +113,7 @@ The people and deliveries are invented demo data.
 | Calls | WebRTC, directly between people |
 | Maps | MapLibre GL, OpenFreeMap and OpenStreetMap, no API key needed |
 | AI | Linear models trained in plain Python; Claude API (optional) |
-| Deployment | Docker Compose, Render, EAS Build |
+| Deployment | Docker, Render and Neon, or your own server; Android app built by GitHub or EAS |
 | Checks | GitHub Actions: backend on PostgreSQL and Redis, app, Windows setup, cloud image |
 
 ## Installation
@@ -178,13 +178,25 @@ To watch a vehicle move, run `python manage.py simulate` in a third terminal (in
 
 Docker, PostgreSQL, settings and common problems are in [Developer setup](docs/DEVELOPER_SETUP.md).
 
+## Put it online, free
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/bipuld/chalak-delivery-tracker)
+
+One server holds the web app, the API and the control panel. The data lives in a PostgreSQL database at [Neon](https://neon.com).
+
+1. Create a free database at Neon, in Singapore, and copy its connection string.
+2. Press the button above and fill in `DATABASE_URL`, `ADMIN_PHONE` and a strong `ADMIN_PASSWORD`.
+3. When it is live, open its address and choose **Set up a new company**.
+
+The free server sleeps after 15 quiet minutes and takes about a minute to wake up, so it is for demos and small trials. All steps, the limits, and how to use your own server are in [Deploy](docs/DEPLOY.md).
+
 ## Put it on phones
 
 ### Test app, without an Expo account
 
-1. On GitHub, open **Actions > Android test app > Run workflow**. It takes about 20 minutes.
+1. On GitHub, open **Actions > Android test app > Run workflow**. If your server is online, type its address there. The build takes about 15 to 20 minutes.
 2. Download the APK from the finished run and install it on an Android phone.
-3. On its sign-in screen, type the address of your computer, such as `192.168.1.5`, and tap **Use this server**. Phone and computer must share the same Wi-Fi.
+3. If you gave no address, type it on the app's sign-in screen and tap **Use this server**: your online address, or that of your computer, such as `192.168.1.5`. With your computer, both must share the same Wi-Fi.
 
 ### Your own build
 
