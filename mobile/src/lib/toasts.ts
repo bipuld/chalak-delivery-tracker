@@ -32,5 +32,5 @@ export function toast(title: string, body: string, go?: () => void, more: Partia
   const id = next++;
   // A second message from the same conversation takes the place of the first.
   useToasts.setState((s) => ({ list: [...s.list.filter((x) => !more.chat || x.chat !== more.chat).slice(-2), { ...more, id, title, body, go }] }));
-  play('notice');
+  play(more.chat ? 'message' : 'news');
 }

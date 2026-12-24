@@ -110,6 +110,7 @@ The people and deliveries are invented demo data. In these pictures the streets 
 - Pop-ups with photo and quick reply, also during a call, which can shrink to a small window
 - Messages on a computer in three columns: conversations, the chat, and the person with shared photos and files
 - Notifications by day and by kind, with the photo of the person; everyone chooses what may ring
+- Own ringtone, message sound and notification sound for each device: six tunes each, or silent
 - On a computer, notifications with photo, vehicle and buttons, also with Chalak closed in the browser
 - On Android, notifications like those of a messenger: photo, conversation, Reply, and calls that keep ringing with Answer and Decline
 

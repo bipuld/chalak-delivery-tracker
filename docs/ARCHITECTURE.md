@@ -232,6 +232,8 @@ sequenceDiagram
 
 Browser push needs no account anywhere. The server signs with a key made from `SECRET_KEY`, so a new `SECRET_KEY` means that people switch notifications on again.
 
+The tunes are in `mobile/assets/sounds` and `lib/sounds.ts`, and in `app.json` so that Android has them. Android fixes the sound of a notification channel for ever, so each tune gets channels of its own (`rich.android.ts`). Browsers allow no own sound for a notification while no page is open: then the computer's sound plays, or none after **Silent**.
+
 Every notification is also in the list behind the bell. Whoever switches a group off gets it there only. **Look closely** (a delivery that does not fit, a fake location) cannot be switched off.
 
 ## Security

@@ -200,8 +200,8 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
 }
 
 export function Choice<T extends string | number | null>({
-  options, value, onChange,
-}: { options: { value: T; label: string; icon?: IconName }[]; value: T; onChange: (v: T) => void }) {
+  options, value, onChange, inset,
+}: { inset?: boolean; options: { value: T; label: string; icon?: IconName }[]; value: T; onChange: (v: T) => void }) {
   const color = useColors();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
@@ -212,7 +212,7 @@ export function Choice<T extends string | number | null>({
             key={String(o.value)} onPress={() => onChange(o.value)}
             accessibilityRole="radio" accessibilityState={{ checked: on }}
             style={{
-              minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: on ? color.main : color.card,
+              minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: on ? color.main : inset ? color.press : color.card,
             }}
           >
             {o.icon && <Icon name={o.icon} tint={on ? color.onMain : color.text} />}

@@ -29,6 +29,7 @@ import { useLive } from '@/lib/live';
 import { listenForTaps, registerPush } from '@/lib/push';
 import { startWeb } from '@/lib/webPush';
 import { forgetTalk } from '@/components/Ask';
+import { loadTunes } from '@/lib/sounds';
 import { startStay, stopStay } from '@/lib/stay';
 import { cache, forgetData, persister } from '@/lib/queries';
 import { countWaiting, flush } from '@/lib/sync';
@@ -89,7 +90,7 @@ export default function Root() {
       return;
     }
     void registerPush();
-    void startWeb();
+    void loadTunes().then(startWeb);
     void countWaiting();
     void resumeDuty();
     void flush();

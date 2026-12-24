@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { api } from './api';
 import { API_URL } from './config';
 import { useLang } from './i18n';
+import { useTunes } from './sounds';
 import type { News, Permit } from './webPush';
 
 export type { News, Permit } from './webPush';
@@ -29,6 +30,7 @@ export async function startWeb() {
   if (permit() !== 'on') return;
   try {
     worker = await navigator.serviceWorker.register(API_URL === location.origin ? '/sw.js' : `/sw.js?api=${encodeURIComponent(API_URL)}`);
+    hush();
     if (!listening) {
       listening = true;
       navigator.serviceWorker.addEventListener('message', (e) => {
@@ -72,5 +74,11 @@ export function showOutside(news: News) {
   if (go) go.postMessage({ type: 'show', news: { ...news, lang: useLang.getState().lang } });
   else new Notification(news.title, { body: news.body, icon: news.photo ? API_URL + news.photo : '/favicon.ico' });
   return true;
+}
+/** Tells the service worker what must stay silent while Chalak is closed. */
+export function hush() {
+  const t = useTunes.getState();
+  const go = worker?.active ?? worker?.waiting ?? worker?.installing;
+  go?.postMessage({ type: 'hush', off: (Object.keys(t) as (keyof typeof t)[]).filter((k) => t[k] === 'off') });
 }
 export const hideOutside = (tag: string) => worker?.active?.postMessage({ type: 'hide', tag });

@@ -5,6 +5,7 @@ import { API_URL } from './config';
 import { t } from './i18n';
 import { GROUPS, groupOf, lookOf } from './notices';
 import type { Answers, PhoneNotice } from './push';
+import { loadTunes, useTunes } from './sounds';
 
 // Android notifications like those of a messenger: a conversation with photos and an answer field, and a
 // call that keeps ringing with Answer and Decline. Expo Go does not contain the library; then, or if
@@ -66,7 +67,7 @@ async function display({ title, body, data, photo, sender, team, kind }: PhoneNo
     return void (await kit.default.displayNotification({
       id: `call-${data.call}`, title: `<b>${escape(title)}</b>`, body, data: plain,
       android: {
-        ...base, channelId: 'ringing', category: AndroidCategory.CALL, visibility: AndroidVisibility.PUBLIC, ongoing: true, autoCancel: false, loopSound: true, timeoutAfter: RING_MS,
+        ...base, channelId: channel('ringing'), category: AndroidCategory.CALL, visibility: AndroidVisibility.PUBLIC, ongoing: true, autoCancel: false, loopSound: true, timeoutAfter: RING_MS,
         fullScreenAction: { id: 'default', launchActivity: 'default' }, lightUpScreen: true,
         actions: [
           { title: `<font color="#D5312B"><b>${escape(t('call.decline'))}</b></font>`, pressAction: { id: 'decline' } },
@@ -81,7 +82,7 @@ async function display({ title, body, data, photo, sender, team, kind }: PhoneNo
     return void (await kit.default.displayNotification({
       id: `chat-${data.chat}`, title, body, data: plain,
       android: {
-        ...base, channelId: 'talk', category: AndroidCategory.MESSAGE, showTimestamp: true, timestamp: Date.now(),
+        ...base, channelId: channel('talk'), category: AndroidCategory.MESSAGE, showTimestamp: true, timestamp: Date.now(),
         style: { type: AndroidStyle.MESSAGING, person: { name: 'Chalak' }, messages: lines, ...(team && { title, group: true }) },
         actions: [{ title: t('chat.reply'), pressAction: { id: 'reply' }, input: { allowFreeFormInput: true, placeholder: t('chat.write') } }],
       },
@@ -94,7 +95,7 @@ async function display({ title, body, data, photo, sender, team, kind }: PhoneNo
   await kit.default.displayNotification({
     ...(data.update && { id: 'new-version' }), title: `<b>${escape(title)}</b>`, body, data: plain, ...(group && { subtitle: t(group.label) }),
     android: {
-      ...base, color: look.mark, channelId: look.urgent ? 'urgent' : 'news', showTimestamp: true, timestamp: Date.now(), largeIcon: icon ?? `${API_URL}/static/core/notice/${look.sign}.png`, circularLargeIcon: true,
+      ...base, color: look.mark, channelId: channel(look.urgent ? 'urgent' : 'news'), showTimestamp: true, timestamp: Date.now(), largeIcon: icon ?? `${API_URL}/static/core/notice/${look.sign}.png`, circularLargeIcon: true,
       style: { type: AndroidStyle.BIGTEXT, text: body },
       actions: data.update ? undefined : [
         { title: `<b>${escape(t(act))}</b>`, pressAction: { id: 'default', launchActivity: 'default' } },
@@ -105,20 +106,50 @@ async function display({ title, body, data, photo, sender, team, kind }: PhoneNo
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/**
+ * Android fixes the sound of a channel for ever, so each tune has channels of its own.
+ * The usual tunes keep the plain names, and with them what the person set in Android.
+ */
+const tuneOf = (id: Channel) => useTunes.getState()[id === 'ringing' ? 'call' : id === 'talk' ? 'message' : 'news'];
+const channel = (id: Channel) => (['ring', 'notice'].includes(tuneOf(id)) ? id : `${id}-${tuneOf(id)}`);
+type Channel = 'ringing' | 'talk' | 'news' | 'urgent';
+
+async function channels() {
+  if (!kit) return;
+  const n = kit.default;
+  const all: { id: Channel; name: string; vibrationPattern?: number[] }[] = [
+    { id: 'ringing', name: t('call.recent'), vibrationPattern: [300, 700, 500, 700] },
+    { id: 'talk', name: t('nav.messages') },
+    { id: 'news', name: t('nav.deliveries') },
+    { id: 'urgent', name: t('group.alert'), vibrationPattern: [200, 250, 150, 250] },
+  ];
+  for (const { id, ...c } of all) {
+    const tune = tuneOf(id);
+    await n.createChannel({
+      ...c, id: channel(id), importance: kit.AndroidImportance.HIGH, vibration: true, ...(tune !== 'off' && { sound: tune }), ...(id === 'ringing' && { visibility: kit.AndroidVisibility.PUBLIC }),
+    });
+  }
+  // Those of the tunes before would only fill the list in Android's settings.
+  const mine = all.map((c) => channel(c.id));
+  for (const c of await n.getChannels()) if (/^(ringing|talk|news|urgent)(-|$)/.test(c.id) && !mine.includes(c.id)) await n.deleteChannel(c.id);
+}
+
 export const rich = {
   possible: !!kit,
+  /** After another tune was chosen. */
+  async tune() {
+    if (ready) await channels().catch(() => undefined);
+  },
   /** Once after signing in. True when this phone can show the rich kind. */
   async prepare(act: Answers, go: typeof open) {
     if (!kit) return false;
     answers = act;
     open = go;
     try {
-      const { AndroidImportance, AndroidVisibility } = kit;
+      const { AndroidImportance } = kit;
       const n = kit.default;
-      await n.createChannel({ id: 'ringing', name: t('call.recent'), importance: AndroidImportance.HIGH, sound: 'ring', vibration: true, vibrationPattern: [300, 700, 500, 700], visibility: AndroidVisibility.PUBLIC });
-      await n.createChannel({ id: 'talk', name: t('nav.messages'), importance: AndroidImportance.HIGH, sound: 'notice', vibration: true });
-      await n.createChannel({ id: 'news', name: t('nav.deliveries'), importance: AndroidImportance.HIGH, sound: 'notice', vibration: true });
-      await n.createChannel({ id: 'urgent', name: t('group.alert'), importance: AndroidImportance.HIGH, sound: 'notice', vibration: true, vibrationPattern: [200, 250, 150, 250] });
+      await loadTunes();
+      await channels();
       await n.createChannel({ id: 'stay', name: t('stay.title'), importance: AndroidImportance.MIN });
       n.onForegroundEvent(onEvent);
       const first = await n.getInitialNotification();

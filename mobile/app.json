@@ -89,7 +89,20 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#14171A",
           "defaultChannel": "deliveries",
-          "sounds": ["./assets/sounds/ring.wav", "./assets/sounds/notice.wav"]
+          "sounds": [
+            "./assets/sounds/ring.wav",
+            "./assets/sounds/ring_marimba.wav",
+            "./assets/sounds/ring_bells.wav",
+            "./assets/sounds/ring_soft.wav",
+            "./assets/sounds/ring_phone.wav",
+            "./assets/sounds/ring_pulse.wav",
+            "./assets/sounds/notice.wav",
+            "./assets/sounds/note_drop.wav",
+            "./assets/sounds/note_bell.wav",
+            "./assets/sounds/note_wood.wav",
+            "./assets/sounds/note_up.wav",
+            "./assets/sounds/note_soft.wav"
+          ]
         }
       ],
       [

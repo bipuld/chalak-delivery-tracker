@@ -14,6 +14,7 @@ import { askWeb, permit } from '@/lib/webPush';
 import { useWide } from '@/lib/wide';
 import { Avatar, Blank, Button, Icon, IconButton, Notice as Say, Text, Toggle, confirm, errorText } from './ui';
 import { useSave } from './Form';
+import { Tunes } from './Tunes';
 import { Vehicle } from './Vehicle';
 
 /** The panel that the bell opens on a computer. */
@@ -228,6 +229,7 @@ export function NoticeList({ panel = false }: { panel?: boolean }) {
             {!panel && tools}
           </View>
           {choosing && <Choices />}
+          {choosing && <Tunes />}
         </View>
       }
       renderItem={({ item }) => 'day' in item

@@ -8,6 +8,7 @@ import { t } from './i18n';
 import { inbox } from './link';
 import { hrefOf } from './notices';
 import { rich } from './rich';
+import { useTunes } from './sounds';
 
 // Two ways to a notification. While Android keeps the app alive in the background, the live link
 // brings the news and the app shows it itself. When the app is closed, the push service does, which needs
@@ -68,12 +69,13 @@ export function showOnPhone(notice: PhoneNotice) {
   // The push service knows nothing of new versions, so those are always shown from here.
   if (!ready || (token && !notice.data.update) || rich.show(notice)) return;
   const { title, body, data } = notice;
+  const tune = useTunes.getState()[data.call ? 'call' : data.chat ? 'message' : 'news'];
   const kind = data.call ? 'call' : data.chat ? 'message' : undefined;
   void load().then((N) =>
     N.scheduleNotificationAsync({
       identifier: data.call ? `call-${data.call}` : undefined,
       content: {
-        title, body, data, sound: 'default', priority: N.AndroidNotificationPriority.MAX, color: '#FF6A1F',
+        title, body, data, sound: Platform.OS === 'android' ? 'default' : tune === 'off' ? false : `${tune}.wav`, priority: N.AndroidNotificationPriority.MAX, color: '#FF6A1F',
         ...(kind && { categoryIdentifier: kind }), ...(data.call && { sticky: true, autoDismiss: true }),
       },
       trigger: Platform.OS === 'android' ? { channelId: data.call ? 'calls' : data.chat ? 'messages' : 'deliveries' } : null,

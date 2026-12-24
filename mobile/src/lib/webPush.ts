@@ -7,4 +7,6 @@ export const startWeb = async () => undefined as void;
 export const stopWeb = async () => undefined as void;
 /** Shows a notification outside the page. False when the browser cannot. */
 export const showOutside = (_: News) => false;
+/** Tells the service worker what must stay silent while Chalak is closed. */
+export const hush = () => undefined as void;
 export const hideOutside = (_: string) => undefined as void;

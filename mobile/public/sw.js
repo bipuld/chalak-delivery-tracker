@@ -56,13 +56,18 @@ async function scene(n) {
   return address(c, "image/jpeg");
 }
 
+/** What the person set to silent, kept for the time when no page is open. */
+async function hushed() {
+  try { return await (await (await caches.open("tunes")).match("/off")).json(); } catch { return []; }
+}
+
 async function show(n) {
   const kind = kindOf(n), sign = signOf(kind), t = WORDS[n.lang] || WORDS.en;
   const main = kind === "call" ? t.answer : kind === "message" ? t.chat : kind === "check" ? t.check : ["cash_given", "cash_wrong"].includes(kind) ? t.cash
     : ["duty_on", "driving", "fake_gps"].includes(kind) ? t.map : ["identity_new", "reset_ask", "new_device"].includes(kind) ? t.team : t.open;
   const tag = n.call ? `call-${n.call}` : n.chat ? `chat-${n.chat}` : undefined;
   const [icon, image, pages] = await Promise.all([face(n, sign), n.image ? new URL(n.image, HOME).href : scene(n), self.clients.matchAll({ type: "window" })]);
-  const quiet = pages.length > 0; // an open Chalak plays its own sound
+  const quiet = pages.length > 0 || (await hushed()).includes(kind === "call" || kind === "message" ? kind : "news"); // an open Chalak plays its own sound
   await self.registration.showNotification(n.title, {
     body: n.body, icon, image, badge: file("badge"), tag, renotify: !!tag, timestamp: Date.now(), lang: n.lang,
     requireInteraction: kind === "call" || kind === "check", silent: quiet,
@@ -86,6 +91,7 @@ self.addEventListener("push", e => {
 });
 self.addEventListener("message", e => {
   if (e.data?.type === "show") e.waitUntil(show(e.data.news));
+  if (e.data?.type === "hush") e.waitUntil(caches.open("tunes").then(c => c.put("/off", new Response(JSON.stringify(e.data.off)))));
   if (e.data?.type === "hide") e.waitUntil(self.registration.getNotifications({ tag: e.data.tag }).then(all => all.forEach(x => x.close())));
 });
 self.addEventListener("notificationclick", e => {

@@ -6,6 +6,7 @@ import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-nat
 import { useSave } from '@/components/Form';
 import { Picker } from '@/components/Picker';
 import { AskBrowser } from '@/components/Notices';
+import { Tunes } from '@/components/Tunes';
 import { IdentityTag } from '@/components/identity';
 import { Avatar, Button, Choice, Field, Icon, Notice, PasswordField, Section, Text, Toggle, confirm, errorText, useStyles } from '@/components/ui';
 import { api, setUser, startSession, useSession } from '@/lib/api';
@@ -64,6 +65,7 @@ export default function Settings() {
       </Section>
       <AskBrowser />
       <Button kind="plain" icon="bell-outline" label={tr('nav.notices')} onPress={() => router.push('/notices')} />
+      <Tunes />
       <Section title={tr('settings.language')}>
         <Choice<Lang> value={lang} onChange={(l) => void change(l)} options={LANGUAGES} />
       </Section>
