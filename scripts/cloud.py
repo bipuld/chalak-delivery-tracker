@@ -22,6 +22,7 @@ MENU = """
   2  Make a control panel account (superuser)
   3  Change someone's password
   4  Update the predictions
+  5  Open a terminal for the online database
   0  Close
 """
 
@@ -39,6 +40,20 @@ def problem(url):
     if "***" in url:
         return "The password is hidden behind stars. In Neon, use the button 'Copy snippet'."
     return ""
+
+
+def terminal(env):
+    """A command window where `python manage.py ...` works on the online database."""
+    print("""
+This is your REAL online data. What you delete is gone.
+
+  python manage.py help             all commands
+  python manage.py shell            work with the data in Python
+  python manage.py createsuperuser  another control panel account
+  exit                              back to the menu
+""")
+    here = {**env, "PATH": str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", ""), "PROMPT": "ONLINE $P$G", "PS1": "ONLINE> "}
+    subprocess.run(["cmd", "/k"] if os.name == "nt" else ["bash", "--norc"], cwd=BACKEND, env=here)
 
 
 def main():
@@ -78,6 +93,8 @@ def main():
                 print("Only digits, please.")
         elif choice == "4":
             run("train_models")
+        elif choice == "5":
+            terminal(env)
 
 
 if __name__ == "__main__":
