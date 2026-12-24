@@ -3,7 +3,8 @@ export type Lang = 'en' | 'ne' | 'es';
 export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
 export type VehicleKind = 'bike' | 'scooter' | 'cycle' | 'car' | 'auto' | 'van' | 'pickup' | 'truck';
 
-export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; country?: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null; email_verified?: boolean }
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; country?: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null; email_verified?: boolean; needs_email?: boolean; ask_code?: boolean }
+export type Flag = 'not_received' | 'wrong_code' | 'no_code' | 'fake_gps' | 'far' | 'no_place' | 'late';
 export interface Driver { id: number; name: string; phone: string; email: string | null; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null; email_verified?: boolean }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
 export interface DeliveryEvent { id: number; status: Status; note: string; occurred_at: string; actor_name: string }
@@ -15,6 +16,8 @@ export interface Delivery {
   urgent: boolean; scheduled_for: string | null; recipient_name: string; rating: number | null; rating_comment: string;
   cash_collected?: string | null; cash_note?: string;
   has_photo?: boolean;
+  /** Only for the office: what does not fit together, and the code the customer has. */
+  to_check?: boolean; flags?: Partial<Record<Flag, number | true>>; checked_by_name?: string; door_code?: string;
   events?: DeliveryEvent[];
   eta_minutes?: number | null;
   risk?: { reason: 'missed_before' | 'known_customer' | 'cash' | 'no_pin' } | null;
@@ -38,13 +41,13 @@ export interface Report {
   from: string; to: string;
   totals: { delivered: number; failed: number; cash: string; distance_m: number };
   days: { day: string; delivered: number; failed: number }[];
-  drivers: { id: number; name: string; delivered: number; failed: number; cash: string; distance_m: number; minutes: number }[];
+  drivers: { id: number; name: string; delivered: number; failed: number; flagged?: number; cash: string; distance_m: number; minutes: number }[];
 }
 export type OpType = 'trip_start' | 'trip_end' | 'point' | 'status' | 'proof';
 export interface Op { id: string; type: OpType; at: string; data: Record<string, unknown> }
 export interface Overview {
   open: number; on_the_way: number; unassigned: number; late: number; delivered_today: number; failed_today: number;
-  on_duty: number; cash_held: string; rating: number | null; ratings: number;
+  to_check?: number; on_duty: number; cash_held: string; rating: number | null; ratings: number;
   attention: { id: number; reason: 'failed' | 'late' | 'unassigned'; urgent: boolean; customer_name: string; address: string }[];
 }
 export interface Handover {

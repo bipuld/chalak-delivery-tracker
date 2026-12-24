@@ -49,5 +49,5 @@ class NotVerified(TestCase):
         self.assertEqual(client(User.objects.get(pk=self.new.pk)).get("/api/deliveries/").status_code, 403)
 
     def test_a_new_company_asks_for_it(self):
-        r = client().post("/api/auth/register/", {"company_name": "B", "name": "Bo", "phone": "9833333333", "password": PW}, format="json")
+        r = client().post("/api/auth/register/", {"company_name": "B", "name": "Bo", "phone": "9833333333", "email": "bo@example.com", "password": PW}, format="json")
         self.assertTrue(r.data["user"]["must_verify"])

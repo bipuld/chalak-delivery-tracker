@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from . import mail, ml
+from . import mail, ml, trust
 from .models import (
     LAT, LNG, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Proof, Trip, User, Vehicle,
 )
@@ -45,8 +45,10 @@ class EmailMixin(serializers.Serializer):
         email = (email or "").strip().lower() or None
         if self.instance and email == self.instance.email:
             return email
-        if email and isinstance(self, UserSerializer) and mail.ready():
+        if isinstance(self, UserSerializer) and mail.ready():
             raise serializers.ValidationError("Confirm this address with the code from it.")
+        if not email:
+            raise serializers.ValidationError("This field is required.")
         others = User.objects.exclude(pk=self.instance.pk) if self.instance else User.objects.all()
         if email and others.filter(email=email).exists():
             raise serializers.ValidationError("This email is already used.")
@@ -68,15 +70,24 @@ class UserSerializer(EmailMixin, serializers.ModelSerializer):
 
     country = serializers.CharField(source="company.country", read_only=True, default="NP")
     must_verify = serializers.BooleanField(source="company.require_verification", read_only=True, default=False)
+    needs_email = serializers.BooleanField(read_only=True)
+    ask_code = serializers.BooleanField(source="company.delivery_code", read_only=True, default=False)
     photo = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "email", "role", "language", "company_name", "company_phone", "country", "identity", "must_verify", "about", "photo", "email_verified"]
+        fields = ["id", "name", "phone", "email", "role", "language", "company_name", "company_phone", "country", "identity", "must_verify", "about", "photo", "email_verified", "needs_email", "ask_code"]
         read_only_fields = ["phone", "role", "identity", "email_verified"]
 
     def get_photo(self, user) -> str:
         return f"/api/photo/{user.photo}/" if user.photo else ""
+
+    def validate_name(self, name):
+        """The office checked the papers of this name, so it cannot become another one afterwards."""
+        checked = self.instance and self.instance.role == User.Role.DRIVER and self.instance.identity in (User.Identity.PENDING, User.Identity.VERIFIED)
+        if checked and name != self.instance.name:
+            raise serializers.ValidationError("Only the office can change a checked name.")
+        return name
 
 
 class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
@@ -84,7 +95,7 @@ class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
     country = serializers.ChoiceField(choices=[(c, r.name) for c, r in REGIONS.items()], required=False)
     time_zone = serializers.CharField(max_length=40, required=False, allow_blank=True, validators=[check_zone])
     password = serializers.CharField(write_only=True, max_length=128)
-    email = serializers.EmailField(required=False, allow_blank=True)
+    email = serializers.EmailField()
     email_code = serializers.CharField(required=False, allow_blank=True, write_only=True, max_length=10)
 
     class Meta:
@@ -94,9 +105,11 @@ class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
     def validate(self, data):
         email, code = data.pop("email", "").strip().lower(), data.pop("email_code", "")
         if mail.ready():  # everyone who opens a company proves an address
-            if not email:
-                raise serializers.ValidationError({"email": ["This field is required."]})
             data["proof"] = (email, code)
+        elif User.objects.filter(email=email).exists():
+            raise serializers.ValidationError({"email": ["This email is already used."]})
+        else:
+            data["email"] = email
         check_password(data["password"], phone=data["phone"], name=data["name"])
         return data
 
@@ -133,8 +146,10 @@ class DriverSerializer(CleanPhones, EmailMixin, serializers.ModelSerializer):
         read_only_fields = ["identity", "licence_expires", "email_verified"]
 
     def validate(self, data):
-        if not self.instance and not data.get("password"):
-            raise serializers.ValidationError({"password": ["This field is required."]})
+        if not self.instance:
+            missing = {k: ["This field is required."] for k in ("email", "password") if not data.get(k)}
+            if missing:
+                raise serializers.ValidationError(missing)
         if self.instance and mail.ready():
             if data.get("password"):
                 raise serializers.ValidationError({"password": ["Only the driver can change the password."]})
@@ -188,6 +203,7 @@ class EventSerializer(serializers.ModelSerializer):
 class DeliverySerializer(CleanPhones, serializers.ModelSerializer):
     driver_name = serializers.CharField(source="driver.name", read_only=True, default=None)
     tracking_url = serializers.SerializerMethodField()
+    to_check = serializers.SerializerMethodField()
 
     class Meta:
         model = Delivery
@@ -195,12 +211,21 @@ class DeliverySerializer(CleanPhones, serializers.ModelSerializer):
             "id", "status", "driver", "driver_name", "customer_name", "customer_phone",
             "address", "lat", "lng", "notes", "cod_amount", "created_at", "closed_at", "reference",
             "tracking_url", "urgent", "scheduled_for", "recipient_name", "rating", "rating_comment",
-            "cash_collected", "cash_note",
+            "cash_collected", "cash_note", "to_check",
         ]
         read_only_fields = ["status", "closed_at", "reference", "recipient_name", "rating", "rating_comment", "cash_collected", "cash_note"]
 
     def get_tracking_url(self, d) -> str:
+        """Never for the driver: the customer's page shows the code for the door and takes the stars."""
+        if self._is_driver():
+            return ""
         return self.context["request"].build_absolute_uri(f"/track/{d.tracking_token}/")
+
+    def _is_driver(self):
+        return getattr(self.context["request"].user, "role", None) == User.Role.DRIVER
+
+    def get_to_check(self, d) -> bool:
+        return bool(d.flags) and d.checked_at is None and not self._is_driver()
 
     def validate_driver(self, driver):
         me = self.context["request"].user
@@ -211,7 +236,7 @@ class DeliverySerializer(CleanPhones, serializers.ModelSerializer):
         ):
             raise serializers.ValidationError("Choose one of your active drivers.")
         if driver and driver.locked:
-            raise serializers.ValidationError("This driver's identity is not confirmed yet.")
+            raise serializers.ValidationError("This driver's email address or identity is not confirmed yet.")
         return driver
 
     def validate(self, data):
@@ -229,9 +254,21 @@ class DeliveryDetailSerializer(DeliverySerializer):
     eta_minutes = serializers.SerializerMethodField()
     risk = serializers.SerializerMethodField()
     has_photo = serializers.SerializerMethodField()
+    flags = serializers.SerializerMethodField()
+    checked_by_name = serializers.SerializerMethodField()
+    door_code = serializers.SerializerMethodField()
 
     class Meta(DeliverySerializer.Meta):
-        fields = [*DeliverySerializer.Meta.fields, "events", "eta_minutes", "risk", "has_photo"]
+        fields = [*DeliverySerializer.Meta.fields, "events", "eta_minutes", "risk", "has_photo", "flags", "checked_by_name", "door_code"]
+
+    def get_flags(self, d) -> dict:
+        return d.flags if self._for_dispatcher() else {}
+
+    def get_checked_by_name(self, d) -> str:
+        return d.checked_by.name if self._for_dispatcher() and d.checked_by else ""
+
+    def get_door_code(self, d) -> str:
+        return trust.door_code(d) if self._for_dispatcher() and d.company.delivery_code and d.status in Delivery.OPEN else ""
 
     def _for_dispatcher(self):
         return self.context["request"].user.role == User.Role.DISPATCHER
@@ -291,9 +328,10 @@ class TripEndOp(serializers.Serializer):
 
 class PointOp(PointSerializer):
     trip = serializers.UUIDField()
+    mocked = serializers.BooleanField(default=False)  # Android says so when another app makes positions up
 
     class Meta(PointSerializer.Meta):
-        fields = [*PointSerializer.Meta.fields, "trip"]
+        fields = [*PointSerializer.Meta.fields, "trip", "mocked"]
         validators = []  # a repeated point is a harmless retry, not an error
 
 
@@ -307,6 +345,8 @@ class StatusOp(serializers.Serializer):
     # What was really paid at the door. Apps from before this was asked send nothing: then it is the full price.
     cash = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, allow_null=True, default=None)
     cash_note = serializers.CharField(max_length=255, allow_blank=True, default="")
+    code = serializers.CharField(max_length=10, allow_blank=True, default="")  # from the customer
+    mocked = serializers.BooleanField(default=False)
     lat = serializers.FloatField(min_value=-90, max_value=90, allow_null=True, default=None)
     lng = serializers.FloatField(min_value=-180, max_value=180, allow_null=True, default=None)
 
@@ -347,7 +387,7 @@ class SyncSerializer(serializers.Serializer):
 class CompanySerializer(CleanPhones, serializers.ModelSerializer):
     class Meta:
         model = Company
-        fields = ["name", "phone", "require_verification", "country", "time_zone"]
+        fields = ["name", "phone", "require_verification", "delivery_code", "country", "time_zone"]
         extra_kwargs = {"time_zone": {"validators": [check_zone]}}
 
 

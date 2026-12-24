@@ -112,17 +112,20 @@ function MyIdentity() {
 
 function RequireIdentity() {
   const tr = useT();
+  const color = useColors();
   const save = useSave();
-  const company = useQuery({ queryKey: ['company'], queryFn: () => api<{ require_verification: boolean }>('/api/company/') });
+  const company = useQuery({ queryKey: ['company'], queryFn: () => api<{ require_verification: boolean; delivery_code: boolean }>('/api/company/') });
   if (!company.data) return null;
   return (
-    <View style={{ gap: 8 }}>
+    <Section title={tr('settings.trust')}>
       <Toggle
         label={tr('id.require')} value={company.data.require_verification}
         onChange={(v) => void save.run(async () => void cache.setQueryData(['company'], await api('/api/company/', { method: 'PATCH', body: { require_verification: v } }).then(async (c) => { await setUser({ ...useSession.getState().user!, must_verify: v }); return c; })))}
       />
+      <Toggle label={tr('code.setting')} value={company.data.delivery_code} onChange={(v) => void save.run(async () => void cache.setQueryData(['company'], await api('/api/company/', { method: 'PATCH', body: { delivery_code: v } })))} />
+      <Text size="small" tint={color.soft}>{tr('code.settingHint')}</Text>
       {!!save.error && <Notice tone="bad" text={errorText(save.error)} />}
-    </View>
+    </Section>
   );
 }
 

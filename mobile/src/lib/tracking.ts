@@ -47,7 +47,7 @@ function record(locations: Location.LocationObject[]) {
     .then(async () => {
       await loadSession();
       await restore();
-      for (const { coords, timestamp } of locations) {
+      for (const { coords, timestamp, mocked } of locations) {
         const duty = useDuty.getState().duty;
         if (!duty || duty.user !== currentUser()?.id) return;
         const here = { lat: coords.latitude, lng: coords.longitude, at: timestamp };
@@ -67,7 +67,7 @@ function record(locations: Location.LocationObject[]) {
           {
             trip: duty.trip, lat: here.lat, lng: here.lng, accuracy: coords.accuracy,
             speed: coords.speed != null && coords.speed >= 0 ? coords.speed : null,
-            recorded_at: new Date(timestamp).toISOString(),
+            recorded_at: new Date(timestamp).toISOString(), ...(mocked && { mocked }),
           },
           new Date(timestamp),
         );
@@ -147,6 +147,20 @@ export async function endDuty() {
   if (!duty) return;
   await save(null);
   await queue('trip_end', { trip: duty.trip });
+}
+
+/** Where the driver is at the door. The last known place, if a fresh one takes too long. */
+export async function placeNow(): Promise<{ lat: number; lng: number; mocked?: boolean } | null> {
+  const last = useDuty.getState().duty?.last;
+  try {
+    if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
+    const recent = Platform.OS === 'web' ? null : await Location.getLastKnownPositionAsync({ maxAge: 20000, requiredAccuracy: 100 });
+    const found = recent ?? (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), new Promise<null>((r) => setTimeout(() => r(null), 7000))]));
+    if (found) return { lat: found.coords.latitude, lng: found.coords.longitude, ...(found.mocked && { mocked: true }) };
+  } catch {
+    // no position now
+  }
+  return last ? { lat: last.lat, lng: last.lng } : null;
 }
 
 /** After a restart, carry on with a trip that was still open. */

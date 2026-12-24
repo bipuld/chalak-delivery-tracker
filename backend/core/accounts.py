@@ -19,7 +19,10 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
+from rest_framework_simplejwt.tokens import RefreshToken
+
 from . import mail
+from .live import tell
 from .models import ResetCode, User
 from .regions import DIALS, clean_phone
 from .notify import notify
@@ -212,6 +215,20 @@ def check_totp(user, code):
 def totp_link(user):
     label = urllib.parse.quote(f"Chalak:{user.phone}")
     return f"otpauth://totp/{label}?secret={user.totp_secret}&issuer=Chalak"
+
+
+def open_session(user, same_device=False):
+    """New tokens. A driver's older ones stop working, and the office hears of the other device."""
+    if user.role == User.Role.DRIVER and user.company_id:
+        before, user.session = user.session, secrets.token_urlsafe(16)
+        user.save(update_fields=["session"])
+        if before and not same_device:
+            tell(user.pk, {"type": "session"})
+            office = User.objects.filter(company=user.company, role=User.Role.DISPATCHER, is_active=True)
+            notify(office, "new_device", name=user.name, person=user.pk)
+    token = RefreshToken.for_user(user)
+    token["sid"] = user.session
+    return token
 
 
 def set_password(user, password):

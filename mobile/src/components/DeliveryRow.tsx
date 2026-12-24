@@ -7,6 +7,18 @@ import type { Delivery } from '@/lib/types';
 import { Icon, StatusTag, Text, UrgentTag } from './ui';
 import { useColors } from '@/lib/theme';
 
+/** Something about it does not fit: the office should look. */
+export function CheckTag() {
+  const color = useColors();
+  const tr = useT();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: color.redPale, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 }}>
+      <Icon name="eye-outline" size={16} tint={color.red} />
+      <Text size="small" weight={700} tint={color.red}>{tr('list.check')}</Text>
+    </View>
+  );
+}
+
 export const DeliveryRow = memo(function DeliveryRow({ d, forDriver = false }: { d: Delivery; forDriver?: boolean }) {
   const color = useColors();
   const cash = Number(d.cod_amount) > 0;
@@ -23,6 +35,7 @@ export const DeliveryRow = memo(function DeliveryRow({ d, forDriver = false }: {
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           <StatusTag status={d.status} />
           {d.urgent && !d.closed_at && <UrgentTag />}
+          {d.to_check && <CheckTag />}
         </View>
         <Text size="small" tint={color.soft}>#{digits(String(d.id))}</Text>
       </View>
@@ -76,6 +89,7 @@ export function DeliveryTableRow({ d }: { d: Delivery }) {
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <Text weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>{d.customer_name}</Text>
           {d.urgent && !d.closed_at && <UrgentTag />}
+          {d.to_check && <CheckTag />}
         </View>
         <Text size="small" tint={color.soft} numberOfLines={1}>{d.address}</Text>
       </View>

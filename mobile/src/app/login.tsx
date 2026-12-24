@@ -6,9 +6,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Field, Notice, PasswordField, Text, errorText, useStyles } from '@/components/ui';
 import { Vehicle } from '@/components/Vehicle';
-import { ApiError, account, api, startSession } from '@/lib/api';
+import { ApiError, account, api, startSession, useSession } from '@/lib/api';
 import { API_URL, canChooseServer, chooseServer } from '@/lib/config';
 import { LANGUAGES, setLang, useLang, useT } from '@/lib/i18n';
+import { useAuthOptions } from '@/lib/queries';
 import type { User } from '@/lib/types';
 import { useColors } from '@/lib/theme';
 import { useRegion } from '@/lib/region';
@@ -21,6 +22,8 @@ export default function Login() {
   const lang = useLang((s) => s.lang);
   const wide = useWide();
   const here = useRegion();
+  const byMail = useAuthOptions().data?.email;
+  const moved = useSession((s) => s.moved);
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -62,8 +65,9 @@ export default function Login() {
           </View>
           <View style={{ backgroundColor: color.page, borderTopLeftRadius: 36, borderTopRightRadius: wide ? 0 : 36, borderBottomLeftRadius: wide ? 36 : 0, flexBasis: wide ? '50%' : undefined, justifyContent: 'center' }}>
             <View style={[styles.page, { gap: 16, maxWidth: 480 }]}>
+              {moved && !error && <Notice tone="bad" text={tr('login.moved')} />}
               <Field
-                label={tr('login.account')} value={phone} onChangeText={setPhone} keyboardType="email-address" autoCorrect={false}
+                label={tr(byMail ? 'login.accountMail' : 'login.account')} hint={byMail ? tr('login.accountHint') : undefined} value={phone} onChangeText={setPhone} keyboardType="email-address" autoCorrect={false}
                 autoComplete="username" textContentType="username" autoCapitalize="none"
               />
               <PasswordField
@@ -85,7 +89,7 @@ export default function Login() {
                   <Text weight={600} style={{ textDecorationLine: 'underline' }}>{tr('login.new')}</Text>
                 </Pressable>
               </Link>
-              <Text size="small" tint={color.soft} style={{ textAlign: 'center' }}>{tr('login.driverHint')}</Text>
+              <Text size="small" tint={color.soft} style={{ textAlign: 'center' }}>{tr(byMail ? 'login.driverMail' : 'login.driverHint')}</Text>
             </View>
           </View>
         </ScrollView>
@@ -97,6 +101,7 @@ export default function Login() {
 function loginError(e: unknown, tr: ReturnType<typeof useT>) {
   if (e instanceof ApiError && e.status === 401) return tr('login.wrong');
   if (e instanceof ApiError && e.field('detail')?.startsWith('Too many wrong')) return tr('login.locked');
+  if (e instanceof ApiError && e.status === 400 && e.field('phone')) return tr('login.officeEmail');
   return errorText(e);
 }
 

@@ -51,6 +51,11 @@
   .main:disabled { opacity:.5; }
   #call { display:flex; align-items:center; justify-content:center; min-height:50px; margin-top:20px; border-radius:26px; color:var(--ink); background:var(--card); font-weight:600; text-decoration:none; }
   [hidden] { display:none !important; }
+  #code { display:grid; gap:2px; background:var(--card); border-radius:24px; padding:16px 20px; margin-block:14px; }
+  #code[hidden], #report[hidden] { display:none; }
+  #code b { font-size:40px; line-height:1.2; letter-spacing:.2em; }
+  #code small { color:var(--soft); }
+  #report button { background:none; border:0; padding:12px 0; font:inherit; font-weight:600; color:inherit; text-decoration:underline; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -61,6 +66,7 @@
   <div class="top"><h1 id="title" aria-live="polite"></h1><div id="eta" hidden></div></div>
   <p id="detail"></p>
   <div id="who" hidden><img class="face" alt=""><div><b></b><span></span></div><img class="car" alt=""></div>
+  <div id="code" hidden><span></span><b></b><small></small></div>
   <form id="rate" hidden>
     <h2></h2>
     <div id="stars" role="radiogroup"></div>
@@ -69,6 +75,7 @@
   </form>
   <p id="thanks" role="status"></p>
   <a id="call" hidden></a>
+  <p id="report"><button type="button"></button><span role="status"></span></p>
   <ol id="steps"><li></li><li></li><li></li></ol>
 </main>
 {% static 'core/vehicles/van.webp' as van %}{{ van|json_script:"van" }}{{ token|json_script:"token" }}{{ map|json_script:"map-look" }}
@@ -84,7 +91,7 @@ const T = {
     delivered:["Delivered","Delivered on {time}."],
     failed:["We could not deliver this time","{company} will contact you about the next step."],
     cancelled:["This delivery was cancelled","Contact {company} if you did not expect this."],
-    day:"Planned for {day}.", rate:"How did it go?", star:"{n} of 5 stars", comment:"Comment, if you like", send:"Send", thanks:"Thank you for your stars.", call:"Call {company}", pay:"Please have {amount} ready.", paid:"You paid {amount}. If that is not right, tell {company}.", min:"min", eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
+    code:"Your code", codeText:"Tell it to the driver only when the parcel is in your hands.", missing:"I did not receive this", missingAsk:"Tell {company} that this parcel never reached you?", missingDone:"{company} has been told and will look into it.", day:"Planned for {day}.", rate:"How did it go?", star:"{n} of 5 stars", comment:"Comment, if you like", send:"Send", thanks:"Thank you for your stars.", call:"Call {company}", pay:"Please have {amount} ready.", paid:"You paid {amount}. If that is not right, tell {company}.", min:"min", eta:"It should arrive in about {n} min.", seen:"Position from {time}.", offline:"No connection. This page will update when it is back." },
   es: { other:"English", kinds:{ bike:"Motocicleta", scooter:"Escúter", cycle:"Bicicleta", car:"Auto", auto:"Mototaxi", van:"Furgoneta", pickup:"Camioneta", truck:"Camión" }, map:{ in:"Acercar", out:"Alejar", fit:"Ver al conductor y a usted", nepal:"Todo el país", deep:"3D", none:"Este dispositivo no puede mostrar el mapa." }, steps:["Preparando","En camino","Entregado"],
     pending:["Tenemos su entrega","Pronto la enviaremos con un conductor."],
     assigned:["Su entrega está lista para salir","Un conductor la tiene en su lista de hoy."],
@@ -92,7 +99,7 @@ const T = {
     delivered:["Entregado","Entregado el {time}."],
     failed:["Esta vez no pudimos entregar","{company} se comunicará con usted sobre el siguiente paso."],
     cancelled:["Esta entrega fue cancelada","Comuníquese con {company} si no lo esperaba."],
-    day:"Programada para el {day}.", rate:"¿Cómo le fue?", star:"{n} de 5 estrellas", comment:"Comentario, si gusta", send:"Enviar", thanks:"Gracias por sus estrellas.", call:"Llamar a {company}", pay:"Tenga {amount} a la mano, por favor.", paid:"Usted pagó {amount}. Si no es correcto, avise a {company}.", min:"min", eta:"Llegará en unos {n} min.", seen:"Posición de las {time}.", offline:"Sin conexión. La página se actualizará cuando vuelva." },
+    code:"Su código", codeText:"Dígaselo al conductor solo cuando tenga el paquete en sus manos.", missing:"No recibí esto", missingAsk:"¿Avisar a {company} que este paquete nunca le llegó?", missingDone:"Avisamos a {company} y lo revisará.", day:"Programada para el {day}.", rate:"¿Cómo le fue?", star:"{n} de 5 estrellas", comment:"Comentario, si gusta", send:"Enviar", thanks:"Gracias por sus estrellas.", call:"Llamar a {company}", pay:"Tenga {amount} a la mano, por favor.", paid:"Usted pagó {amount}. Si no es correcto, avise a {company}.", min:"min", eta:"Llegará en unos {n} min.", seen:"Posición de las {time}.", offline:"Sin conexión. La página se actualizará cuando vuelva." },
   ne: { other:"English", kinds:{ bike:"मोटरसाइकल", scooter:"स्कुटर", cycle:"साइकल", car:"कार", auto:"अटो रिक्सा", van:"भ्यान", pickup:"पिकअप", truck:"ट्रक" }, map:{ in:"ठूलो", out:"सानो", fit:"चालक र तपाईं", nepal:"पूरै देश", deep:"3D", none:"यो यन्त्रमा नक्सा देखिँदैन।" }, steps:["तयारी हुँदै","बाटोमा","डेलिभरी भयो"],
     pending:["तपाईंको डेलिभरी दर्ता भयो","चाँडै चालकमार्फत पठाउनेछौं।"],
     assigned:["तपाईंको डेलिभरी पठाउन तयार छ","चालकको आजको सूचीमा छ।"],
@@ -100,7 +107,7 @@ const T = {
     delivered:["डेलिभरी भयो","{time} मा डेलिभरी भयो।"],
     failed:["यस पटक डेलिभरी हुन सकेन","{company} ले तपाईंलाई सम्पर्क गर्नेछ।"],
     cancelled:["यो डेलिभरी रद्द भयो","थाहा नभएको भए {company} लाई सम्पर्क गर्नुहोस्।"],
-    day:"{day} का लागि।", rate:"सेवा कस्तो लाग्यो?", star:"५ मध्ये {n} तारा", comment:"चाहनुभए प्रतिक्रिया लेख्नुहोस्", send:"पठाउनुहोस्", thanks:"ताराका लागि धन्यवाद।", call:"{company} लाई फोन", pay:"कृपया {amount} तयार राख्नुहोस्।", paid:"तपाईंले {amount} तिर्नुभयो। नमिलेको भए {company} लाई भन्नुहोस्।", min:"मिनेट", eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
+    code:"तपाईंको कोड", codeText:"सामान हातमा परेपछि मात्र चालकलाई भन्नुहोस्।", missing:"मैले यो पाइनँ", missingAsk:"यो सामान कहिल्यै आइपुगेन भनेर {company} लाई भन्ने?", missingDone:"{company} लाई जानकारी दियौं। उहाँहरूले हेर्नुहुनेछ।", day:"{day} का लागि।", rate:"सेवा कस्तो लाग्यो?", star:"५ मध्ये {n} तारा", comment:"चाहनुभए प्रतिक्रिया लेख्नुहोस्", send:"पठाउनुहोस्", thanks:"ताराका लागि धन्यवाद।", call:"{company} लाई फोन", pay:"कृपया {amount} तयार राख्नुहोस्।", paid:"तपाईंले {amount} तिर्नुभयो। नमिलेको भए {company} लाई भन्नुहोस्।", min:"मिनेट", eta:"करिब {n} मिनेटमा आइपुग्नेछ।", seen:"{time} को स्थान।", offline:"इन्टरनेट छैन। जडान भएपछि पृष्ठ अद्यावधिक हुनेछ।" },
 };
 let lang = navigator.language.startsWith("ne") ? "ne" : navigator.language.startsWith("es") ? "es" : "en", state, offline = false, map;
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
@@ -137,6 +144,14 @@ function draw() {
   [...$("steps").children].forEach((li, i) => { li.textContent = t.steps[i]; li.className = i < at ? "done" : i === at ? "now" : ""; });
   drawMap();
   drawRating(t);
+  $("code").hidden = !state.code;
+  $("code").querySelector("span").textContent = t.code;
+  $("code").querySelector("b").textContent = state.code || "";
+  $("code").querySelector("small").textContent = t.codeText;
+  $("report").hidden = state.status !== "delivered";
+  $("report").querySelector("button").hidden = state.not_received;
+  $("report").querySelector("button").textContent = t.missing;
+  $("report").querySelector("span").textContent = state.not_received ? fill(t.missingDone, { company: state.company }) : "";
   $("call").hidden = !state.company_phone;
   $("call").href = "tel:" + state.company_phone;
   $("call").textContent = fill(t.call, { company: state.company });
@@ -163,6 +178,13 @@ $("rate").onsubmit = async e => {
   try {
     const r = await fetch(`/api/track/${encodeURIComponent(token)}/rate/`, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ stars, comment: $("comment").value }) });
     if (r.ok) { state.rating = stars; draw(); }
+  } catch { offline = true; draw(); }
+};
+$("report").querySelector("button").onclick = async () => {
+  if (!confirm(fill(T[lang].missingAsk, { company: state.company }))) return;
+  try {
+    const r = await fetch(`/api/track/${encodeURIComponent(token)}/not-received/`, { method:"POST" });
+    if (r.ok) { state.not_received = true; draw(); }
   } catch { offline = true; draw(); }
 };
 const night = matchMedia("(prefers-color-scheme: dark)");

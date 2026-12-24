@@ -12,6 +12,7 @@ from email.utils import parseaddr
 from html import escape
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.mail import EmailMultiAlternatives
 from django.templatetags.static import static
 
@@ -50,6 +51,19 @@ TEXT = {
         "driver": "चालक", "dispatcher": "डिस्प्याचर",
     },
 }
+
+
+def works():
+    """Someone has proven an address with a code from here. Until then nobody is locked out by a key that may be wrong."""
+    from .models import User
+
+    if not ready():
+        return False
+    if not cache.get("mail-works"):
+        if not User.objects.filter(email_verified=True).exists():
+            return False
+        cache.set("mail-works", 1, 3600)
+    return True
 
 
 def ready():

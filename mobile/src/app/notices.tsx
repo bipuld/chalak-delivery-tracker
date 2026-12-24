@@ -10,7 +10,7 @@ import { useColors } from '@/lib/theme';
 
 /** Where a notice without a delivery leads. */
 const elsewhere: Record<string, Href> = {
-  identity_new: '/team', reset_ask: '/team', identity_ok: '/identity', identity_no: '/identity',
+  identity_new: '/team', reset_ask: '/team', new_device: '/team', fake_gps: '/map', identity_ok: '/identity', identity_no: '/identity',
 };
 
 const placeOf = (kind: string): Href | undefined => (kind.startsWith('cash') ? '/cash' : elsewhere[kind]);

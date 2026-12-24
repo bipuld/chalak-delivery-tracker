@@ -72,7 +72,7 @@ class Post(TestCase):
         self.assertEqual(client(self.driver).post("/api/invitations/", {"name": "A", "email": "a@example.com"}, format="json").status_code, 403)
         self.assertEqual(self.invite(email="boss@example.com").status_code, 400)
         self.assertEqual((self.invite().status_code, self.invite().status_code), (201, 400))
-        other = User.objects.create_user("+15125550190", PW, name="Else", company=Company.objects.create(name="B"))
+        other = User.objects.create_user("+15125550190", PW, name="Else", email="else@example.com", email_verified=True, company=Company.objects.create(name="B"))
         self.assertEqual(client(other).delete(f"/api/invitations/{Invitation.objects.get().pk}/").status_code, 404)
 
     def test_a_taken_phone_leaves_the_invitation_open(self):
@@ -151,6 +151,29 @@ class Post(TestCase):
         self.assertEqual(boss.post(f"{url}reset-code/").status_code, 400)
         self.assertEqual(boss.patch(url, {"name": "Dee Two", "is_active": False}, format="json").status_code, 200)
 
+    def test_the_office_signs_in_by_email_only(self):
+        login = lambda who, pw=PW: client().post("/api/auth/login/", {"phone": who, "password": pw}, format="json")
+        self.assertEqual(login("Boss@example.com").status_code, 200)
+        self.assertEqual((login("5125550100").status_code, list(login("5125550100").data)), (400, ["phone"]))
+        self.assertEqual(login("5125550100", "wrong-word-77").status_code, 401)  # says nothing to a stranger
+        self.assertEqual(login("5125550101").status_code, 200)  # drivers may use their phone number
+
+    def test_an_account_without_a_proven_email_reaches_nothing(self):
+        old = User.objects.create_user("+15125550170", PW, name="Old", company=self.company)
+        for who, paths in ((old, ("deliveries/", "drivers/", "overview/", "keys/", "invitations/", "cash/")), (self.driver, ("deliveries/", "vehicles/", "cash/"))):
+            for path in paths:
+                self.assertEqual(client(who).get(f"/api/{path}").status_code, 403, path)
+            self.assertTrue(client(who).get("/api/me/").data["needs_email"])
+        self.assertEqual(client().post("/api/auth/login/", {"phone": "5125550170", "password": PW}, format="json").status_code, 200)
+        client(old).post("/api/me/email/", {"email": "old@example.com", "password": PW}, format="json")
+        self.assertFalse(client(old).put("/api/me/email/", {"email": "old@example.com", "email_code": self.code()}, format="json").data["needs_email"])
+        self.assertEqual(client(old).get("/api/drivers/").status_code, 200)
+        self.assertEqual(client(old).patch("/api/me/", {"email": None}, format="json").status_code, 400)  # and it stays
+
+    def test_a_wrong_key_locks_nobody_out(self):
+        User.objects.update(email_verified=False)
+        self.assertEqual(client(User.objects.get(pk=self.boss.pk)).get("/api/drivers/").status_code, 200)
+
     def test_brevo_and_failure(self):
         with override_settings(BREVO_API_KEY="k"), mock.patch.object(mail.urllib.request, "urlopen") as door:
             self.assertTrue(mail.send("a@example.com", "test"))
@@ -164,7 +187,7 @@ class WithoutMail(TestCase):
         cache.clear()
 
     def test_everything_else_still_works(self):
-        r = client().post("/api/auth/register/", {"company_name": "W", "name": "Bo", "phone": "9812345678", "password": PW}, format="json")
+        r = client().post("/api/auth/register/", {"company_name": "W", "name": "Bo", "phone": "9812345678", "email": "bo@example.com", "password": PW}, format="json")
         self.assertEqual(r.status_code, 201)
         boss = client(User.objects.get())
         self.assertEqual(boss.post("/api/invitations/", {"name": "A", "email": "a@example.com"}, format="json").status_code, 400)

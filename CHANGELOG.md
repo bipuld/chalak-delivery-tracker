@@ -46,6 +46,13 @@ Newest first. The project began on 23 December 2026.
 - With email set up, drivers join only by invitation and choose their own password; the office cannot set it or change a confirmed address
 - Where the company asks for it, now the usual for new companies, a driver sees only the identity check and the office until the office has confirmed who they are
 
+**Trust**
+- Every account has a proven email address; the office signs in with it
+- Deliveries that do not fit together are marked for the office: far from the address, a made-up location, no location, sent late
+- An optional code from the customer, and "I did not receive this" on the customer's page
+- A driver is signed in on one device at a time, cannot change a checked name, and cannot start duty with an expired licence
+- The driver's app no longer receives the customer's tracking link
+
 **App updates**
 - The Android app says when a new version is ready and opens the download, also with a notification while it waits in the background
 

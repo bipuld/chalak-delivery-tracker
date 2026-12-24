@@ -8,15 +8,16 @@ import { DriverPick } from '@/components/DriverPick';
 import { driving, useMinute } from '@/components/FleetMap';
 import { Map } from '@/components/Map';
 import { photoUrl, type Marker } from '@/components/mapPage';
-import { Avatar, Blank, Button, Notice, Field, IconButton, Section, Stars, StatusTag, Text, UrgentTag, confirm, errorText, useStyles } from '@/components/ui';
+import { CheckTag } from '@/components/DeliveryRow';
+import { Avatar, Blank, Button, Icon, Notice, Field, IconButton, Section, Stars, StatusTag, Text, UrgentTag, confirm, errorText, useStyles } from '@/components/ui';
 import { ApiError, api, useSession } from '@/lib/api';
 import { startCall } from '@/lib/calls';
-import { day, digits, money, t, useT, when, type Key } from '@/lib/i18n';
+import { day, digits, distance, money, t, useT, when, type Key } from '@/lib/i18n';
 import { useConnected } from '@/lib/live';
 import { cache, markDelivery, useDelivery, useDrivers, useLiveDrivers, usePerson, usePhoto, useWay } from '@/lib/queries';
 import { useDuty } from '@/lib/tracking';
 import { takePhoto } from '@/lib/photo';
-import type { Delivery } from '@/lib/types';
+import type { Delivery, Flag } from '@/lib/types';
 import { useColors } from '@/lib/theme';
 
 const isOpen = (d: Delivery) => ['pending', 'assigned', 'on_the_way'].includes(d.status);
@@ -58,6 +59,7 @@ export default function DeliveryScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <StatusTag status={d.status} />
           {d.urgent && isOpen(d) && <UrgentTag />}
+          {d.to_check && <CheckTag />}
         </View>
         {!!d.eta_minutes && d.status === 'on_the_way' && <Text size="big" weight={600}>{tr('delivery.eta', { n: d.eta_minutes })}</Text>}
         <Text size="title" weight={700} selectable>{d.address}</Text>
@@ -94,6 +96,7 @@ export default function DeliveryScreen() {
         <Button kind="plain" icon="phone" label={tr('delivery.call')} style={{ flex: 1 }} onPress={() => void Linking.openURL(`tel:${d.customer_phone}`)} />
         <Button kind="plain" icon="directions" label={tr('delivery.navigate')} style={{ flex: 1 }} onPress={directions} />
       </View>
+      {role === 'dispatcher' && <Doubt d={d} />}
       {role === 'driver' ? <DriverActions d={d} finish={asked.finish === '1'} /> : <DispatcherActions d={d} />}
       {d.rating != null && (
         <View style={{ gap: 4 }}>
@@ -117,6 +120,48 @@ export default function DeliveryScreen() {
       )}
       </View>
     </ScrollView>
+  );
+}
+
+const FLAGS: Flag[] = ['not_received', 'wrong_code', 'no_code', 'fake_gps', 'far', 'late', 'no_place'];
+
+/** What does not fit about a closed delivery, for a person to judge. */
+function Doubt({ d }: { d: Delivery }) {
+  const tr = useT();
+  const color = useColors();
+  const save = useSave();
+  const found = FLAGS.filter((f) => d.flags?.[f]);
+  if (d.door_code)
+    return (
+      <View style={{ backgroundColor: color.lanePale, borderRadius: 24, padding: 18, gap: 2 }}>
+        <Text size="big" weight={800} selectable>{tr('code.office', { code: digits(d.door_code) })}</Text>
+        <Text size="small">{tr('code.officeHint')}</Text>
+      </View>
+    );
+  if (!found.length) return null;
+  const done = () =>
+    save.run(async () => {
+      await api(`/api/deliveries/${d.id}/checked/`, { method: 'POST' });
+      for (const key of ['deliveries', 'delivery', 'overview']) void cache.invalidateQueries({ queryKey: [key] });
+    });
+  const value = (f: Flag): Record<string, string> | undefined => (f === 'far' ? { d: distance(Number(d.flags!.far)) } : f === 'late' ? { h: digits(String(Math.round(Number(d.flags!.late) / 60))) } : undefined);
+  return (
+    <View style={{ backgroundColor: d.to_check ? color.redPale : color.card, borderRadius: 28, padding: 18, gap: 12 }}>
+      {d.to_check && <Text size="big" weight={800}>{tr('check.title')}</Text>}
+      {found.map((f) => (
+        <View key={f} style={{ flexDirection: 'row', gap: 10 }}>
+          <Icon name="alert-circle-outline" tint={d.to_check ? color.red : color.soft} />
+          <Text weight={600} style={{ flex: 1 }}>{tr(`flag.${f}`, value(f))}</Text>
+        </View>
+      ))}
+      {d.to_check ? (
+        <>
+          <Text size="small">{tr('check.text')}</Text>
+          <Button icon="check" label={tr('check.done')} busy={save.busy} onPress={() => void done()} />
+        </>
+      ) : <Text size="small" tint={color.soft}>{tr('check.by', { name: d.checked_by_name ?? '' })}</Text>}
+      {!!save.error && <Notice tone="bad" text={errorText(save.error)} />}
+    </View>
   );
 }
 
@@ -162,17 +207,32 @@ function DriverActions({ d, finish }: { d: Delivery; finish: boolean }) {
   const [paid, setPaid] = useState(d.cod_amount.replace(/\.00$/, ''));
   const [why, setWhy] = useState('');
   const [denied, setDenied] = useState(false);
+  const needsCode = useSession((s) => s.user?.ask_code);
+  const [code, setCode] = useState('');
+  const [noCode, setNoCode] = useState(false);
+  const [left, setLeft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   if (d.status !== 'assigned' && d.status !== 'on_the_way') return null;
   const cash = Number(d.cod_amount) > 0;
   const got = Number(paid.replace(/[,\s]/g, '') || NaN);
   const full = got === Number(d.cod_amount);
   const settled = !cash || (Number.isFinite(got) && got >= 0 && (full || !!why.trim()));
+  const proven = !needsCode || (noCode ? !!photo : code.trim().length === 4);
 
   async function mark(status: 'on_the_way' | 'delivered' | 'failed', note = '') {
     setBusy(true);
     try {
-      await markDelivery(d, status, note, recipient.trim(), photo, status === 'delivered' && cash ? { cash: got.toFixed(2), cash_note: full ? '' : why.trim() } : undefined);
+      if (status === 'delivered' && needsCode && !noCode) {
+        // Without a signal the server checks it later.
+        const answer = await api<{ ok: boolean; left: number }>(`/api/deliveries/${d.id}/code/`, { method: 'POST', body: { code: code.trim() } }).catch(() => null);
+        if (answer && !answer.ok) {
+          setLeft(answer.left);
+          setCode('');
+          if (!answer.left) setNoCode(true);
+          return;
+        }
+      }
+      await markDelivery(d, status, note, recipient.trim(), photo, status === 'delivered' ? { ...(cash && { cash: got.toFixed(2), cash_note: full ? '' : why.trim() }), ...(needsCode && !noCode && { code: code.trim() }) } : undefined);
       if (status !== 'on_the_way') goBack();
     } finally {
       setBusy(false);
@@ -202,11 +262,22 @@ function DriverActions({ d, finish }: { d: Delivery; finish: boolean }) {
             {!full && <Field label={tr('delivery.paidWhy')} value={why} onChangeText={setWhy} maxLength={255} />}
           </View>
         )}
+        {needsCode && (noCode ? (
+          <>
+            <Notice text={tr('code.noneText')} />
+            {left !== 0 && <Button kind="plain" label={tr('code.have')} disabled={busy} onPress={() => setNoCode(false)} />}
+          </>
+        ) : (
+          <View style={{ gap: 10 }}>
+            <Field label={tr('code.ask')} hint={tr('code.askHint')} value={code} onChangeText={setCode} error={left != null ? tr('code.wrong', { n: digits(String(left)) }) : undefined} keyboardType="number-pad" maxLength={4} style={{ fontSize: 28, minHeight: 62, letterSpacing: 8 }} />
+            <Button kind="plain" label={tr('code.none')} disabled={busy} onPress={() => setNoCode(true)} />
+          </View>
+        ))}
         <Field label={tr('delivery.recipient')} hint={tr('delivery.recipientHint')} value={recipient} onChangeText={setRecipient} maxLength={120} />
         {photo && <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} accessibilityLabel={tr('delivery.photoHave')} style={{ height: 180, borderRadius: 12 }} />}
         {denied && <Notice tone="bad" text={tr('delivery.photoDenied')} />}
         <Button kind="plain" icon="camera-outline" label={tr(photo ? 'delivery.photoAgain' : 'delivery.photo')} disabled={busy} onPress={() => void snap()} />
-        <Button icon="check" label={deliveredLabel} busy={busy} disabled={!settled} onPress={() => void mark('delivered')} />
+        <Button icon="check" label={deliveredLabel} busy={busy} disabled={!settled || !proven} onPress={() => void mark('delivered')} />
         <Button kind="plain" icon="arrow-left" label={tr('common.back')} disabled={busy} onPress={() => setFinishing(false)} />
       </Section>
     );

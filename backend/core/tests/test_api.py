@@ -61,7 +61,7 @@ class Base(APITestCase):
 class AuthTests(Base):
     def test_register_login_refresh_logout(self):
         c = client()
-        r = c.post("/api/auth/register/", {"company_name": "New", "name": "N", "phone": "9866666666", "password": PW}, format="json")
+        r = c.post("/api/auth/register/", {"company_name": "New", "name": "N", "phone": "9866666666", "email": "n@example.com", "password": PW}, format="json")
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(r.data["user"]["role"], "dispatcher")
         r = c.post("/api/auth/login/", {"phone": "9866666666", "password": PW}, format="json")
@@ -76,7 +76,7 @@ class AuthTests(Base):
 
     def test_weak_password_and_role_injection(self):
         c = client()
-        body = {"company_name": "N", "name": "N", "phone": "9866666666", "password": "12345678"}
+        body = {"company_name": "N", "name": "N", "phone": "9866666666", "email": "n@example.com", "password": "12345678"}
         self.assertIn("password", c.post("/api/auth/register/", body, format="json").data)
         r = self.b.patch("/api/me/", {"role": "driver", "phone": "9", "language": "ne"}, format="json")
         self.assertEqual((r.data["role"], r.data["phone"], r.data["language"]), ("dispatcher", "9811111111", "ne"))

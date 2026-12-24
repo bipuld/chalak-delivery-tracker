@@ -9,12 +9,12 @@ import { useSave } from './Form';
 import { Button, Field, Icon, Notice, PasswordField, Text, errorText } from './ui';
 
 /** One's email address. It counts after a code from it, because it can reset the password. */
-export function MyEmail({ onDone }: { onDone: (u: User) => Promise<void> }) {
+export function MyEmail({ onDone, first = false }: { onDone: (u: User) => Promise<void>; first?: boolean }) {
   const tr = useT();
   const color = useColors();
   const save = useSave();
   const user = useSession((s) => s.user)!;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(first);
   const [email, setEmail] = useState(user.email ?? '');
   const [password, setPassword] = useState('');
   const [sent, setSent] = useState('');
@@ -24,19 +24,20 @@ export function MyEmail({ onDone }: { onDone: (u: User) => Promise<void> }) {
   const shown = ['email', 'password', 'email_code'].some((f) => save.field(f));
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      {!first && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Icon name="email-outline" tint={color.soft} />
         <View style={{ flex: 1 }}>
           <Text weight={600} numberOfLines={1}>{user.email || tr('email.none')}</Text>
           <Text size="small" weight={600} tint={user.email_verified ? color.green : color.soft}>{tr(user.email_verified ? 'email.proven' : 'email.why')}</Text>
         </View>
-      </View>
+      </View>}
       {!open ? <Button kind="plain" icon="email-check-outline" label={tr(user.email_verified ? 'email.change' : 'email.prove')} onPress={() => setOpen(true)} />
         : sent ? (
           <>
             <Notice text={tr('email.sent', { email: sent })} />
             <Field label={tr('forgot.code')} value={code} onChangeText={setCode} error={save.field('email_code')} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} autoFocus />
             <Button label={tr('totp.confirm')} busy={save.busy} disabled={code.trim().length !== 6} onPress={check} />
+            <Button kind="plain" label={tr('common.back')} disabled={save.busy} onPress={() => setSent('')} />
           </>
         ) : (
           <>

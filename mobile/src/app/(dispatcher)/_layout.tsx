@@ -1,8 +1,9 @@
+import { EmailGate } from '@/components/Gate';
 import { AppTabs } from '@/components/tabs';
 
 export default function DispatcherTabs() {
   return (
-    <AppTabs
+    <EmailGate><AppTabs
       tabs={[
         { name: 'overview', title: 'nav.overview', icon: 'home-variant-outline', home: true },
         { name: 'map', title: 'nav.map', icon: 'map-outline' },
@@ -11,6 +12,6 @@ export default function DispatcherTabs() {
         { name: 'team', title: 'nav.team', icon: 'account-group-outline' },
         { name: 'reports', title: 'nav.reports', icon: 'chart-bar' },
       ]}
-    />
+    /></EmailGate>
   );
 }

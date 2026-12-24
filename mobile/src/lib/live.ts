@@ -18,6 +18,7 @@ type Message =
   | { type: 'trip'; driver: number; active: boolean }
   | { type: 'delivery'; id: number }
   | { type: 'cash'; driver: number }
+  | { type: 'session' }
   | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null; person?: number | null; vehicle?: VehicleKind | null }
   | { type: 'message'; message: ChatMessage; name: string }
   | { type: 'ticks'; chat: string; got: number; read: number }
@@ -110,6 +111,7 @@ function startLive() {
       if (m.type === 'person') return onPerson(m.person);
       if (m.type === 'presence') return onPresence(m);
       if (m.type === 'notice') return onNotice(m);
+      if (m.type === 'session') return void api('/api/me/').catch(() => undefined); // an older device finds out that it is signed out
       if (m.type === 'location') {
         const known = cache.getQueryData<LiveDriver[]>(['live'])?.some((d) => d.driver === m.driver);
         if (!known) return void cache.invalidateQueries({ queryKey: ['live'] });
@@ -178,14 +180,14 @@ function startLive() {
     }
 
     function onNotice(n: Extract<Message, { type: 'notice' }>) {
-      for (const key of ['notices', 'mine', 'deliveries', 'delivery', 'drivers', 'identity', 'calls', 'cash']) void cache.invalidateQueries({ queryKey: [key] });
-      const road = n.kind === 'duty_on' || n.kind === 'set_off' || n.kind === 'driving';
+      for (const key of ['notices', 'overview', 'mine', 'deliveries', 'delivery', 'drivers', 'identity', 'calls', 'cash']) void cache.invalidateQueries({ queryKey: [key] });
+      const road = n.kind === 'duty_on' || n.kind === 'set_off' || n.kind === 'driving' || n.kind === 'fake_gps';
       if (road) for (const key of ['live', 'overview']) void cache.invalidateQueries({ queryKey: [key] });
       toast(n.title, n.body, () => {
         if (road && n.person) router.push({ pathname: '/map', params: { driver: String(n.person) } });
         else if (n.kind.startsWith('cash')) router.push('/cash');
         else if (n.delivery) router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } });
-        else if (n.kind === 'identity_new' || n.kind === 'reset_ask') router.push('/team');
+        else if (n.kind === 'identity_new' || n.kind === 'reset_ask' || n.kind === 'new_device') router.push('/team');
         else if (n.kind.startsWith('identity')) router.push('/identity');
         else router.push(inbox());
       }, { person: road ? n.person : undefined, vehicle: road ? n.vehicle ?? undefined : undefined, photo: road ? cache.getQueryData<Person[]>(['people'])?.find((p) => p.id === n.person)?.photo : undefined, icon: road ? 'road' : n.kind.startsWith('cash') ? 'cash' : n.delivery ? 'package' : n.kind === 'missed_call' ? 'phone' : 'shield', data: n.delivery ? { deliveryId: n.delivery } : { screen: n.kind } });

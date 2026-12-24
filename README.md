@@ -19,6 +19,7 @@ Delivery and vehicle tracking for businesses in any country: one React Native ap
 | Read this | To |
 |---|---|
 | [Use cases](docs/USE_CASES.md) | Learn how the office, drivers and customers use it, step by step, with a ten-minute demo |
+| [Accounts and trust](docs/TRUST.md) | See who gets in, and how dishonest deliveries come to light |
 | [Cash](docs/CASH.md) | Understand cash collection and handover, and the rules that close the gaps |
 | [Developer setup](docs/DEVELOPER_SETUP.md) | Install, run, change and test it |
 | [Architecture](docs/ARCHITECTURE.md) | See how the parts fit together: data, live updates, offline work, calls, security |

@@ -1,8 +1,8 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
 
-from . import assistant, cash, connect, invites, people, places, planner, release, roads, talk, views
+from . import assistant, cash, connect, invites, people, places, planner, release, roads, talk, trust, views
 
 router = DefaultRouter()
 router.register("drivers", views.DriverViewSet, "driver")
@@ -21,7 +21,7 @@ urlpatterns = [
     path("me/email/", invites.MyEmailView.as_view()),
     path("auth/login/", views.LoginView.as_view()),
     path("auth/refresh/", TokenRefreshView.as_view()),
-    path("auth/logout/", TokenBlacklistView.as_view()),
+    path("auth/logout/", views.LogoutView.as_view()),
     path("auth/options/", views.AuthOptionsView.as_view()),
     path("auth/forgot/", views.ForgotView.as_view()),
     path("auth/reset/", views.ResetView.as_view()),
@@ -75,6 +75,9 @@ urlpatterns = [
     path("sync/", views.SyncView.as_view()),
     path("reports/", views.ReportView.as_view()),
     path("reports/csv/", views.ReportCsvView.as_view()),
+    path("deliveries/<int:pk>/code/", trust.CodeView.as_view()),
+    path("deliveries/<int:pk>/checked/", trust.CheckedView.as_view()),
+    path("track/<str:token>/not-received/", trust.NotReceivedView.as_view()),
     path("track/<str:token>/rate/", views.RateView.as_view()),
     path("track/<str:token>/", views.PublicTrackView.as_view()),
     path("", include(router.urls)),

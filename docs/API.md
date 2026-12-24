@@ -131,6 +131,8 @@ Each operation gets its own answer: `ok`, or `rejected` with a code. Both mean t
 | `reason_required` | A failed delivery needs a reason |
 | `vehicle_unavailable` | The vehicle is no longer in use |
 | `not_verified` | The office requires an identity check first |
+| `no_email` | The email address is not confirmed yet |
+| `licence_expired` | The licence's last day has passed |
 | `invalid` | Something in the operation is wrong |
 
 ## Map, places and weather
@@ -206,6 +208,19 @@ A call rings for 45 seconds. `409` has the code `busy`, `full` (eight people) or
 | `GET /api/reports/?from=&to=` | office | Totals, each day, each driver. Up to one year |
 | `GET /api/reports/csv/?from=&to=` | office | Spreadsheet with status, cash due, cash received and reason |
 | `GET /api/notifications/`, `unread/`, `POST read/` | staff | Own notifications |
+
+## Trust
+
+See [Accounts and trust](TRUST.md).
+
+| Call | Who | What |
+|---|---|---|
+| `POST /api/deliveries/{id}/code/` | its driver | Is this the customer's code? Five wrong ones at most |
+| `POST /api/deliveries/{id}/checked/` | office | Someone has looked into a marked delivery |
+| `GET /api/deliveries/?status=check` | office | Marked and not looked at yet |
+| `POST /api/track/{token}/not-received/` | anyone with the link | The parcel never came |
+
+`status` operations take `code` and `mocked`, `point` operations take `mocked`. A driver signed out by another device gets 401 with the code `other_device`.
 
 ## Customer's page
 

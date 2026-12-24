@@ -38,6 +38,9 @@ TEXT = {
         "duty_on": ("{name} is on duty", "Started with {vehicle}"),
         "set_off": ("{name} is on the way", "Driving to {customer}, {address}"),
         "driving": ("{name} started driving", "{vehicle} is moving. {stops}"),
+        "check": ("Check this delivery", "{driver}, {customer}: {why}"),
+        "fake_gps": ("Location is not real", "An app on {name}'s phone makes up its position"),
+        "new_device": ("{name} signed in on another device", "The device before was signed out. Not expected? Call the driver"),
         "failed": ("Delivery failed", "{driver} could not deliver to {customer}: {reason}"),
     },
     "ne": {
@@ -62,6 +65,9 @@ TEXT = {
         "duty_on": ("{name} ड्युटीमा", "{vehicle} मा सुरु गर्नुभयो"),
         "set_off": ("{name} बाटोमा", "{customer}, {address} तर्फ जाँदै"),
         "driving": ("{name} ले चलाउन थाल्नुभयो", "{vehicle} चल्दैछ। {stops}"),
+        "check": ("यो डेलिभरी जाँच्नुहोस्", "{driver}, {customer}: {why}"),
+        "fake_gps": ("स्थान साँचो होइन", "{name} को फोनको एउटा एपले नक्कली स्थान देखाउँदैछ"),
+        "new_device": ("{name} ले अर्को यन्त्रबाट साइन इन गर्नुभयो", "पहिलेको यन्त्र साइन आउट भयो। थाहा नभएको भए चालकलाई फोन गर्नुहोस्"),
         "failed": ("डेलिभरी हुन सकेन", "{driver} ले {customer} लाई डेलिभरी गर्न सक्नुभएन: {reason}"),
     },
     "es": {
@@ -86,8 +92,19 @@ TEXT = {
         "duty_on": ("{name} está en turno", "Empezó con {vehicle}"),
         "set_off": ("{name} va en camino", "Hacia {customer}, {address}"),
         "driving": ("{name} empezó a conducir", "{vehicle} está en movimiento. {stops}"),
+        "check": ("Revise esta entrega", "{driver}, {customer}: {why}"),
+        "fake_gps": ("La ubicación no es real", "Una aplicación en el teléfono de {name} inventa su posición"),
+        "new_device": ("{name} inició sesión en otro dispositivo", "Se cerró la sesión del anterior. ¿No lo esperaba? Llame al conductor"),
         "failed": ("Entrega fallida", "{driver} no pudo entregar a {customer}: {reason}"),
     },
+}
+
+
+# In the order of core/trust.py.
+WHY = {
+    "en": {"not_received": "the customer says it never came", "wrong_code": "wrong customer code", "no_code": "no customer code", "fake_gps": "the location was made up", "far": "far from the address"},
+    "ne": {"not_received": "ग्राहकले पाइनँ भन्नुभयो", "wrong_code": "ग्राहकको कोड गलत", "no_code": "ग्राहकको कोड छैन", "fake_gps": "नक्कली स्थान", "far": "ठेगानाबाट टाढा"},
+    "es": {"not_received": "el cliente dice que no llegó", "wrong_code": "código del cliente incorrecto", "no_code": "sin código del cliente", "fake_gps": "la ubicación era inventada", "far": "lejos de la dirección"},
 }
 
 
@@ -107,6 +124,8 @@ def render(notification, language):
     title, body = TEXT[language][notification.kind]
     params = {"customer": "", "address": "", "driver": "", "reason": "", "name": "", "amount": "", "due": "", "left": "", "vehicle": "", **notification.params}
     params |= {k: money(params[k], notification.user.company, language) for k in MONEY if params[k] != ""}
+    if "why" in params:
+        params["why"] = ", ".join(WHY[language][w] for w in params["why"] if w in WHY[language])
     if "stops" in params:
         n = params["stops"]
         many = "" if n == 1 else "s"

@@ -34,6 +34,8 @@ class Company(models.Model):
     phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
     # Drivers may only use the system once the office has checked who they are.
     require_verification = models.BooleanField(default=False)
+    # The customer has a code, and the driver needs it to finish a delivery.
+    delivery_code = models.BooleanField(default=False)
     # Decide money, miles or kilometres, and where places are searched.
     country = models.CharField(max_length=2, default="NP", validators=[known_country])
     time_zone = models.CharField(max_length=40, blank=True, help_text="Empty: the usual one of the country.")
@@ -48,7 +50,9 @@ class Company(models.Model):
 
 def cleared(company):
     """For lists of drivers: those who may work."""
-    return Q(identity="verified") if company.require_verification else Q()
+    from . import mail
+
+    return (Q(identity="verified") if company.require_verification else Q()) & (Q(email_verified=True) if mail.works() else Q())
 
 
 class UserManager(BaseUserManager):
@@ -101,6 +105,8 @@ class User(AbstractUser):
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     last_seen = models.DateTimeField(null=True, editable=False)
+    # A driver is signed in on one device at a time, so nobody lends an account to someone else.
+    session = models.CharField(max_length=32, blank=True, editable=False)
     # Codes from an authenticator app, to reset a forgotten password without SMS.
     totp_secret = models.CharField(max_length=32, blank=True, editable=False)
     totp_on = models.BooleanField("authenticator app", default=False)
@@ -128,12 +134,21 @@ class User(AbstractUser):
         super().save(*args, **kwargs)
 
     @property
+    def needs_email(self):
+        """Everyone of a company proves an email address, once email is known to work on this server."""
+        from . import mail
+
+        return bool(self.company_id and not self.email_verified and mail.works())
+
+    @property
     def locked(self):
-        """A driver whose identity the office has not confirmed yet, where the company asks for it.
+        """A driver who has not proven the email address, or whose identity the office has not confirmed where the company asks for it.
 
         Someone who is on duty is not cut off in the middle of the road.
         """
-        if self.role != self.Role.DRIVER or self.identity == self.Identity.VERIFIED or not (self.company and self.company.require_verification):
+        if self.role != self.Role.DRIVER or not self.company:
+            return False
+        if not self.needs_email and (self.identity == self.Identity.VERIFIED or not self.company.require_verification):
             return False
         return not self.trips.filter(ended_at=None).exists()
 
@@ -219,6 +234,11 @@ class Delivery(models.Model):
     )
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     closed_at = models.DateTimeField(null=True, blank=True)
+    # What does not fit together, for the office to look at. See core/trust.py.
+    flags = models.JSONField(default=dict, blank=True, editable=False)
+    checked_at = models.DateTimeField(null=True, editable=False)
+    checked_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, editable=False, related_name="+")
+    code_tries = models.PositiveSmallIntegerField(default=0, editable=False)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -344,6 +364,7 @@ class Trip(models.Model):
     ended_at = models.DateTimeField(null=True, blank=True)
     distance_m = models.PositiveIntegerField(default=0)
     moved_at = models.DateTimeField(null=True, editable=False)  # when the office was told that the wheels turn
+    fake_gps = models.BooleanField(default=False, editable=False)  # an app on the phone made positions up
 
     def __str__(self):
         return f"{self.driver.name}, {timezone.localtime(self.started_at):%d %b %H:%M}"
@@ -397,6 +418,9 @@ class Notification(models.Model):
         DUTY_ON = "duty_on"
         SET_OFF = "set_off"
         DRIVING = "driving"
+        CHECK = "check"
+        FAKE_GPS = "fake_gps"
+        NEW_DEVICE = "new_device"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     kind = models.CharField(max_length=12, choices=Kind)

@@ -9,8 +9,8 @@ import { useT, type Key } from '@/lib/i18n';
 import { useDeliveries, useDrivers } from '@/lib/queries';
 import { useWide } from '@/lib/wide';
 
-type Show = 'open' | 'pending' | 'on_the_way' | 'late' | 'closed';
-const shows: Record<Show, Key> = { open: 'list.open', pending: 'home.unassigned', on_the_way: 'home.way', late: 'cat.late', closed: 'list.closed' };
+type Show = 'open' | 'pending' | 'on_the_way' | 'late' | 'check' | 'closed';
+const shows: Record<Show, Key> = { open: 'list.open', pending: 'home.unassigned', on_the_way: 'home.way', late: 'cat.late', check: 'list.check', closed: 'list.closed' };
 
 export default function Deliveries() {
   const tr = useT();
@@ -70,7 +70,7 @@ export default function Deliveries() {
         ListEmptyComponent={
           board && q.rows.length ? <View style={{ paddingHorizontal: 20 }}><Board rows={q.rows} /></View> : <Blank
             loading={q.isPending} error={q.error} onRetry={q.refetch}
-            text={search ? tr('list.noMatch', { q: search }) : tr(status === 'closed' ? 'list.emptyClosed' : 'list.emptyOpen')}
+            text={search ? tr('list.noMatch', { q: search }) : tr(status === 'check' ? 'list.emptyCheck' : status === 'closed' ? 'list.emptyClosed' : 'list.emptyOpen')}
           />
         }
         contentContainerStyle={{ paddingBottom: 24 }}

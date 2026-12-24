@@ -40,7 +40,7 @@ function Inner({ driver }: { driver?: Driver }) {
     });
 
   return (
-    <Form save={save} label={tr('common.save')} onSave={go} ready={!!(name.trim() && phone && (driver || password))} fields={['name', 'phone', 'email', 'password']}>
+    <Form save={save} label={tr('common.save')} onSave={go} ready={!!(name.trim() && phone && (driver || (password && email.includes('@'))))} fields={['name', 'phone', 'email', 'password']}>
       <Stack.Screen options={{ title: tr(driver ? 'team.editDriver' : 'team.addDriver') }} />
       <Field label={tr('team.name')} value={name} onChangeText={setName} error={save.field('name')} />
       <Field label={tr('team.phone')} value={phone} onChangeText={setPhone} error={save.field('phone')} hint={tr('team.phoneHint')} keyboardType="phone-pad" />

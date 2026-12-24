@@ -26,7 +26,7 @@ class Worldwide(TestCase):
             self.assertTrue(w < e and s < n and r.sign and r.dial.isdecimal(), r)
 
     def test_a_company_from_britain(self):
-        r = client().post("/api/auth/register/", {"company_name": "Kestrel", "name": "Al", "phone": "07911 123456", "password": PW, "country": "GB", "time_zone": "Europe/London", "language": "es"}, format="json")
+        r = client().post("/api/auth/register/", {"company_name": "Kestrel", "name": "Al", "phone": "07911 123456", "email": "al@example.com", "password": PW, "country": "GB", "time_zone": "Europe/London", "language": "es"}, format="json")
         self.assertEqual((r.status_code, r.data["user"]["phone"]), (201, "+447911123456"), r.data)
         for typed in ("07911 123456", "+44 7911 123456", "7911123456"):
             self.assertEqual(client().post("/api/auth/login/", {"phone": typed, "password": PW}, format="json").status_code, 200, typed)

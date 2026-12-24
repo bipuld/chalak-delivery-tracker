@@ -49,6 +49,7 @@ export default function ControlRoom() {
           </View>
           <View style={{ width: 372, gap: 20 }}>
             <Checks />
+            <Suspicious n={o?.to_check ?? 0} />
             <Unplanned n={o?.unassigned ?? 0} />
             {o ? <Attention o={o} /> : <View style={styles.card}><Blank loading={q.isPending} error={q.error} onRetry={q.refetch} /></View>}
             {o && <Rating o={o} />}
@@ -61,7 +62,7 @@ export default function ControlRoom() {
     <ScrollView contentContainerStyle={{ gap: 24, paddingBottom: 24 }} refreshControl={refresh}>
       <Hero />
       <Categories o={o} />
-      <Side><Checks /><Unplanned n={o?.unassigned ?? 0} /></Side>
+      <Side><Checks /><Suspicious n={o?.to_check ?? 0} /><Unplanned n={o?.unassigned ?? 0} /></Side>
       <View style={{ gap: 12 }}>
         <Text size="big" weight={700} accessibilityRole="header" style={{ paddingHorizontal: 20 }}>{tr('live.title')}</Text>
         <LiveCards />
@@ -210,6 +211,20 @@ function Checks() {
     <Pressable accessibilityRole="button" onPress={() => router.push('/team')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.lanePale, borderRadius: 24, padding: 16 }}>
       <Icon name="shield-account-outline" />
       <Text weight={600} style={{ flex: 1 }}>{tr('home.waiting', { n })}</Text>
+      <Icon name="chevron-right" />
+    </Pressable>
+  );
+}
+
+/** Deliveries where something does not fit. */
+function Suspicious({ n }: { n: number }) {
+  const tr = useT();
+  const color = useColors();
+  if (!n) return null;
+  return (
+    <Pressable accessibilityRole="button" onPress={() => router.push(list('check'))} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.redPale, borderRadius: 24, padding: 16 }}>
+      <Icon name="eye-outline" tint={color.red} />
+      <Text weight={600} style={{ flex: 1 }}>{tr('check.home', { n: digits(String(n)) })}</Text>
       <Icon name="chevron-right" />
     </Pressable>
   );

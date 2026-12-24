@@ -17,7 +17,7 @@ A = (30.2747, -97.7404)
 class RegionTests(Base):
     def test_a_company_from_texas(self):
         r = client().post("/api/auth/register/", {
-            "company_name": "Tex", "name": "Al", "phone": "(512) 555-0142", "password": PW, "country": "US", "time_zone": "America/Chicago"}, format="json")
+            "company_name": "Tex", "name": "Al", "phone": "(512) 555-0142", "email": "al@example.com", "password": PW, "country": "US", "time_zone": "America/Chicago"}, format="json")
         self.assertEqual((r.status_code, r.data["user"]["phone"], r.data["user"]["country"]), (201, "+15125550142", "US"), r.data)
         login = client().post("/api/auth/login/", {"phone": "512-555-0142", "password": PW}, format="json")
         self.assertEqual(login.status_code, 200)
@@ -26,7 +26,7 @@ class RegionTests(Base):
         r = c.post("/api/deliveries/", {"customer_name": "D", "customer_phone": "(512) 555-0199", "address": "1 Main St", "cod_amount": "24.50"}, format="json")
         self.assertEqual(r.data["customer_phone"], "+15125550199")
         self.assertIn("Cash received ($)", c.get("/api/reports/csv/").content.decode("utf-8-sig"))
-        bad = client().post("/api/auth/register/", {"company_name": "T", "name": "A", "phone": "5125550143", "password": PW, "time_zone": "Mars/One"}, format="json")
+        bad = client().post("/api/auth/register/", {"company_name": "T", "name": "A", "phone": "5125550143", "email": "t@example.com", "password": PW, "time_zone": "Mars/One"}, format="json")
         self.assertEqual(list(bad.data), ["time_zone"])
 
     def test_today_is_the_companys_today(self):

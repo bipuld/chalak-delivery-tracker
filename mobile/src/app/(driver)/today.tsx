@@ -54,7 +54,7 @@ export default function Today() {
   const canPlan = open.filter((d) => d.lat != null).length > 1;
   const problem = problems[0];
   const problemKey = `problem.${problem?.code}`;
-  const known = ['problem.not_yours', 'problem.already_closed', 'problem.vehicle_unavailable', 'problem.not_verified'].includes(problemKey);
+  const known = ['problem.not_yours', 'problem.already_closed', 'problem.vehicle_unavailable', 'problem.not_verified', 'problem.no_email', 'problem.licence_expired'].includes(problemKey);
 
   const mineHere = useMyPlace();
   const from = on?.last ?? mineHere;

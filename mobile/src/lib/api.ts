@@ -7,9 +7,10 @@ import { setCountry } from './region';
 import type { User } from './types';
 
 interface Tokens { access: string; refresh: string }
-interface Session { ready: boolean; user: User | null }
+/** `moved`: signed out because a driver's account was opened on another device. */
+interface Session { ready: boolean; user: User | null; moved: boolean }
 
-export const useSession = create<Session>(() => ({ ready: false, user: null }));
+export const useSession = create<Session>(() => ({ ready: false, user: null, moved: false }));
 export const currentUser = () => useSession.getState().user;
 
 let tokens: Tokens | null = null;
@@ -44,6 +45,7 @@ export async function setUser(user: User) {
 export async function startSession(r: Tokens & { user: User }) {
   tokens = { access: r.access, refresh: r.refresh };
   await setSecret('tokens', JSON.stringify(tokens));
+  useSession.setState({ moved: false });
   await setUser(r.user);
 }
 
@@ -122,7 +124,11 @@ export async function request(path: string, options: Options = {}): Promise<Resp
   if (r.status === 401 && options.auth !== false && tokens) {
     if (tokens.access !== used || (await refresh())) r = await send(path, options);
     // Refreshing worked but this person is still refused: password changed or account closed.
-    if (r.status === 401) await clearSession();
+    if (r.status === 401) {
+      const why: { code?: string } = await r.clone().json().catch(() => ({}));
+      await clearSession();
+      if (why.code === 'other_device') useSession.setState({ moved: true });
+    }
   }
   if (!r.ok) {
     let body = {};

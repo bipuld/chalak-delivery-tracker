@@ -37,19 +37,19 @@ export default function Register() {
       await startSession(
         await api<{ access: string; refresh: string; user: User }>('/api/auth/register/', {
           method: 'POST', auth: false,
-          body: { company_name: company.trim(), name: name.trim(), phone: phone.trim(), password, language, ...(byMail && { email: address, email_code: code.trim() }), country: here.code, time_zone: here.zones.includes(myZone()) ? myZone() : here.zones[0] },
+          body: { company_name: company.trim(), name: name.trim(), phone: phone.trim(), password, language, email: address, ...(byMail && { email_code: code.trim() }), country: here.code, time_zone: here.zones.includes(myZone()) ? myZone() : here.zones[0] },
         }),
       );
     });
 
   return (
-    <Form save={save} label={tr(ask ? 'forgot.send' : 'register.go')} onSave={ask ? send : go} ready={!!(company.trim() && name.trim() && phone && password) && (!byMail || (ask ? address.includes('@') : code.trim().length === 6))} fields={['company_name', 'name', 'phone', 'password', 'email', 'email_code']}>
+    <Form save={save} label={tr(ask ? 'forgot.send' : 'register.go')} onSave={ask ? send : go} ready={!!(company.trim() && name.trim() && phone && password && address.includes('@')) && (!byMail || ask || code.trim().length === 6)} fields={['company_name', 'name', 'phone', 'password', 'email', 'email_code']}>
       <Picker label={tr('country.title')} hint={tr('country.hint')} value={here.code} onChange={setCountry} options={COUNTRIES} />
       <Field label={tr('register.company')} value={company} onChangeText={setCompany} error={save.field('company_name')} autoComplete="organization" />
       <Field label={tr('register.name')} value={name} onChangeText={setName} error={save.field('name')} autoComplete="name" />
+      <Field label={tr('invite.email')} hint={byMail ? tr('register.emailHint') : undefined} value={email} onChangeText={setEmail} error={save.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
       <Field label={tr('login.phone')} value={phone} onChangeText={setPhone} error={save.field('phone')} keyboardType="phone-pad" autoComplete="tel" placeholder={here.example} />
       <PasswordField label={tr('login.password')} value={password} onChangeText={setPassword} error={save.field('password')} hint={tr('register.hint')} autoComplete="new-password" />
-      {byMail && <Field label={tr('invite.email')} value={email} onChangeText={setEmail} error={save.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />}
       {byMail && !ask && (
         <>
           <Notice text={tr('email.sent', { email: sent })} />

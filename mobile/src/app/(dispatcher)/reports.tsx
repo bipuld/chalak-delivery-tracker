@@ -54,7 +54,7 @@ export default function Reports() {
                     <Text weight={600}>{money(d.cash)}</Text>
                   </View>
                   <Text size="small" tint={color.soft}>
-                    {`${tr('report.delivered')} ${digits(String(d.delivered))}, ${tr('report.failed')} ${digits(String(d.failed))}`}
+                    {`${tr('report.delivered')} ${digits(String(d.delivered))}, ${tr('report.failed')} ${digits(String(d.failed))}${d.flagged ? `, ${digits(String(d.flagged))} ${tr('report.flagged')}` : ''}`}
                   </Text>
                   <Text size="small" tint={color.soft}>
                     {`${distance(d.distance_m)}, ${tr('report.time', { h: digits((d.minutes / 60).toFixed(1)) })}`}

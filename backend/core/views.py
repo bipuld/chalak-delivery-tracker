@@ -21,9 +21,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView
 
-from . import accounts, ai, importer, mail, ml, regions, services, weather
+from . import accounts, ai, importer, mail, ml, regions, services, trust, weather
 from .live import make_ticket
 from .models import Delivery, LocationPoint, Notification, PredictionModel, Proof, PushDevice, Trip, User, Vehicle
 from .serializers import (
@@ -34,9 +35,20 @@ from .serializers import (
 
 
 class IsDispatcher(BasePermission):
+    message = None
+
     def has_permission(self, request, view):
         u = request.user
-        return bool(u.is_authenticated and u.company_id and u.role == User.Role.DISPATCHER)
+        if not (u.is_authenticated and u.company_id and u.role == User.Role.DISPATCHER):
+            return False
+        return not no_email(self, u)
+
+
+def no_email(permission, user):
+    if user.needs_email:
+        permission.message, permission.code = "Confirm your email address first.", "email_needed"
+        return True
+    return False
 
 
 class IsDriver(BasePermission):
@@ -57,7 +69,15 @@ class IsMember(IsStaff):
     code = "not_verified"
 
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and not request.user.locked
+        if not super().has_permission(request, view):
+            return False
+        u = request.user
+        if u.role == User.Role.DRIVER:
+            if not u.locked:
+                return True
+            no_email(self, u)
+            return False
+        return not no_email(self, u)
 
 
 def is_dispatcher(user):
@@ -73,11 +93,32 @@ def conflict(error):
 
 class LoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
+        by_email = "@" in str(attrs[self.username_field])
         attrs[self.username_field] = accounts.phone_of(attrs[self.username_field], attrs.get("password"))
         if accounts.is_locked(attrs[self.username_field]):
             raise Throttled(detail="Too many wrong passwords.")
         data = super().validate(attrs)
+        # Said only to someone who knows the password.
+        if self.user.role == User.Role.DISPATCHER and self.user.company_id and self.user.email_verified and not by_email and mail.ready():
+            raise ValidationError({"phone": ["The office signs in with the email address."]})
         return {**data, "user": UserSerializer(self.user).data}
+
+
+    @classmethod
+    def get_token(cls, user):
+        return accounts.open_session(user)
+
+
+class LogoutView(TokenBlacklistView):
+    """Also forgets which device a driver was on, so that the next sign-in is nothing special."""
+
+    def post(self, request, *args, **kwargs):
+        try:
+            token = RefreshToken(request.data.get("refresh"))
+            User.objects.filter(pk=token["user_id"], session=token.get("sid") or "-").update(session="")
+        except (TokenError, KeyError):
+            pass  # the answer below says so
+        return super().post(request, *args, **kwargs)
 
 
 class LoginView(TokenObtainPairView):
@@ -97,18 +138,13 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        refresh = RefreshToken.for_user(user)
-        return Response(
-            {
-                "access": str(refresh.access_token), "refresh": str(refresh),
-                "user": UserSerializer(user).data,
-            },
-            status=201,
-        )
+        answer = signed_in(user)
+        answer.status_code = 201
+        return answer
 
 
-def signed_in(user):
-    refresh = RefreshToken.for_user(user)
+def signed_in(user, same_device=False):
+    refresh = accounts.open_session(user, same_device)
     return Response(
         {"access": str(refresh.access_token), "refresh": str(refresh), "user": UserSerializer(user).data}
     )
@@ -234,7 +270,7 @@ class ChangePasswordView(APIView):
             raise ValidationError({"old": ["This is not your current password."]})
         check_password(new, phone=request.user.phone, name=request.user.name)
         accounts.set_password(request.user, new)
-        return signed_in(request.user)
+        return signed_in(request.user, same_device=True)
 
 
 class WeatherView(APIView):
@@ -306,7 +342,7 @@ class CompanyMixin:
         serializer.save(company=self.request.user.company)
 
 
-NOT_CHECKED = "This driver's identity is not confirmed yet."
+NOT_CHECKED = "This driver's email address or identity is not confirmed yet."
 
 
 class DriverViewSet(
@@ -379,6 +415,8 @@ class DeliveryViewSet(
                 qs = qs.filter(status__in=Delivery.OPEN).order_by(
                     "-urgent", F("scheduled_for").asc(nulls_last=True), "-created_at"
                 )
+            elif q.get("status") == "check" and is_dispatcher(self.request.user):
+                qs = qs.filter(trust.TO_CHECK).order_by("-closed_at")
             elif q.get("status") == "closed":
                 qs = qs.exclude(status__in=Delivery.OPEN)
             elif q.get("status"):
@@ -640,7 +678,7 @@ class SyncView(APIView):
         else:
             services.driver_status(
                 driver, op["id"], op["at"], data["delivery"], data["status"],
-                data["note"], data["lat"], data["lng"], data["recipient"], data["cash"], data["cash_note"],
+                data["note"], data["lat"], data["lng"], data["recipient"], data["cash"], data["cash_note"], data["code"], data["mocked"],
             )
 
 
@@ -692,6 +730,7 @@ class OverviewView(APIView):
             late=Count("pk", filter=late),
             delivered_today=Count("pk", filter=Q(status=S.DELIVERED, closed_at__gte=start)),
             failed_today=Count("pk", filter=failed),
+            to_check=Count("pk", filter=trust.TO_CHECK),
             stars=Avg("rating", filter=Q(closed_at__gte=start - timedelta(days=30))),
             ratings=Count("rating", filter=Q(closed_at__gte=start - timedelta(days=30))),
         )
@@ -780,7 +819,7 @@ class ReportView(APIView):
         ).filter(DELIVERED | FAILED)
         trips = Trip.objects.filter(company=company, started_at__gte=start, started_at__lt=end)
         counts = {
-            "delivered": Count("pk", filter=DELIVERED), "failed": Count("pk", filter=FAILED),
+            "delivered": Count("pk", filter=DELIVERED), "failed": Count("pk", filter=FAILED), "flagged": Count("pk", filter=~Q(flags={})),
         }
         cash = {"cash": Sum("cash_collected", filter=DELIVERED)}
         on_duty = Sum(
@@ -803,7 +842,7 @@ class ReportView(APIView):
 
         drivers = {
             u.pk: {
-                "id": u.pk, "name": u.name, "delivered": 0, "failed": 0, "cash": "0.00",
+                "id": u.pk, "name": u.name, "delivered": 0, "failed": 0, "flagged": 0, "cash": "0.00",
                 "distance_m": 0, "minutes": 0, "is_active": u.is_active,
             }
             for u in company.users.filter(role=User.Role.DRIVER).order_by("name")
@@ -811,7 +850,7 @@ class ReportView(APIView):
         for r in closed.order_by().values("driver").annotate(**counts, **cash):
             if r["driver"] in drivers:
                 drivers[r["driver"]].update(
-                    delivered=r["delivered"], failed=r["failed"], cash=f"{r['cash'] or 0:.2f}"
+                    delivered=r["delivered"], failed=r["failed"], flagged=r["flagged"], cash=f"{r['cash'] or 0:.2f}"
                 )
         for r in trips.order_by().values("driver").annotate(m=Sum("distance_m"), t=on_duty):
             if r["driver"] in drivers:
@@ -858,7 +897,7 @@ class ReportCsvView(APIView):
         out = csv.writer(response)
         out.writerow(
             ["Number", "Status", "Customer", "Phone", "Address", "Driver", f"Cash on delivery ({sign})",
-             f"Cash received ({sign})", "Cash note", "Created", "Closed"]
+             f"Cash received ({sign})", "Cash note", "Created", "Closed", "To look at"]
         )
 
         def local(at):
@@ -869,7 +908,7 @@ class ReportCsvView(APIView):
                 map(csv_safe, [
                     d.pk, d.status, d.customer_name, d.customer_phone, d.address,
                     d.driver.name if d.driver else "", d.cod_amount,
-                    d.cash_collected, d.cash_note, local(d.created_at), local(d.closed_at),
+                    d.cash_collected, d.cash_note, local(d.created_at), local(d.closed_at), ", ".join(d.flags),
                 ])
             )
         return response
@@ -889,6 +928,8 @@ def public_state(delivery):
         "home": [float(x) for x in regions.of(delivery.company).box.split(",")],
         # The customer sees what the driver wrote down, so a wrong amount comes to light.
         "paid": f"{delivery.cash_collected:.2f}" if delivery.status == Delivery.Status.DELIVERED and delivery.cash_collected else None,
+        "code": trust.door_code(delivery) if delivery.company.delivery_code and delivery.status in Delivery.OPEN else None,
+        "not_received": "not_received" in delivery.flags,
         "to_pay": f"{delivery.cod_amount:.2f}" if delivery.status in Delivery.OPEN and delivery.cod_amount else None,
     }
     if delivery.status == Delivery.Status.ON_THE_WAY and delivery.driver:

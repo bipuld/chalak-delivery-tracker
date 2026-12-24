@@ -89,7 +89,7 @@ class HasKey(BasePermission):
 class IsOffice(BasePermission):
     def has_permission(self, request, view):
         u = request.user
-        return bool(u.is_authenticated and u.company_id and u.role == User.Role.DISPATCHER)
+        return bool(u.is_authenticated and u.company_id and u.role == User.Role.DISPATCHER and not u.needs_email)
 
 
 class KeySerializer(serializers.ModelSerializer):

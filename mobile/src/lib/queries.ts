@@ -10,7 +10,7 @@ import { ApiError, api, clearSession, currentUser, refreshToken, request } from 
 import { statusOps } from './outbox';
 import { unregisterPush } from './push';
 import { flush, queue, useSync } from './sync';
-import { endDuty, useDuty } from './tracking';
+import { endDuty, useDuty, placeNow } from './tracking';
 import type { Call, Cash, CashBook, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Person, Place, PlanItem, Point, Report, Status, Trip, Vehicle, Way } from './types';
 
 const DAY = 24 * 3600 * 1000;
@@ -172,15 +172,16 @@ export const useDelivery = (id: number) =>
   });
 
 /** Works without a signal: shown at once, sent when possible. */
-export async function markDelivery(d: Delivery, status: Status, note = '', recipient = '', photo?: string | null, paid?: { cash: string; cash_note: string }) {
+export async function markDelivery(d: Delivery, status: Status, note = '', recipient = '', photo?: string | null, more?: { cash?: string; cash_note?: string; code?: string }) {
   const at = new Date();
   await cache.cancelQueries({ queryKey: ['mine'] });
   await cache.cancelQueries({ queryKey: ['delivery', d.id] });
   const next = applyStatus(d, status, at.toISOString());
   cache.setQueryData<Delivery>(['delivery', d.id], next);
   cache.setQueryData<Delivery[]>(['mine'], (all) => all?.map((x) => (x.id === d.id ? next : x)));
-  const here = useDuty.getState().duty?.last;
-  await queue('status', { delivery: d.id, status, note, recipient, ...paid, lat: here?.lat ?? null, lng: here?.lng ?? null }, at);
+  const last = useDuty.getState().duty?.last;
+  const here = status === 'on_the_way' ? last && { lat: last.lat, lng: last.lng } : await placeNow();
+  await queue('status', { delivery: d.id, status, note, recipient, ...more, lat: null, lng: null, ...here }, at);
   if (photo) await queue('proof', { delivery: d.id, photo }, at);
   void cache.invalidateQueries({ queryKey: ['mine'] });
   void cache.invalidateQueries({ queryKey: ['cash'] });

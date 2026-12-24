@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useSession } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useConnected } from '@/lib/live';
-import { useLiveDrivers, usePeople } from '@/lib/queries';
+import { useAuthOptions, useLiveDrivers, usePeople } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 import type { Driver } from '@/lib/types';
 import { Avatar, Icon, Text, vehicleIcon } from './ui';
@@ -19,9 +19,10 @@ export function DriverPick({ drivers, value, onChange, none, disabled }: {
   const duty = (id: number) => live.find((x) => x.driver === id);
   const online = (id: number) => !!people.find((p) => p.id === id)?.online;
   const rank = (d: Driver) => (duty(d.id) ? 0 : online(d.id) ? 1 : 2);
-  // Without a confirmed identity nobody gets work, where the company asks for it.
+  // Without a confirmed email address and identity nobody gets work, where the company asks for it.
   const must = useSession((s) => !!s.user?.must_verify);
-  const rows = drivers.filter((d) => !must || d.identity === 'verified').sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const byMail = useAuthOptions().data?.email;
+  const rows = drivers.filter((d) => (!must || d.identity === 'verified') && (!byMail || d.email_verified)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const box = (on: boolean) => ({ pressed }: { pressed: boolean }) => ({
     flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, padding: 12, borderRadius: 24, borderWidth: 2, flexGrow: 1, flexBasis: 240, opacity: disabled ? 0.5 : 1,
     borderColor: on ? color.main : color.card, backgroundColor: color.card, transform: [{ scale: pressed ? 0.98 : 1 }],
