@@ -17,6 +17,9 @@ import { Media } from './Media';
 import { ReactionBar, ReactionChips, ReactionNames } from './Reactions';
 import { Avatar, Blank, Button, Icon, IconButton, Notice, Text, confirm, useFont, errorText } from './ui';
 
+/** Phones have their own keyboard for these. */
+const EMOJI = ['😀', '😂', '😊', '😍', '😎', '🤔', '😢', '😡', '👍', '👎', '👏', '🙏', '💪', '👌', '🤝', '👋', '❤️', '🔥', '🎉', '✅', '❌', '⚠️', '📦', '🛵', '🚗', '🚚', '⛽', '📍', '🏠', '💰', '⏰', '☕'];
+
 const stage = (m: ChatMessage, got: number, read: number) => (m.local === 'sending' ? 'sending' : m.id <= read ? 'read' : m.id <= got ? 'got' : 'sent');
 
 /** One tick: the server has it. Two: it has arrived. Two coloured: it was read. */
@@ -50,7 +53,7 @@ function useSeen() {
 }
 
 /** One conversation. `bare` leaves the name to the screen's own header. */
-export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offset?: number; bare?: boolean }) {
+export function Chat({ chat, offset = 0, bare = false, about, onAbout }: { chat: ChatInfo; offset?: number; bare?: boolean; about?: boolean; onAbout?: () => void }) {
   const tr = useT();
   const color = useColors();
   const font = useFont();
@@ -63,6 +66,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
   const inside = useCall((s) => s.inside);
   const [text, setText] = useState('');
   const [choosing, setChoosing] = useState(false);
+  const [smiling, setSmiling] = useState(false);
   const [denied, setDenied] = useState(false);
   const rows = q.data?.pages.flatMap((p) => p.messages) ?? [];
   const newest = rows.find((m) => m.sender !== me.id && m.id)?.id ?? 0;
@@ -90,6 +94,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
     const words = text.trim();
     if (!words) return;
     setText('');
+    setSmiling(false);
     play('sent');
     void say(key, words);
   };
@@ -117,6 +122,7 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
         </View>
         <IconButton filled icon="phone" label={tr('call.voice')} onPress={() => void startCall(key, false)} />
         <IconButton filled icon="video" label={tr('call.video')} onPress={() => void startCall(key, true)} />
+        {onAbout && <IconButton filled={about} icon="dock-right" label={tr('chat.about')} onPress={onAbout} />}
       </View>
       {chat.kind === 'team' && group && !inside && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: color.greenPale }}>
@@ -149,8 +155,14 @@ export function Chat({ chat, offset = 0, bare = false }: { chat: ChatInfo; offse
           <Button kind="plain" icon="file-document-outline" label={tr('chat.file')} style={{ flexGrow: 1 }} onPress={() => void attach('file')} />
         </View>
       )}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 12, backgroundColor: color.card, borderTopWidth: 1, borderColor: color.line }}>
-        <IconButton icon={choosing ? 'close' : 'paperclip'} label={tr('chat.attach')} onPress={() => setChoosing(!choosing)} />
+      {smiling && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 2, padding: 10, paddingBottom: 0, backgroundColor: color.card }}>
+          {EMOJI.map((e) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={e} onPress={() => setText((x) => x + e)} style={(p) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: p.pressed || (p as { hovered?: boolean }).hovered ? color.press : undefined })}><Text style={{ fontSize: 25, lineHeight: 34 }}>{e}</Text></Pressable>)}
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, padding: 12, backgroundColor: color.card, borderTopWidth: smiling || choosing ? 0 : 1, borderColor: color.line }}>
+        <IconButton icon={choosing ? 'close' : 'paperclip'} label={tr('chat.attach')} onPress={() => { setSmiling(false); setChoosing(!choosing); }} />
+        {Platform.OS === 'web' && <IconButton icon={smiling ? 'keyboard-outline' : 'emoticon-happy-outline'} label={tr('chat.emoji')} onPress={() => { setChoosing(false); setSmiling(!smiling); }} />}
         <TextInput
           value={text} placeholder={tr('chat.write')} accessibilityLabel={tr('chat.write')} placeholderTextColor={color.soft}
           multiline rows={Platform.OS === 'web' ? 1 : undefined} maxLength={2000} submitBehavior="submit" onSubmitEditing={send} keyboardAppearance={color.dark ? 'dark' : 'light'}

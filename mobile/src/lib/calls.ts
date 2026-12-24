@@ -6,9 +6,12 @@ import { t } from './i18n';
 import { hideCallNotice, showOnPhone } from './push';
 import { cache } from './queries';
 import { rich } from './rich';
+import { inbox } from './link';
+import { pathOf } from './notices';
 import { startRing, stopRing } from './sounds';
 import { toast } from './toasts';
 import { API_URL } from './config';
+import { hideOutside, showOutside } from './webPush';
 import type { Call, CallSetup, Person } from './types';
 
 /** `small`: the call goes on in a little window while the person uses the rest of the app. `inside`: this person takes part, not only hears it ring. `setup` is there once the page may connect. */
@@ -23,7 +26,10 @@ function clear() {
   clearTimeout(timer);
   stopRing();
   const id = now()?.id;
-  if (id) hideCallNotice(id);
+  if (id) {
+    hideCallNotice(id);
+    hideOutside(`call-${id}`);
+  }
   useCall.setState({ call: null, setup: null, inside: false, small: false });
   void cache.invalidateQueries({ queryKey: ['calls'] });
 }
@@ -68,8 +74,12 @@ const away = () => rich.possible && AppState.currentState !== 'active';
 
 /** With the app in the background, the call rings as a notification with its own buttons. */
 function ringOnPhone(c: Call) {
-  if (Platform.OS === 'web' || AppState.currentState === 'active') return;
+  if (Platform.OS !== 'web' && AppState.currentState === 'active') return;
   const photo = cache.getQueryData<Person[]>(['people'])?.find((p) => p.id === c.caller)?.photo;
+  if (Platform.OS === 'web') {
+    if (document.hidden) showOutside({ title: c.group ? t('call.group') : c.name, body: t('call.incomingShort', { kind: t(c.video ? 'call.video' : 'call.voice') }), photo, call: c.id, url: pathOf(inbox()) });
+    return;
+  }
   showOnPhone({ photo: photo ? API_URL + photo : undefined, title: c.group ? t('call.group') : c.name, body: t('call.incomingShort', { kind: t(c.video ? 'call.video' : 'call.voice') }), data: { call: c.id } });
 }
 

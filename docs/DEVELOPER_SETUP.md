@@ -66,7 +66,7 @@ set DEBUG=1
 python manage.py migrate
 python manage.py seed
 python manage.py train_models
-python manage.py runserver 0.0.0.0:8000
+python manage.py runserver 0.0.0.0:8000 --nostatic
 ```
 
 macOS and Linux:
@@ -80,7 +80,7 @@ export DEBUG=1
 python manage.py migrate
 python manage.py seed
 python manage.py train_models
-python manage.py runserver 0.0.0.0:8000
+python manage.py runserver 0.0.0.0:8000 --nostatic
 ```
 
 `DEBUG` lasts only for the current terminal. Set it again in each new one.

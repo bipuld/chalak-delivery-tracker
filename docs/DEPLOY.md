@@ -138,6 +138,10 @@ The result is an APK to install on Android phones. Do the same with `--environme
 
 On Android the app stays reachable while it waits in the background: calls ring and messages arrive as long as the phone has a network. Android shows a small lasting notification for this; Settings in the app turns it off. Some makers stop background apps anyway, so set the battery use of Chalak to unrestricted.
 
+### Notifications on a computer
+
+Nothing to set up on the server, but the address must begin with `https://`. Each person clicks the bell and **Turn on**, once in each browser. If nothing appears on Windows, look at **Settings > System > Notifications**: the browser must be on, and **Do not disturb** off.
+
 ### Notifications when the app is closed
 
 This needs your own build, not Expo Go:

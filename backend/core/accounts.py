@@ -151,7 +151,7 @@ def forgot(phone):
             send_sms(user.phone, SMS_TEXT[user.language].format(code=new_code(user)))
     elif user.role == User.Role.DRIVER and cache.add(f"reset-ask:{user.pk}", 1, 10 * 60):
         office = User.objects.filter(company=user.company, role=User.Role.DISPATCHER, is_active=True)
-        notify(office, "reset_ask", name=user.name, who=mail.person(user))
+        notify(office, "reset_ask", name=user.name, person=user.pk)
 
 
 def new_code(user):

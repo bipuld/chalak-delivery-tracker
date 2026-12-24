@@ -4,6 +4,13 @@ Newest first. The project began on 23 December 2026.
 
 ## Unreleased
 
+**Notifications and messages, new design**
+- Notifications as cards by day, with the photo of the person and a coloured sign, filters, delete, and a choice of what may ring
+- The bell opens them beside the page on a computer
+- Notifications of Windows, macOS and Linux with photo, vehicle and buttons, also while Chalak is closed in the browser
+- Android notifications in the same look, with Open and Message buttons
+- Messages in three columns with search, unread, calls, emoji, and shared photos and files
+
 **Cash**
 - A cash book for every driver, with lines that are only ever added
 - Drivers declare what they give; the office counts, confirms, corrects or refuses it

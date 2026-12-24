@@ -1,6 +1,9 @@
 import type * as Kit from 'react-native-notify-kit';
 
+import { currentUser } from './api';
+import { API_URL } from './config';
 import { t } from './i18n';
+import { GROUPS, groupOf, lookOf } from './notices';
 import type { Answers, PhoneNotice } from './push';
 
 // Android notifications like those of a messenger: a conversation with photos and an answer field, and a
@@ -25,7 +28,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function onEvent({ type, detail }: Kit.Event) {
   if (!kit) return;
-  const data = (detail.notification?.data ?? {}) as { chat?: string; call?: string; deliveryId?: string; screen?: string };
+  const data = (detail.notification?.data ?? {}) as { chat?: string; call?: string; deliveryId?: string; screen?: string; kind?: string; person?: string };
   const id = detail.notification?.id;
   if (type === kit.EventType.DISMISSED && data.chat) talks.delete(data.chat);
   if (type === kit.EventType.ACTION_PRESS) {
@@ -35,12 +38,14 @@ function onEvent({ type, detail }: Kit.Event) {
       talks.delete(data.chat);
       if (id) void kit.default.cancelNotification(id);
     }
+    if (press === 'write' && data.person) open({ chat: `office-${data.person}` });
     if (press === 'answer' && data.call) answers?.answer(data.call);
     if (press === 'decline' && data.call) answers?.decline(data.call);
   }
-  if (type === kit.EventType.PRESS && id !== STAY) {
+  // The first button does what a tap does.
+  if ((type === kit.EventType.PRESS || (type === kit.EventType.ACTION_PRESS && detail.pressAction?.id === 'default')) && id !== STAY) {
     if (data.chat) talks.delete(data.chat);
-    open({ ...data, deliveryId: data.deliveryId ? Number(data.deliveryId) : undefined });
+    open({ ...data, deliveryId: data.deliveryId ? Number(data.deliveryId) : undefined, person: data.person ? Number(data.person) : undefined });
   }
 }
 
@@ -51,7 +56,7 @@ if (kit)
     // the simple notifications go on
   }
 
-async function display({ title, body, data, photo, sender, team }: PhoneNotice) {
+async function display({ title, body, data, photo, sender, team, kind }: PhoneNotice) {
   if (!kit) return;
   const { AndroidStyle, AndroidImportance, AndroidCategory, AndroidVisibility } = kit;
   const icon = photo || undefined;
@@ -82,7 +87,21 @@ async function display({ title, body, data, photo, sender, team }: PhoneNotice) 
       },
     }));
   }
-  await kit.default.displayNotification({ ...(data.update && { id: 'new-version' }), title: `<b>${escape(title)}</b>`, body, data: plain, android: { ...base, channelId: 'news', showTimestamp: true, style: { type: AndroidStyle.BIGTEXT, text: body } } });
+  // The person's photo, or a round sign in the colour of the news. The group stands beside the app's name.
+  const look = lookOf(data.update ? 'update' : kind);
+  const group = GROUPS.find((g) => g.id === groupOf(kind));
+  const act = look.action ?? 'notice.open';
+  await kit.default.displayNotification({
+    ...(data.update && { id: 'new-version' }), title: `<b>${escape(title)}</b>`, body, data: plain, ...(group && { subtitle: t(group.label) }),
+    android: {
+      ...base, color: look.mark, channelId: look.urgent ? 'urgent' : 'news', showTimestamp: true, timestamp: Date.now(), largeIcon: icon ?? `${API_URL}/static/core/notice/${look.sign}.png`, circularLargeIcon: true,
+      style: { type: AndroidStyle.BIGTEXT, text: body },
+      actions: data.update ? undefined : [
+        { title: `<b>${escape(t(act))}</b>`, pressAction: { id: 'default', launchActivity: 'default' } },
+        ...(data.person && currentUser()?.role === 'dispatcher' ? [{ title: escape(t('person.write')), pressAction: { id: 'write', launchActivity: 'default' } }] : []),
+      ],
+    },
+  });
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -99,6 +118,7 @@ export const rich = {
       await n.createChannel({ id: 'ringing', name: t('call.recent'), importance: AndroidImportance.HIGH, sound: 'ring', vibration: true, vibrationPattern: [300, 700, 500, 700], visibility: AndroidVisibility.PUBLIC });
       await n.createChannel({ id: 'talk', name: t('nav.messages'), importance: AndroidImportance.HIGH, sound: 'notice', vibration: true });
       await n.createChannel({ id: 'news', name: t('nav.deliveries'), importance: AndroidImportance.HIGH, sound: 'notice', vibration: true });
+      await n.createChannel({ id: 'urgent', name: t('group.alert'), importance: AndroidImportance.HIGH, sound: 'notice', vibration: true, vibrationPattern: [200, 250, 150, 250] });
       await n.createChannel({ id: 'stay', name: t('stay.title'), importance: AndroidImportance.MIN });
       n.onForegroundEvent(onEvent);
       const first = await n.getInitialNotification();

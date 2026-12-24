@@ -8,11 +8,12 @@ import { useT } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
 import { dismiss, useToasts, type Toast } from '@/lib/toasts';
 import { useWide } from '@/lib/wide';
-import { Avatar, Icon, IconButton, Text, useFont, type IconName } from './ui';
+import { lookOf } from '@/lib/notices';
+import { NoticeFace } from './Notices';
+import { Icon, IconButton, Text, useFont, type IconName } from './ui';
 import { Vehicle } from './Vehicle';
 
-const SHOWN_MS = 6000;
-const icons: Record<NonNullable<Toast['icon']>, IconName> = { message: 'message-text', package: 'package-variant-closed', phone: 'phone', shield: 'shield-account', cash: 'cash-multiple', road: 'steering' };
+const SHOWN_MS = 6500;
 
 /** News at the top of the screen, above everything, also above a call. */
 export function Toasts() {
@@ -22,7 +23,7 @@ export function Toasts() {
   return (
     <View
       pointerEvents="box-none" accessibilityLiveRegion="assertive"
-      style={{ position: 'absolute', top: top + 8, right: 10 + right, left: wide ? undefined : 10 + left, width: wide ? 400 : undefined, gap: 8, zIndex: 80 }}
+      style={{ position: 'absolute', top: top + (wide ? 18 : 8), right: (wide ? 18 : 10) + right, left: wide ? undefined : 10 + left, width: wide ? 430 : undefined, gap: 10, zIndex: 80 }}
     >
       {list.map((x) => <Card key={x.id} x={x} />)}
     </View>
@@ -44,9 +45,9 @@ function Card({ x }: { x: Toast }) {
   }, [enter, native]);
   useEffect(() => {
     if (answering) return; // it waits while someone writes
-    const timer = setTimeout(() => dismiss(x.id), SHOWN_MS);
+    const timer = setTimeout(() => dismiss(x.id), lookOf(x.kind).urgent ? 2 * SHOWN_MS : SHOWN_MS);
     return () => clearTimeout(timer);
-  }, [answering, x.id]);
+  }, [answering, x.id, x.kind]);
   // Pushed up or to a side, it goes.
   const pan = useRef(
     PanResponder.create({
@@ -63,51 +64,46 @@ function Card({ x }: { x: Toast }) {
     void say(x.chat, text.trim());
     dismiss(x.id);
   };
+  const look = lookOf(x.kind);
+  const action = x.chat ? undefined : look.action;
+  const go = () => {
+    dismiss(x.id);
+    if (useCall.getState().inside) useCall.setState({ small: true });
+    x.go?.();
+  };
   return (
-    <Animated.View style={{ opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-90, 0] }) }] }}>
+    <Animated.View style={{ opacity: enter, transform: [{ translateX: wide ? enter.interpolate({ inputRange: [0, 1], outputRange: [120, 0] }) : 0 }, { translateY: wide ? 0 : enter.interpolate({ inputRange: [0, 1], outputRange: [-90, 0] }) }] }}>
       <Animated.View
         {...pan.panHandlers}
-        style={{ transform: drag.getTranslateTransform(), backgroundColor: color.card, borderRadius: 28, borderWidth: 1, borderColor: color.line, padding: 12, gap: 10, boxShadow: '0 10px 32px rgba(0,0,0,0.28)' }}
+        style={{ transform: drag.getTranslateTransform(), backgroundColor: color.sign, borderRadius: 30, padding: 14, gap: 12, overflow: 'hidden', boxShadow: '0 14px 40px rgba(0,0,0,0.36)', borderWidth: color.dark ? 1 : 0, borderColor: color.signLine }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Pressable
-            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }} accessibilityRole="button" disabled={!x.go}
-            onPress={() => {
-              dismiss(x.id);
-              if (useCall.getState().inside) useCall.setState({ small: true });
-              x.go?.();
-            }}
-          >
-            <View>
-              {x.icon && x.icon !== 'message' && !x.person ? (
-                <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: color.lanePale }}><Icon name={icons[x.icon]} tint={color.text} /></View>
-              ) : (
-                <Avatar id={x.person} name={x.title} size={48} />
-              )}
-              {x.icon && !!(x.person || x.icon === 'message') && (
-                <View style={{ position: 'absolute', right: -4, bottom: -3, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: color.lane, borderWidth: 2, borderColor: color.card }}>
-                  <Icon name={icons[x.icon]} size={11} tint={color.onLane} />
-                </View>
-              )}
-            </View>
-            <View style={{ flex: 1 }}>
+        {x.vehicle && <View aria-hidden style={{ position: 'absolute', right: -30, top: -26, width: 150, height: 150, borderRadius: 75, backgroundColor: color.lane }} />}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <Pressable style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 }} accessibilityRole="button" disabled={!x.go} onPress={go}>
+            <NoticeFace kind={x.kind} person={x.person} name={x.title} size={54} edge={color.sign} />
+            <View style={{ flex: 1, gap: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text weight={700} numberOfLines={1} style={{ flexShrink: 1 }}>{x.title}</Text>
-                <Text size="small" tint={color.soft}>{tr('chat.now')}</Text>
+                <Text weight={700} tint={color.onSign} numberOfLines={1} style={{ flexShrink: 1 }}>{x.title}</Text>
+                {!x.vehicle && <Text size="small" tint={color.signSoft}>{tr('chat.now')}</Text>}
               </View>
-              {!!x.body && <Text size="small" numberOfLines={2}>{x.body}</Text>}
+              {!!x.body && <Text size="small" tint={color.signSoft} numberOfLines={3}>{x.body}</Text>}
             </View>
           </Pressable>
-          {x.vehicle && <Vehicle kind={x.vehicle} width={wide ? 104 : 92} driving style={{ marginVertical: -12, marginRight: wide ? -4 : 0, marginLeft: -6 }} />}
-          {x.chat && !answering && <IconButton filled icon="reply" label={tr('chat.reply')} onPress={() => setAnswering(true)} />}
-          {!x.chat && (wide || !x.vehicle) && <IconButton icon="close" label={tr('chat.close')} tint={color.soft} onPress={() => dismiss(x.id)} />}
+          {x.vehicle ? <Vehicle kind={x.vehicle} width={112} driving style={{ marginVertical: -14, marginRight: -4, marginLeft: -4 }} />
+            : <IconButton icon="close" label={tr('chat.close')} tint={color.signSoft} onPress={() => dismiss(x.id)} />}
         </View>
+        {!answering && (x.chat || (action && x.go)) && (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {x.chat ? <Pill main label={tr('chat.reply')} icon="reply" onPress={() => setAnswering(true)} /> : <Pill main label={tr(action!)} icon="arrow-right" onPress={go} />}
+            {x.chat ? <Pill label={tr('notice.open')} onPress={go} /> : <Pill label={tr('update.later')} onPress={() => dismiss(x.id)} />}
+          </View>
+        )}
         {answering && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <TextInput
               autoFocus value={text} onChangeText={setText} onSubmitEditing={send} submitBehavior="submit" returnKeyType="send" maxLength={2000}
-              placeholder={tr('chat.write')} accessibilityLabel={tr('chat.write')} placeholderTextColor={color.soft} keyboardAppearance={color.dark ? 'dark' : 'light'}
-              style={{ flex: 1, height: 46, borderRadius: 23, backgroundColor: color.press, color: color.text, fontFamily: font(400), fontSize: 16, paddingHorizontal: 18, outlineWidth: 0 }}
+              placeholder={tr('chat.write')} accessibilityLabel={tr('chat.write')} placeholderTextColor={color.signSoft} keyboardAppearance="dark"
+              style={{ flex: 1, height: 46, borderRadius: 23, backgroundColor: color.signLine, color: color.onSign, fontFamily: font(400), fontSize: 16, paddingHorizontal: 18, outlineWidth: 0 }}
             />
             <Pressable onPress={send} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel={tr('chat.send')} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: color.lane, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.4 }}>
               <Icon name="send" tint={color.onLane} />
@@ -116,5 +112,16 @@ function Card({ x }: { x: Toast }) {
         )}
       </Animated.View>
     </Animated.View>
+  );
+}
+
+function Pill({ label, icon, main = false, onPress }: { label: string; icon?: IconName; main?: boolean; onPress: () => void }) {
+  const color = useColors();
+  const front = main ? color.onLane : color.onSign;
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flex: 1, height: 42, borderRadius: 21, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: main ? color.lane : color.signLine, opacity: pressed ? 0.75 : 1 })}>
+      {icon && <Icon name={icon} size={18} tint={front} />}
+      <Text size="small" weight={700} tint={front} numberOfLines={1}>{label}</Text>
+    </Pressable>
   );
 }

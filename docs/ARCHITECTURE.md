@@ -68,7 +68,8 @@ flowchart TB
 | `people.py` | Profiles and photos |
 | `places.py`, `data/nepal_places.json` | Place search and place names |
 | `weather.py` | Weather |
-| `notify.py` | Notification texts, and push |
+| `notify.py` | Notification texts, groups, and push to phones |
+| `webpush.py` | Push to browsers, encrypted as RFC 8291 asks |
 | `accounts.py` | Sign-in, reset codes, authenticator app |
 | `geo.py` | Distance from noisy GPS |
 | `ml.py`, `linear.py`, `ai.py` | Predictions, and reading messages |
@@ -227,8 +228,11 @@ sequenceDiagram
 | Open | A card at the top with sound, photo and quick reply |
 | In the background, on Android | A conversation with photo and Reply, or a ringing call with Answer and Decline (`mobile/src/lib/rich.android.ts`). A small service keeps the live link open (`stay.ts`) |
 | Closed | A push through Expo. Needs your own build, Firebase and `PUSH_ENABLED=1` |
+| Browser, Chalak out of sight or every tab closed | A notification of Windows, macOS or Linux with photo, sign, picture of the vehicle and buttons (`mobile/public/sw.js`). The browser itself has to be running; Chrome and Edge can stay in the background |
 
-Every notification is also in the list behind the bell.
+Browser push needs no account anywhere. The server signs with a key made from `SECRET_KEY`, so a new `SECRET_KEY` means that people switch notifications on again.
+
+Every notification is also in the list behind the bell. Whoever switches a group off gets it there only. **Look closely** (a delivery that does not fit, a fake location) cannot be switched off.
 
 ## Security
 

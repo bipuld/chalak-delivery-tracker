@@ -147,7 +147,11 @@ def post_message(me, room, client_id, file=None, **values):
             for u in people:
                 if u.pk != me.pk:
                     title = f"{me.name}, {room.company.name}" if room.kind == Room.Kind.TEAM else me.name
-                    push(u, title, message.text or MEDIA_WORDS[u.language][message.media], {"chat": rooms.key_for(room, u)})
+                    chat = rooms.key_for(room, u)
+                    push(
+                        u, title, message.text or MEDIA_WORDS[u.language][message.media], {"chat": chat}, photo=me.photo, url=f"/chat/{chat}",
+                        image=media_path(message) if message.media == "photo" else "",
+                    )
         data = message_data(message, rooms.key_for(room, me))
     return Response(data, status=201 if new else 200)
 
@@ -216,7 +220,27 @@ class MediaLinkView(APIView):
         message = get_object_or_404(Message.objects.select_related("room"), pk=message, attachment__isnull=False)
         if request.user.pk not in {u.pk for u in rooms.members(message.room)}:
             raise Http404
-        return Response({"path": f"/api/media/{signing.dumps(message.pk, salt=SECRET)}/"})
+        return Response({"path": media_path(message)})
+
+
+def media_path(message):
+    return f"/api/media/{signing.dumps(message.pk, salt=SECRET)}/"
+
+
+class FilesView(APIView):
+    """What was shared in a conversation: the newest photos and videos, and the newest files."""
+
+    permission_classes = [IsStaff]
+    MOST = 24
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, key):
+        room = rooms.find(request.user, key)
+        rows = Message.objects.filter(room=room).select_related("sender").prefetch_related("reactions") if room.pk else Message.objects.none()
+        return Response({
+            "pictures": [message_data(m, key) for m in rows.filter(media__in=("photo", "video"))[: self.MOST]],
+            "files": [message_data(m, key) for m in rows.filter(media="file")[: self.MOST]],
+        })
 
 
 def media_file(request, token):
@@ -340,7 +364,7 @@ def finish(call, state):
     call.state, call.ended_at = state, timezone.now()
     call.save(update_fields=["state", "ended_at"])
     if state == Call.State.MISSED:
-        notify(callees(call), "missed_call", name=call.caller.name)
+        notify(callees(call), "missed_call", name=call.caller.name, person=call.caller_id)
     announce_call(call)
 
 
@@ -431,7 +455,7 @@ class CallsView(APIView):
         call = Call.objects.create(company=me.company, room=rooms.saved(room), caller=me, video=bool(request.data.get("video")))
         announce_call(call)
         for user in callees(call):
-            push(user, me.name, {"en": "is calling you", "ne": "कल गर्दै हुनुहुन्छ", "es": "le está llamando"}[user.language], {"call": str(call.pk)})
+            push(user, me.name, {"en": "is calling you", "ne": "कल गर्दै हुनुहुन्छ", "es": "le está llamando"}[user.language], {"call": str(call.pk)}, photo=me.photo, url="/inbox" if user.role == User.Role.DISPATCHER else "/messages")
         return Response(call_data(call, me), status=201)
 
 
@@ -449,7 +473,7 @@ class CallsView(APIView):
         call = Call.objects.create(company=me.company, room=room, caller=me, video=video, state=Call.State.ACTIVE, answered_at=timezone.now())
         enter(call, me)
         for user in callees(call):
-            push(user, me.company.name, {"en": f"{me.name} started a group call", "ne": f"{me.name} ले समूह कल सुरु गर्नुभयो", "es": f"{me.name} inició una llamada grupal"}[user.language], {"call": str(call.pk)})
+            push(user, me.company.name, {"en": f"{me.name} started a group call", "ne": f"{me.name} ले समूह कल सुरु गर्नुभयो", "es": f"{me.name} inició una llamada grupal"}[user.language], {"call": str(call.pk)}, photo=me.photo, url="/inbox" if user.role == User.Role.DISPATCHER else "/messages")
         return Response(call_data(call, me), status=201)
 
 
@@ -601,7 +625,7 @@ class MyIdentityView(APIView):
         with transaction.atomic():
             me.identity, me.identity_note, me.licence_expires = User.Identity.PENDING, "", expires
             me.save(update_fields=["identity", "identity_note", "licence_expires"])
-            notify(dispatchers(me.company_id), "identity_new", name=me.name)
+            notify(dispatchers(me.company_id), "identity_new", name=me.name, person=me.pk)
         return Response(identity_data(me))
 
 

@@ -10,6 +10,7 @@ import { API_URL } from './config';
 import { t } from './i18n';
 import { inbox, setLink, signal } from './link';
 import { cache, patchPerson } from './queries';
+import { hrefOf, pathOf } from './notices';
 import { toast } from './toasts';
 import type { Call, ChatMessage, LiveDriver, Person, Reaction, VehicleKind } from './types';
 
@@ -19,7 +20,7 @@ type Message =
   | { type: 'delivery'; id: number }
   | { type: 'cash'; driver: number }
   | { type: 'session' }
-  | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null; person?: number | null; vehicle?: VehicleKind | null }
+  | { type: 'notice'; kind: string; title: string; body: string; delivery: number | null; person?: number | null; vehicle?: VehicleKind | null; quiet?: boolean }
   | { type: 'message'; message: ChatMessage; name: string }
   | { type: 'ticks'; chat: string; got: number; read: number }
   | { type: 'seen'; chat: string; read: number }
@@ -145,14 +146,14 @@ function startLive() {
       toast(
         team ? t('chat.team') : currentUser()?.role === 'driver' ? message.sender_name : name, team ? `${message.sender_name}: ${words}` : words,
         () => router.navigate({ pathname: '/chat/[id]', params: { id: message.chat } }),
-        { person: message.sender, chat: message.chat, icon: 'message', photo, sender: team ? message.sender_name : undefined, data: { chat: message.chat } },
+        { person: message.sender, chat: message.chat, icon: 'message', photo, sender: team ? message.sender_name : undefined, kind: 'message', url: `/chat/${message.chat}`, data: { chat: message.chat } },
       );
     }
 
     function onReaction(r: Extract<Message, { type: 'reactions' }>) {
       onReactions(r.chat, r.id, r.reactions);
       if (!r.mine || !r.sign || r.by === currentUser()?.id || openChat.chat === r.chat) return;
-      toast(r.name, t(r.media === 'photo' ? 'react.photo' : 'react.message', { sign: r.sign }), () => router.navigate({ pathname: '/chat/[id]', params: { id: r.chat } }), { person: r.by, icon: 'message', data: { chat: r.chat } });
+      toast(r.name, t(r.media === 'photo' ? 'react.photo' : 'react.message', { sign: r.sign }), () => router.navigate({ pathname: '/chat/[id]', params: { id: r.chat } }), { person: r.by, icon: 'message', kind: 'message', url: `/chat/${r.chat}`, data: { chat: r.chat } });
     }
 
     function onPerson(p: Partial<Person> & { id: number }) {
@@ -183,14 +184,12 @@ function startLive() {
       for (const key of ['notices', 'overview', 'mine', 'deliveries', 'delivery', 'drivers', 'identity', 'calls', 'cash']) void cache.invalidateQueries({ queryKey: [key] });
       const road = n.kind === 'duty_on' || n.kind === 'set_off' || n.kind === 'driving' || n.kind === 'fake_gps';
       if (road) for (const key of ['live', 'overview']) void cache.invalidateQueries({ queryKey: [key] });
-      toast(n.title, n.body, () => {
-        if (road && n.person) router.push({ pathname: '/map', params: { driver: String(n.person) } });
-        else if (n.kind.startsWith('cash')) router.push('/cash');
-        else if (n.delivery) router.push({ pathname: '/delivery/[id]', params: { id: String(n.delivery) } });
-        else if (n.kind === 'identity_new' || n.kind === 'reset_ask' || n.kind === 'new_device') router.push('/team');
-        else if (n.kind.startsWith('identity')) router.push('/identity');
-        else router.push(inbox());
-      }, { person: road ? n.person : undefined, vehicle: road ? n.vehicle ?? undefined : undefined, photo: road ? cache.getQueryData<Person[]>(['people'])?.find((p) => p.id === n.person)?.photo : undefined, icon: road ? 'road' : n.kind.startsWith('cash') ? 'cash' : n.delivery ? 'package' : n.kind === 'missed_call' ? 'phone' : 'shield', data: n.delivery ? { deliveryId: n.delivery } : { screen: n.kind } });
+      if (n.quiet) return; // switched off in the notification settings; the list has it
+      const href = hrefOf(n, currentUser()?.role === 'dispatcher');
+      toast(n.title, n.body, () => (href ? router.push(href) : router.push('/notices')), {
+        kind: n.kind, person: n.person, vehicle: n.vehicle ?? undefined, photo: n.person ? cache.getQueryData<Person[]>(['people'])?.find((p) => p.id === n.person)?.photo : undefined,
+        url: pathOf(href), data: { ...(n.delivery ? { deliveryId: n.delivery } : { screen: n.kind }), kind: n.kind, ...(n.person && { person: n.person }) },
+      });
     }
 
     function close() {

@@ -9,6 +9,7 @@ import { AppState, Platform } from 'react-native';
 import { ApiError, api, clearSession, currentUser, refreshToken, request } from './api';
 import { statusOps } from './outbox';
 import { unregisterPush } from './push';
+import { stopWeb } from './webPush';
 import { flush, queue, useSync } from './sync';
 import { endDuty, useDuty, placeNow } from './tracking';
 import type { Call, Cash, CashBook, Customer, Delivery, Driver, Identity, LiveDriver, MyCash, Notice, Overview, Page, Person, Place, PlanItem, Point, Report, Status, Trip, Vehicle, Way } from './types';
@@ -137,7 +138,7 @@ export const useDeliveries = (status: string, search: string, driver: number | n
     `/api/deliveries/?status=${status}&search=${encodeURIComponent(search)}&driver=${driver ?? ''}`,
   );
 export const useTrips = () => usePages<Trip>(['trips'], '/api/trips/');
-export const useNotices = () => usePages<Notice>(['notices', 'all'], '/api/notifications/');
+export const useNotices = (group: string | null = null) => usePages<Notice>(['notices', 'all', group], `/api/notifications/${group ? `?group=${group}` : ''}`);
 
 // --- A driver's deliveries: the server's answer plus whatever is still waiting on the phone ---
 
@@ -193,6 +194,7 @@ export async function signOut() {
   await endDuty();
   await flush();
   await unregisterPush();
+  await stopWeb();
   const refresh = refreshToken();
   if (refresh)
     await api('/api/auth/logout/', { method: 'POST', body: { refresh }, auth: false }).catch(() => undefined);

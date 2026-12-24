@@ -152,7 +152,7 @@ def driver_status(driver, op_id, at, delivery_id, status, note="", lat=None, lng
     if status in (S.DELIVERED, S.FAILED):
         notify(
             dispatchers(driver.company_id), str(status), delivery,
-            driver=driver.name, reason=note.strip(),
+            driver=driver.name, person=driver.pk, reason=note.strip(),
         )
         trust.ring(delivery)
     if status == S.DELIVERED:

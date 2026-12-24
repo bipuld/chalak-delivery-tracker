@@ -76,6 +76,22 @@ function Picture({ m, onHold }: { m: ChatMessage; onHold?: () => void }) {
   );
 }
 
+/** A small square for lists of what was shared. */
+export function Thumb({ m, size }: { m: ChatMessage; size: number }) {
+  const tr = useT();
+  const q = useMedia(m);
+  const [large, setLarge] = useState(false);
+  return (
+    <>
+      <Pressable accessibilityRole="imagebutton" accessibilityLabel={tr(m.media === 'video' ? 'chat.video' : 'chat.photo')} disabled={!q.data} onPress={() => setLarge(true)} style={({ pressed }) => ({ width: size, height: size, borderRadius: 18, overflow: 'hidden', backgroundColor: '#22272B', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
+        {!!q.data && m.media === 'photo' && <Image source={{ uri: q.data }} resizeMode="cover" style={{ position: 'absolute', inset: 0 }} />}
+        {m.media === 'video' && <Icon name="play-circle" size={32} tint="#FF7A2F" />}
+      </Pressable>
+      {large && !!q.data && <Viewer m={m} source={q.data} onClose={() => setLarge(false)} />}
+    </>
+  );
+}
+
 function Viewer({ m, source, onClose }: { m: ChatMessage; source: string; onClose: () => void }) {
   const tr = useT();
   const { top, bottom } = useSafeAreaInsets();

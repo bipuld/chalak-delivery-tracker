@@ -5,6 +5,7 @@ import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-nat
 
 import { useSave } from '@/components/Form';
 import { Picker } from '@/components/Picker';
+import { AskBrowser } from '@/components/Notices';
 import { IdentityTag } from '@/components/identity';
 import { Avatar, Button, Choice, Field, Icon, Notice, PasswordField, Section, Text, Toggle, confirm, errorText, useStyles } from '@/components/ui';
 import { api, setUser, startSession, useSession } from '@/lib/api';
@@ -18,7 +19,6 @@ import { useDuty } from '@/lib/tracking';
 import type { Lang, User } from '@/lib/types';
 import { setMode, useColors, useMode, type Mode } from '@/lib/theme';
 import { BUILD, canUpdate, checkUpdate, getUpdate, useUpdate } from '@/lib/update';
-import { askBrowser, canAskBrowser } from '@/lib/toasts';
 
 export default function Settings() {
   const color = useColors();
@@ -29,7 +29,6 @@ export default function Settings() {
   const duty = useDuty((s) => s.duty);
   const [busy, setBusy] = useState(false);
   const mode = useMode((s) => s.mode);
-  const [ask, setAsk] = useState(canAskBrowser);
   const lock = useLock((s) => s.enabled);
   const stay = useStay((s) => s.on);
   const [lockable, setLockable] = useState(false);
@@ -63,7 +62,8 @@ export default function Settings() {
       <Section title={tr('theme.title')}>
         <Choice<Mode> value={mode} onChange={setMode} options={[{ value: 'auto', label: tr('theme.auto') }, { value: 'light', label: tr('theme.light') }, { value: 'dark', label: tr('theme.dark') }]} />
       </Section>
-      {ask && <Button kind="plain" icon="bell-ring-outline" label={tr('settings.browser')} onPress={() => void askBrowser().then(() => setAsk(false))} />}
+      <AskBrowser />
+      <Button kind="plain" icon="bell-outline" label={tr('nav.notices')} onPress={() => router.push('/notices')} />
       <Section title={tr('settings.language')}>
         <Choice<Lang> value={lang} onChange={(l) => void change(l)} options={LANGUAGES} />
       </Section>

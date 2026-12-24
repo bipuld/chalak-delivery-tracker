@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { API_URL } from './config';
 import { showOnPhone, type PhoneNotice } from './push';
 import { play } from './sounds';
+import { showOutside } from './webPush';
 import type { VehicleKind } from './types';
 
 export interface Toast {
@@ -13,6 +14,8 @@ export interface Toast {
   /** Someone started driving: the card shows their vehicle. */
   vehicle?: VehicleKind;
   photo?: string; sender?: string; data?: PhoneNotice['data'];
+  /** What it is about (see notices.ts), and where it leads in the web app. */
+  kind?: string; url?: string;
 }
 let next = 1;
 export const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
@@ -21,16 +24,9 @@ export const dismiss = (id: number) => useToasts.setState((s) => ({ list: s.list
 /** A card at the top of the app with a sound. With the app out of sight, a system notification instead. */
 export function toast(title: string, body: string, go?: () => void, more: Partial<Toast> = {}) {
   if (Platform.OS === 'web' && document.hidden) {
-    if (globalThis.Notification?.permission === 'granted') {
-      const n = new Notification(title, { body, icon: more.photo ? API_URL + more.photo : '/favicon.ico', tag: more.chat });
-      n.onclick = () => {
-        window.focus();
-        go?.();
-        n.close();
-      };
-    }
+    if (more.data) showOutside({ title, body, kind: more.kind, photo: more.photo, vehicle: more.vehicle, chat: more.chat, url: more.url });
   } else if (Platform.OS !== 'web' && AppState.currentState !== 'active') {
-    if (more.data) showOnPhone({ title, body, data: more.data, photo: more.photo ? API_URL + more.photo : undefined, sender: more.sender, team: !!more.sender });
+    if (more.data) showOnPhone({ title, body, data: more.data, photo: more.photo ? API_URL + more.photo : undefined, kind: more.kind, sender: more.sender, team: !!more.sender });
     return;
   }
   const id = next++;
@@ -38,6 +34,3 @@ export function toast(title: string, body: string, go?: () => void, more: Partia
   useToasts.setState((s) => ({ list: [...s.list.filter((x) => !more.chat || x.chat !== more.chat).slice(-2), { ...more, id, title, body, go }] }));
   play('notice');
 }
-
-export const canAskBrowser = () => Platform.OS === 'web' && !!globalThis.Notification && Notification.permission === 'default';
-export const askBrowser = () => Notification.requestPermission();

@@ -13,6 +13,7 @@ import { useWide } from '@/lib/wide';
 import { useAI } from '@/lib/queries';
 import { Ask, setAskOpen, useAskOpen } from './Ask';
 import { HeaderButtons } from './HeaderButtons';
+import { NoticeList, setNoticePanel, useNoticePanel } from './Notices';
 import { Avatar, Count, Icon, Text, useFont, type IconName } from './ui';
 import { Vehicle } from './Vehicle';
 
@@ -42,6 +43,7 @@ export function AppTabs({ tabs }: { tabs: Tab[] }) {
     tabBarPosition: wide ? 'left' : 'bottom',
   });
   const asking = useAskOpen() && wide;
+  const news = useNoticePanel((s) => s.open) && wide;
   return (
     <View style={{ flex: 1, flexDirection: 'row' }}>
     <View style={{ flex: 1 }}>
@@ -56,6 +58,12 @@ export function AppTabs({ tabs }: { tabs: Tab[] }) {
     </Tabs>
     </View>
     {asking && <View style={{ position: 'absolute', right: 14, top: 14, bottom: 14, width: 420, borderRadius: 32, overflow: 'hidden', backgroundColor: color.page, borderWidth: 1, borderColor: color.line, boxShadow: '0 16px 50px rgba(0,0,0,0.28)' }}><Ask onClose={() => setAskOpen(false)} /></View>}
+    {news && (
+      <>
+        <Pressable aria-hidden onPress={() => setNoticePanel(false)} style={{ position: 'absolute', inset: 0 }} />
+        <View style={{ position: 'absolute', right: 14, top: 14, bottom: 14, width: 460, borderRadius: 32, overflow: 'hidden', backgroundColor: color.page, borderWidth: 1, borderColor: color.line, boxShadow: '0 16px 50px rgba(0,0,0,0.28)' }}><NoticeList panel /></View>
+      </>
+    )}
     </View>
   );
 }

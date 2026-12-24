@@ -65,6 +65,17 @@ def send_push(self, messages):
 
 
 @shared_task(bind=True, max_retries=None)
+def send_browser(self, device, payload, seconds):
+    from . import webpush
+    from .models import WebDevice
+
+    found = WebDevice.objects.filter(pk=device).first()
+    pause = again(self, PUSH_WAITS)
+    if found and not webpush.send(found, payload, seconds) and pause is not None:
+        raise self.retry(countdown=pause)
+
+
+@shared_task(bind=True, max_retries=None)
 def send_webhook(self, hook, body):
     from . import connect
     from .models import Webhook

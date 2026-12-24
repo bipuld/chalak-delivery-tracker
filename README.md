@@ -48,6 +48,8 @@ The people and deliveries are invented demo data. In these pictures the streets 
 
 <img src="docs/screenshots/desktop-deliveries.png" width="420" alt="Dispatch board"> <img src="docs/screenshots/desktop-messages.png" width="420" alt="Messages">
 
+<img src="docs/screenshots/desktop-popups.png" width="420" alt="Pop-ups with photo, vehicle and buttons"> <img src="docs/screenshots/notices-phone.png" width="200" alt="Notifications on a phone"> <img src="docs/screenshots/notices-choose.png" width="200" alt="Choosing what may ring">
+
 **Trust: the customer's code, and deliveries the office should look at**
 
 <img src="docs/screenshots/customer-code.png" width="200" alt="The customer has a 4-digit code"> <img src="docs/screenshots/door-code.png" width="200" alt="The driver types the code at the door"> <img src="docs/screenshots/not-received.png" width="200" alt="The customer can say that the parcel never came"> <img src="docs/screenshots/to-check.png" width="200" alt="The office looks at a delivery that does not fit">
@@ -106,6 +108,9 @@ The people and deliveries are invented demo data. In these pictures the streets 
 - Reactions to messages, photos and profile photos
 - Voice and HD video calls, straight between people; group calls of up to eight
 - Pop-ups with photo and quick reply, also during a call, which can shrink to a small window
+- Messages on a computer in three columns: conversations, the chat, and the person with shared photos and files
+- Notifications by day and by kind, with the photo of the person; everyone chooses what may ring
+- On a computer, notifications with photo, vehicle and buttons, also with Chalak closed in the browser
 - On Android, notifications like those of a messenger: photo, conversation, Reply, and calls that keep ringing with Answer and Decline
 
 ### Accounts and trust
@@ -169,7 +174,7 @@ export DEBUG=1
 python manage.py migrate
 python manage.py seed
 python manage.py train_models
-python manage.py runserver 0.0.0.0:8000
+python manage.py runserver 0.0.0.0:8000 --nostatic
 ```
 
 In Windows Command Prompt, use `python -m venv venv`, `venv\Scripts\activate` and `set DEBUG=1` for lines 2, 3 and 5.

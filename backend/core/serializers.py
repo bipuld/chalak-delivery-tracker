@@ -11,7 +11,7 @@ from . import mail, ml, trust
 from .models import (
     LAT, LNG, Company, Delivery, DeliveryEvent, LocationPoint, Notification, Proof, Trip, User, Vehicle,
 )
-from .notify import render
+from .notify import CAN_MUTE, render
 from .regions import REGIONS, clean_phone, known_zone
 
 
@@ -76,11 +76,16 @@ class UserSerializer(EmailMixin, serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "name", "phone", "email", "role", "language", "company_name", "company_phone", "country", "identity", "must_verify", "about", "photo", "email_verified", "needs_email", "ask_code"]
+        fields = ["id", "name", "phone", "email", "role", "language", "company_name", "company_phone", "country", "identity", "must_verify", "about", "photo", "email_verified", "needs_email", "ask_code", "muted"]
         read_only_fields = ["phone", "role", "identity", "email_verified"]
 
     def get_photo(self, user) -> str:
         return f"/api/photo/{user.photo}/" if user.photo else ""
+
+    def validate_muted(self, groups):
+        if not isinstance(groups, list) or any(g not in CAN_MUTE for g in groups):
+            raise serializers.ValidationError("Unknown group.")
+        return sorted(set(groups))
 
     def validate_name(self, name):
         """The office checked the papers of this name, so it cannot become another one afterwards."""
@@ -296,9 +301,18 @@ class NotificationSerializer(serializers.ModelSerializer):
     title = serializers.SerializerMethodField()
     body = serializers.SerializerMethodField()
 
+    person = serializers.SerializerMethodField()
+    vehicle = serializers.SerializerMethodField()
+
     class Meta:
         model = Notification
-        fields = ["id", "kind", "delivery", "title", "body", "created_at", "read_at"]
+        fields = ["id", "kind", "delivery", "title", "body", "person", "vehicle", "created_at", "read_at"]
+
+    def get_person(self, n) -> int | None:
+        return n.params.get("person")
+
+    def get_vehicle(self, n) -> str | None:
+        return n.params.get("vehicle_kind")
 
     def get_title(self, n) -> str:
         return render(n, self.context["request"].user.language)[0]

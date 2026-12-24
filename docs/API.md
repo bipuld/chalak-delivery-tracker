@@ -50,10 +50,11 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 | `POST /api/auth/reset/` | anyone | New password, with a code |
 | `POST /api/auth/change-password/` | staff | New password, with the old one |
 | `GET, POST, PUT, DELETE /api/auth/authenticator/` | staff | Authenticator app |
-| `GET, PATCH /api/me/` | staff | Own name, email, language and words about yourself |
+| `GET, PATCH /api/me/` | staff | Own name, email, language, words about yourself, and `muted`: groups of notifications that come without a sound (`deliveries`, `road`, `cash`, `people`) |
 | `PUT, DELETE /api/me/photo/` | staff | Own profile photo, JPEG as base64 |
 | `GET, PATCH /api/company/` | office | Name, phone for customers, country, time zone, and whether drivers must be verified |
 | `POST, DELETE /api/push-device/` | staff | Register a phone for push notifications |
+| `GET, POST, DELETE /api/web-push/` | staff | The server's public key, and register or forget a browser for notifications |
 
 ## People
 
@@ -175,6 +176,7 @@ A conversation has a key: `office-{driver}` (a driver and every dispatcher), `di
 | `GET /api/chats/` | staff | Own conversations, unread counts, who is online |
 | `GET, POST /api/chats/{key}/` | members | 50 messages, older ones with `?before={id}`; send with `client_id` and `text` |
 | `POST /api/chats/{key}/media/` | members | Photo (JPEG), video (MP4, WebM), or any file with `as_file=1`. The body is the file, the details are in the address |
+| `GET /api/chats/{key}/files/` | members | Shared photos and videos, and files, newest first |
 | `POST /api/chats/{key}/read/` | members | Mark as read |
 | `GET /api/messages/{id}/media/` | members | An address for the photo, video or file that works for two hours |
 | `PUT /api/messages/{id}/react/` | members | Your sign. An empty `sign` takes it back |
@@ -208,7 +210,8 @@ A call rings for 45 seconds. `409` has the code `busy`, `full` (eight people) or
 | `GET /api/overview/` | office | Today at a glance |
 | `GET /api/reports/?from=&to=` | office | Totals, each day, each driver. Up to one year |
 | `GET /api/reports/csv/?from=&to=` | office | Spreadsheet with status, cash due, cash received and reason |
-| `GET /api/notifications/`, `unread/`, `POST read/` | staff | Own notifications |
+| `GET /api/notifications/`, `unread/`, `POST read/` | staff | Own notifications, one group with `?group=` |
+| `DELETE /api/notifications/{id}/`, `POST clear/` | staff | Delete one, or all |
 
 ## Trust
 

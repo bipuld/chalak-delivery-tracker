@@ -3,9 +3,10 @@ import * as Device from 'expo-device';
 import { router } from 'expo-router';
 import { AppState, Linking, Platform } from 'react-native';
 
-import { api } from './api';
+import { api, currentUser } from './api';
 import { t } from './i18n';
 import { inbox } from './link';
+import { hrefOf } from './notices';
 import { rich } from './rich';
 
 // Two ways to a notification. While Android keeps the app alive in the background, the live link
@@ -61,7 +62,7 @@ export async function unregisterPush() {
 }
 
 /** `photo` is the full address of the sender's picture; `sender` and `team` are for the conversation of everyone. */
-export interface PhoneNotice { title: string; body: string; photo?: string; sender?: string; team?: boolean; data: { chat?: string; call?: string; deliveryId?: number; screen?: string; update?: string } }
+export interface PhoneNotice { title: string; body: string; photo?: string; sender?: string; team?: boolean; kind?: string; data: { chat?: string; call?: string; deliveryId?: number; screen?: string; update?: string; kind?: string; person?: number } }
 /** A notification from the app itself, while it waits in the background. The push service shows its own. */
 export function showOnPhone(notice: PhoneNotice) {
   // The push service knows nothing of new versions, so those are always shown from here.
@@ -86,9 +87,11 @@ export function hideCallNotice(id: string) {
 
 export interface Answers { reply: (chat: string, text: string) => void; answer: (call: string) => void; decline: (call: string) => void }
 
-function openNotice({ call, deliveryId, chat, update }: PhoneNotice['data']) {
+function openNotice({ call, deliveryId, chat, update, kind, person }: PhoneNotice['data']) {
+  const href = kind ? hrefOf({ kind, delivery: deliveryId, person }, currentUser()?.role === 'dispatcher') : undefined;
   if (update?.startsWith('https://')) void Linking.openURL(update).catch(() => undefined);
   else if (call) router.push(inbox());
+  else if (href) router.push(href);
   else if (deliveryId) router.push({ pathname: '/delivery/[id]', params: { id: String(deliveryId) } });
   else if (chat) router.push({ pathname: '/chat/[id]', params: { id: chat } });
   else router.push('/notices');
@@ -114,7 +117,7 @@ export function listenForTaps(onArrive: () => void, act: Answers) {
         if (r.actionIdentifier === 'decline') act.decline(call);
         else if (r.actionIdentifier === 'answer') act.answer(call);
         else router.push(inbox());
-      } else openNotice({ deliveryId: typeof deliveryId === 'number' ? deliveryId : undefined, chat: typeof chat === 'string' ? chat : undefined, update: typeof data.update === 'string' ? data.update : undefined });
+      } else openNotice({ deliveryId: typeof deliveryId === 'number' ? deliveryId : undefined, chat: typeof chat === 'string' ? chat : undefined, update: typeof data.update === 'string' ? data.update : undefined, kind: typeof data.kind === 'string' ? data.kind : undefined, person: typeof data.person === 'number' ? data.person : undefined });
     };
     go(N.getLastNotificationResponse());
     N.clearLastNotificationResponse();

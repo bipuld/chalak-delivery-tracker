@@ -27,6 +27,7 @@ from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairVi
 from . import accounts, ai, importer, mail, ml, regions, services, trust, weather
 from .live import make_ticket
 from .models import Delivery, LocationPoint, Notification, PredictionModel, Proof, PushDevice, Trip, User, Vehicle
+from .notify import GROUPS
 from .serializers import (
     CompanySerializer, DeliveryDetailSerializer, DeliverySerializer, DriverSerializer,
     NotificationSerializer, PointOp, PointSerializer, ProofOp, RegisterSerializer, StatusOp, SyncOp, SyncSerializer, TripEndOp,
@@ -685,13 +686,22 @@ class SyncView(APIView):
 # --- Notifications ----------------------------------------------------------
 
 
-class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class NotificationViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     queryset = Notification.objects.none()
     serializer_class = NotificationSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return self.request.user.notifications.all()
+        mine = self.request.user.notifications.all()
+        kinds = GROUPS.get(self.request.query_params.get("group", "")) if self.action == "list" else None
+        return mine.filter(kind__in=kinds) if kinds else mine
+
+    @extend_schema(request=None, responses={204: None})
+    @action(detail=False, methods=["post"])
+    def clear(self, request):
+        """Empties the list. What happened stays in the deliveries, the cash book and the reports."""
+        self.get_queryset().delete()
+        return Response(status=204)
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     @action(detail=False, pagination_class=None)

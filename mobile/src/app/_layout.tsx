@@ -27,6 +27,7 @@ import { say } from '@/lib/chat';
 import { setLang, useT } from '@/lib/i18n';
 import { useLive } from '@/lib/live';
 import { listenForTaps, registerPush } from '@/lib/push';
+import { startWeb } from '@/lib/webPush';
 import { forgetTalk } from '@/components/Ask';
 import { startStay, stopStay } from '@/lib/stay';
 import { cache, forgetData, persister } from '@/lib/queries';
@@ -88,6 +89,7 @@ export default function Root() {
       return;
     }
     void registerPush();
+    void startWeb();
     void countWaiting();
     void resumeDuty();
     void flush();

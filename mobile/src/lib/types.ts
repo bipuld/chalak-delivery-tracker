@@ -3,7 +3,7 @@ export type Lang = 'en' | 'ne' | 'es';
 export type Status = 'pending' | 'assigned' | 'on_the_way' | 'delivered' | 'failed' | 'cancelled';
 export type VehicleKind = 'bike' | 'scooter' | 'cycle' | 'car' | 'auto' | 'van' | 'pickup' | 'truck';
 
-export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; country?: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null; email_verified?: boolean; needs_email?: boolean; ask_code?: boolean }
+export interface User { id: number; name: string; phone: string; role: Role; language: Lang; company_name: string; company_phone: string; country?: string; identity: IdentityState; must_verify: boolean; about?: string; photo?: string; email?: string | null; email_verified?: boolean; needs_email?: boolean; ask_code?: boolean; muted?: string[] }
 export type Flag = 'not_received' | 'wrong_code' | 'no_code' | 'fake_gps' | 'far' | 'no_place' | 'late';
 export interface Driver { id: number; name: string; phone: string; email: string | null; language: Lang; is_active: boolean; identity: IdentityState; licence_expires: string | null; email_verified?: boolean }
 export interface Vehicle { id: number; plate: string; kind: VehicleKind; active: boolean }
@@ -35,7 +35,7 @@ export interface LiveDriver {
   lat: number | null; lng: number | null; speed: number | null; at: string | null;
   started_at: string; distance_m: number;
 }
-export interface Notice { id: number; kind: string; delivery: number | null; title: string; body: string; created_at: string; read_at: string | null }
+export interface Notice { id: number; kind: string; delivery: number | null; title: string; body: string; person?: number | null; vehicle?: VehicleKind | null; created_at: string; read_at: string | null }
 export interface Page<T> { count: number; next: string | null; results: T[] }
 export interface Report {
   from: string; to: string;

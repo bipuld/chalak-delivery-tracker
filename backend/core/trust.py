@@ -79,7 +79,7 @@ def ring(delivery):
 
     why = [f for f in LOUD if f in delivery.flags]
     if why:
-        notify(dispatchers(delivery.company_id), "check", delivery, driver=delivery.driver.name if delivery.driver else "", why=why)
+        notify(dispatchers(delivery.company_id), "check", delivery, driver=delivery.driver.name if delivery.driver else "", person=delivery.driver_id, why=why)
 
 
 class CodeView(APIView):

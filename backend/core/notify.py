@@ -8,7 +8,7 @@ from django.conf import settings
 from django.db import transaction
 
 from .live import tell
-from .models import Notification, PushDevice
+from .models import Notification, PushDevice, User
 from .regions import amount
 
 log = logging.getLogger(__name__)
@@ -132,29 +132,69 @@ def render(notification, language):
     return title.format(**params), body.format(**params).strip()
 
 
+# What belongs together, for the filters and for what someone does not want to hear. "alert" cannot be muted.
+GROUPS = {
+    "work": ("assigned", "unassigned", "cancelled", "delivered", "failed"),
+    "road": ("duty_on", "set_off", "driving"),
+    "money": ("cash_given", "cash_got", "cash_ok", "cash_diff", "cash_no", "cash_void", "cash_wrong", "cash_settled", "cash_short"),
+    "people": ("identity_new", "identity_ok", "identity_no", "reset_ask", "new_device", "missed_call"),
+    "alert": ("check", "fake_gps"),
+}
+GROUP_OF = {kind: group for group, kinds in GROUPS.items() for kind in kinds}
+CAN_MUTE = ("work", "road", "money", "people")
+
+
+def place(kind, delivery=None, person=None):
+    """Where a tap leads in the web app."""
+    if delivery and not kind.startswith("cash"):
+        return f"/delivery/{delivery.pk}"
+    if kind.startswith("cash"):
+        return "/cash"
+    if kind in ("duty_on", "driving", "fake_gps"):
+        return f"/map?driver={person}" if person else "/map"
+    if kind == "missed_call" and person:
+        return f"/person/{person}"
+    if kind == "identity_new" and person:
+        return f"/identity-check/{person}"
+    return {"identity_new": "/team", "reset_ask": "/team", "new_device": "/team", "identity_ok": "/", "identity_no": "/identity"}.get(kind, "/notices")
+
+
 def notify(users, kind, delivery=None, **extra):
     """In the list, on screen at once if the app is open, and as a push."""
     params = dict(extra)
     if delivery:
         params = {"customer": delivery.customer_name, "address": delivery.address, **extra}
+    person = extra.get("person")
+    face = User.objects.filter(pk=person).values_list("photo", flat=True).first() if person else ""
     for user in users:
+        quiet = GROUP_OF.get(kind) in user.muted
         n = Notification.objects.create(user=user, kind=kind, delivery=delivery, params=params)
         title, body = render(n, user.language)
         tell(user.pk, {
             "type": "notice", "kind": kind, "title": title, "body": body, "delivery": delivery.pk if delivery else None,
-            "person": extra.get("person"), "vehicle": extra.get("vehicle_kind"),
+            "person": extra.get("person"), "vehicle": extra.get("vehicle_kind"), "quiet": quiet,
         })
-        push(user, title, body, {"deliveryId": delivery.pk} if delivery else {"screen": kind})
+        if quiet:
+            continue
+        data = {"kind": kind, **({"person": person} if person else {}), **({"deliveryId": delivery.pk} if delivery else {"screen": kind})}
+        push(user, title, body, data, photo=face, vehicle=extra.get("vehicle_kind"), url=place(kind, delivery, person))
 
 
-def push(user, title, body, data):
+def push(user, title, body, data, photo="", **look):
     """A message can be answered and a call taken from the notification itself."""
+    from . import jobs, tasks
+
     messages = [
         {"to": token, "title": title, "body": body[:180], "sound": "default", "channelId": "calls" if "call" in data else "messages" if "chat" in data else "deliveries",
          **({"categoryId": "call"} if "call" in data else {"categoryId": "message"} if "chat" in data else {}),
          "priority": "high", "data": data}
         for token in user.devices.values_list("token", flat=True)
     ]
+    browsers = list(user.browsers.values_list("pk", flat=True))
+    if browsers:
+        payload = {"title": title, "body": body[:240], "lang": user.language, "photo": f"/api/photo/{photo}/" if photo else "", **{k: v for k, v in look.items() if v}, **data}
+        # A call is over soon; other news may wait until the computer is switched on again.
+        transaction.on_commit(lambda: [jobs.run(tasks.send_browser, b, payload, 40 if "call" in data else 12 * 3600) for b in browsers])
     if messages and settings.PUSH_ENABLED:
         transaction.on_commit(lambda: _send_later(messages))
 

@@ -112,6 +112,8 @@ class User(AbstractUser):
     totp_on = models.BooleanField("authenticator app", default=False)
     totp_last = models.BigIntegerField(default=0, editable=False)  # a code works once
     licence_expires = models.DateField(null=True, blank=True)
+    # Groups of notifications that only go to the list, without a sound or a pop-up. See core/notify.py.
+    muted = models.JSONField(default=list, blank=True)
     about = models.CharField(max_length=160, blank=True)
     # The hard-to-guess part of the photo's address. A new photo has a new one, so no app shows an old copy.
     photo = models.CharField(max_length=32, blank=True, editable=False, db_index=True)
@@ -602,6 +604,16 @@ class PushDevice(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="devices")
     token = models.CharField(max_length=200, unique=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class WebDevice(models.Model):
+    """A browser that wants notifications, also while Chalak is closed there."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="browsers")
+    endpoint = models.CharField(max_length=600, unique=True)
+    p256dh = models.CharField(max_length=120)
+    auth = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 # --- Email ------------------------------------------------------------------

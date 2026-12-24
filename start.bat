@@ -31,7 +31,7 @@ echo.
 echo   Test on your phone (same Wi-Fi): http://YOUR-IP:8000/healthz   Your IP:
 ipconfig | findstr /c:"IPv4"
 echo.
-"%PY%" manage.py runserver 0.0.0.0:8000
+"%PY%" manage.py runserver 0.0.0.0:8000 --nostatic
 exit /b
 
 :app

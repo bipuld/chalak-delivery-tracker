@@ -282,6 +282,9 @@ What each driver still has to give is under **Cash**, see [Hand over cash](#22-h
 
 1. Tap the bell. The number shows how many are new.
 2. Tap a notification to open what it is about.
+3. The buttons at the top show one kind: **Look closely**, **Deliveries**, **On the road**, **Cash** or **People**.
+4. Swipe a card to the left to delete it, or use the bin on a computer.
+5. The sliders sign opens **What may ring**. What is switched off still comes into the list, without a sound or a pop-up.
 
 | Who | Is told when |
 |---|---|
@@ -300,7 +303,7 @@ New messages and reactions pop up on the screen and are counted in **Messages**.
 | Open | A card at the top with sound. Reply to a message right there, or swipe it away. Also during a call |
 | In the background, on Android | A notification with **Reply**, or **Answer** and **Decline**, while Android keeps the app alive |
 | Fully closed | Only with your own app build and Firebase, see [Deploy](DEPLOY.md) |
-| Another browser tab | After switching on **Show notifications in this browser** in Settings |
+| Computer, Chalak out of sight or closed | After clicking the bell and **Turn on**: a notification with photo and buttons, while the browser runs |
 
 ## 15. Change language
 
