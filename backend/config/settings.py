@@ -198,7 +198,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": os.environ.get("LOGIN_RATE", "10/min"),
         "register": os.environ.get("REGISTER_RATE", "10/hour"),
-        "code": os.environ.get("CODE_RATE", "15/hour"),
+        "code": os.environ.get("CODE_RATE", "30/hour"),
         "public": "60/min",
         "ai": "20/min",
         "media": "120/hour",

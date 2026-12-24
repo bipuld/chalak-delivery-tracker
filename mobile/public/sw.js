@@ -58,7 +58,7 @@ async function scene(n) {
 
 /** What the person set to silent, kept for the time when no page is open. */
 async function hushed() {
-  try { return await (await (await caches.open("tunes")).match("/off")).json(); } catch { return []; }
+  try { return await (await (await caches.open("tunes2")).match("/off")).json(); } catch { return { off: [], still: [] }; }
 }
 
 async function show(n) {
@@ -67,11 +67,12 @@ async function show(n) {
     : ["duty_on", "driving", "fake_gps"].includes(kind) ? t.map : ["identity_new", "reset_ask", "new_device"].includes(kind) ? t.team : t.open;
   const tag = n.call ? `call-${n.call}` : n.chat ? `chat-${n.chat}` : undefined;
   const [icon, image, pages] = await Promise.all([face(n, sign), n.image ? new URL(n.image, HOME).href : scene(n), self.clients.matchAll({ type: "window" })]);
-  const quiet = pages.length > 0 || (await hushed()).includes(kind === "call" || kind === "message" ? kind : "news"); // an open Chalak plays its own sound
+  const set = await hushed(), group = kind === "call" || kind === "message" ? kind : "news";
+  const quiet = pages.length > 0 || set.off.includes(group); // an open Chalak plays its own sound
   await self.registration.showNotification(n.title, {
     body: n.body, icon, image, badge: file("badge"), tag, renotify: !!tag, timestamp: Date.now(), lang: n.lang,
     requireInteraction: kind === "call" || kind === "check", silent: quiet,
-    ...(!quiet && { vibrate: kind === "call" ? [300, 700, 300, 700, 300] : [120, 60, 120] }), // Chrome refuses silent and vibrate together
+    ...(!quiet && { vibrate: set.still.includes(group) ? [] : group === "call" ? [700, 900, 700, 900, 700] : group === "message" ? [120, 90, 160] : [260] }), // Chrome refuses silent and vibrate together
     actions: [{ action: "open", title: main }, { action: "later", title: t.later }],
     data: { url: n.url || "/notices" },
   });
@@ -91,7 +92,7 @@ self.addEventListener("push", e => {
 });
 self.addEventListener("message", e => {
   if (e.data?.type === "show") e.waitUntil(show(e.data.news));
-  if (e.data?.type === "hush") e.waitUntil(caches.open("tunes").then(c => c.put("/off", new Response(JSON.stringify(e.data.off)))));
+  if (e.data?.type === "hush") e.waitUntil(caches.open("tunes2").then(c => c.put("/off", new Response(JSON.stringify({ off: e.data.off, still: e.data.still })))));
   if (e.data?.type === "hide") e.waitUntil(self.registration.getNotifications({ tag: e.data.tag }).then(all => all.forEach(x => x.close())));
 });
 self.addEventListener("notificationclick", e => {

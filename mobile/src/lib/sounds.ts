@@ -28,12 +28,37 @@ export const NOTES = ['notice', 'note_drop', 'note_bell', 'note_wood', 'note_up'
 export type Ring = (typeof RINGS)[number];
 export type Note = (typeof NOTES)[number];
 export interface Tunes { call: Ring; message: Note; news: Note }
+export type Kind = keyof Tunes;
 const usual: Tunes = { call: 'ring', message: 'notice', news: 'notice' };
+
+/** Told apart in the pocket: a call goes on, a message knocks twice, news once. Pause first, then buzz, pause, buzz. */
+const BUZZ: Record<Kind, number[]> = { call: [0, 700, 900], message: [0, 120, 90, 160], news: [0, 260] };
+/** The kinds that must not vibrate. */
+export const useStill = create<{ still: Kind[] }>(() => ({ still: [] }));
+export const buzzes = (kind: Kind) => !useStill.getState().still.includes(kind);
+export function setBuzz(kind: Kind, on: boolean) {
+  const still = [...useStill.getState().still.filter((x) => x !== kind), ...(on ? [] : [kind])];
+  useStill.setState({ still });
+  void AsyncStorage.setItem('still', JSON.stringify(still)).catch(() => undefined);
+  if (on) buzz(kind);
+}
+function buzz(kind: Kind, round = false) {
+  if (!buzzes(kind)) return;
+  try {
+    // Browsers begin with the buzz instead of the pause, and cannot go round.
+    if (Platform.OS === 'web') navigator.vibrate?.(round ? Array.from({ length: 24 }, () => BUZZ[kind].slice(1)).flat() : BUZZ[kind].slice(1));
+    else Vibration.vibrate(BUZZ[kind], round);
+  } catch {
+    // a computer, or a browser before the first tap
+  }
+}
 
 /** What this device plays. Kept on the device, so the phone and the office computer can differ. */
 export const useTunes = create<Tunes>(() => usual);
 export async function loadTunes() {
   try {
+    const still = JSON.parse((await AsyncStorage.getItem('still')) ?? '[]') as Kind[];
+    useStill.setState({ still: (Object.keys(usual) as Kind[]).filter((k) => still.includes(k)) });
     const kept = JSON.parse((await AsyncStorage.getItem('tunes')) ?? '{}') as Partial<Tunes>;
     useTunes.setState({
       call: RINGS.find((x) => x === kept.call) ?? usual.call,
@@ -79,6 +104,7 @@ function start(name: File, loop = false) {
 export function play(what: 'message' | 'news' | 'sent') {
   const tune = what === 'sent' ? what : useTunes.getState()[what];
   if (tune !== 'off') start(tune);
+  if (what !== 'sent') buzz(what);
 }
 
 /** Plays a tune once to hear what it is like. The next one stops it. */
@@ -99,10 +125,14 @@ export function startRing(called: boolean) {
   tasted = null;
   ringing = called ? useTunes.getState().call : 'calling';
   if (ringing !== 'off') start(ringing, true);
-  if (called && Platform.OS !== 'web') Vibration.vibrate([0, 700, 900], true);
+  if (called) buzz('call', true);
 }
 export function stopRing() {
   if (ringing && ringing !== 'off') rest(ringing);
   ringing = null;
-  if (Platform.OS !== 'web') Vibration.cancel();
+  try {
+    Vibration.cancel();
+  } catch {
+    // nothing to stop
+  }
 }

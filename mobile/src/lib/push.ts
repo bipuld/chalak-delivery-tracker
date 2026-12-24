@@ -34,8 +34,8 @@ export async function registerPush() {
     });
     if (Platform.OS === 'android') {
       const { HIGH, MAX } = N.AndroidImportance;
-      await N.setNotificationChannelAsync('deliveries', { name: t('nav.deliveries'), importance: HIGH });
-      await N.setNotificationChannelAsync('messages', { name: t('nav.messages'), importance: HIGH, vibrationPattern: [0, 200] });
+      await N.setNotificationChannelAsync('deliveries', { name: t('nav.deliveries'), importance: HIGH, vibrationPattern: [0, 260] });
+      await N.setNotificationChannelAsync('messages', { name: t('nav.messages'), importance: HIGH, vibrationPattern: [0, 120, 90, 160] });
       await N.setNotificationChannelAsync('calls', {
         name: t('call.recent'), importance: MAX, vibrationPattern: [0, 700, 500, 700, 500, 700, 500, 700], lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
       });

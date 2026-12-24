@@ -5,7 +5,7 @@ import { API_URL } from './config';
 import { t } from './i18n';
 import { GROUPS, groupOf, lookOf } from './notices';
 import type { Answers, PhoneNotice } from './push';
-import { loadTunes, useTunes } from './sounds';
+import { buzzes, loadTunes, useTunes } from './sounds';
 
 // Android notifications like those of a messenger: a conversation with photos and an answer field, and a
 // call that keeps ringing with Answer and Decline. Expo Go does not contain the library; then, or if
@@ -107,26 +107,27 @@ async function display({ title, body, data, photo, sender, team, kind }: PhoneNo
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
- * Android fixes the sound of a channel for ever, so each tune has channels of its own.
- * The usual tunes keep the plain names, and with them what the person set in Android.
+ * Android fixes the sound and the vibration of a channel for ever, so each choice has channels of its own.
  */
-const tuneOf = (id: Channel) => useTunes.getState()[id === 'ringing' ? 'call' : id === 'talk' ? 'message' : 'news'];
-const channel = (id: Channel) => (['ring', 'notice'].includes(tuneOf(id)) ? id : `${id}-${tuneOf(id)}`);
+const tuneOf = (id: Channel) => useTunes.getState()[kindOf(id)];
+const kindOf = (id: Channel) => (id === 'ringing' ? 'call' : id === 'talk' ? 'message' : 'news');
+const channel = (id: Channel) => `${id}${['ring', 'notice'].includes(tuneOf(id)) ? '' : `-${tuneOf(id)}`}${buzzes(kindOf(id)) ? '-buzz' : '-still'}`;
 type Channel = 'ringing' | 'talk' | 'news' | 'urgent';
 
 async function channels() {
   if (!kit) return;
   const n = kit.default;
-  const all: { id: Channel; name: string; vibrationPattern?: number[] }[] = [
+  const all: { id: Channel; name: string; vibrationPattern: number[] }[] = [
     { id: 'ringing', name: t('call.recent'), vibrationPattern: [300, 700, 500, 700] },
-    { id: 'talk', name: t('nav.messages') },
-    { id: 'news', name: t('nav.deliveries') },
+    { id: 'talk', name: t('nav.messages'), vibrationPattern: [10, 120, 90, 160] },
+    { id: 'news', name: t('nav.deliveries'), vibrationPattern: [10, 260] },
     { id: 'urgent', name: t('group.alert'), vibrationPattern: [200, 250, 150, 250] },
   ];
-  for (const { id, ...c } of all) {
+  for (const { id, name, vibrationPattern } of all) {
+    const shake = buzzes(kindOf(id));
     const tune = tuneOf(id);
     await n.createChannel({
-      ...c, id: channel(id), importance: kit.AndroidImportance.HIGH, vibration: true, ...(tune !== 'off' && { sound: tune }), ...(id === 'ringing' && { visibility: kit.AndroidVisibility.PUBLIC }),
+      name, id: channel(id), importance: kit.AndroidImportance.HIGH, vibration: shake, ...(shake && { vibrationPattern }), ...(tune !== 'off' && { sound: tune }), ...(id === 'ringing' && { visibility: kit.AndroidVisibility.PUBLIC }),
     });
   }
   // Those of the tunes before would only fill the list in Android's settings.

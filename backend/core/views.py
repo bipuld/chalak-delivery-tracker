@@ -170,6 +170,8 @@ class ForgotView(APIView):
     @extend_schema(request=inline_serializer("Forgot", {"phone": serializers.CharField()}), responses={204: None})
     def post(self, request):
         phone = serializers.CharField(max_length=254).run_validation(request.data.get("phone"))
+        if wait := accounts.too_many(phone):
+            raise ValidationError({"phone": [f"Too many codes. Try again in {wait} min."], "wait": [str(wait)]})
         accounts.forgot(accounts.phone_of(phone))
         return Response(status=204)
 

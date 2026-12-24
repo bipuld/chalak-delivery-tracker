@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
 import { Form, useSave } from '@/components/Form';
+import { CodeField, waitText } from '@/components/Code';
 import { Picker } from '@/components/Picker';
 import { useAuthOptions } from '@/lib/queries';
-import { Button, Field, Notice, PasswordField } from '@/components/ui';
+import { Field, Notice, PasswordField } from '@/components/ui';
 import { api, startSession } from '@/lib/api';
 import { useCodeSent, type CodeTicket } from '@/lib/codeSent';
 import { useLang, useT } from '@/lib/i18n';
@@ -30,11 +31,14 @@ export default function Register() {
   const address = email.trim().toLowerCase();
   // First the code to the email address, then the company.
   const ask = byMail && sent !== address;
+  const post = async () => {
+    const r = await api<CodeTicket | undefined>('/api/auth/register/code/', { method: 'POST', auth: false, body: { email: address, language } });
+    setTicket(r?.ticket);
+  };
   const send = () =>
     save.run(async () => {
       setFailed(false);
-      const r = await api<CodeTicket | undefined>('/api/auth/register/code/', { method: 'POST', auth: false, body: { email: address, language } });
-      setTicket(r?.ticket);
+      await post();
       setCode('');
       setSent(address);
     });
@@ -53,15 +57,14 @@ export default function Register() {
       <Picker label={tr('country.title')} hint={tr('country.hint')} value={here.code} onChange={setCountry} options={COUNTRIES} />
       <Field label={tr('register.company')} value={company} onChangeText={setCompany} error={save.field('company_name')} autoComplete="organization" />
       <Field label={tr('register.name')} value={name} onChangeText={setName} error={save.field('name')} autoComplete="name" />
-      <Field label={tr('invite.email')} hint={byMail ? tr('register.emailHint') : undefined} value={email} onChangeText={setEmail} error={save.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
+      <Field label={tr('invite.email')} hint={byMail ? tr('register.emailHint') : undefined} value={email} onChangeText={setEmail} error={waitText(save.error) ?? save.field('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
       <Field label={tr('login.phone')} value={phone} onChangeText={setPhone} error={save.field('phone')} keyboardType="phone-pad" autoComplete="tel" placeholder={here.example} />
       <PasswordField label={tr('login.password')} value={password} onChangeText={setPassword} error={save.field('password')} hint={tr('register.hint')} autoComplete="new-password" />
       {failed && ask && <Notice tone="bad" text={tr('email.failed')} />}
       {byMail && !ask && (
         <>
           <Notice text={tr('email.sent', { email: sent })} />
-          <Field label={tr('forgot.code')} value={code} onChangeText={setCode} error={save.field('email_code')} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} autoFocus />
-          <Button kind="plain" label={tr('invite.again')} onPress={() => void send()} />
+          <CodeField key={sent} value={code} onChange={setCode} error={save.field('email_code')} again={post} />
         </>
       )}
     </Form>

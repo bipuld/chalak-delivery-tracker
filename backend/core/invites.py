@@ -57,7 +57,7 @@ def send_code(email, purpose, language, user=None):
     if fresh.count() >= CODES_AN_HOUR:
         oldest = fresh.order_by("-created_at")[CODES_AN_HOUR - 1].created_at
         wait = max(1, round((oldest + timedelta(hours=1) - timezone.now()).total_seconds() / 60))
-        raise ValidationError({"email": [f"Too many codes for this address. Try again in {wait} min, or use another one."]})
+        raise ValidationError({"email": [f"Too many codes for this address. Try again in {wait} min, or use another one."], "wait": [str(wait)]})
     code = f"{secrets.randbelow(10**6):06d}"
     entry = EmailCode.objects.create(email=email, purpose=purpose, user=user, code_hash=make_password(code))
     ticket = signing.dumps(entry.pk, salt=TICKET)

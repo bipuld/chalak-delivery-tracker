@@ -9,6 +9,8 @@ Newest first. The project began on 23 December 2026.
 - The bell opens them beside the page on a computer
 - Notifications of Windows, macOS and Linux with photo, vehicle and buttons, also while Chalak is closed in the browser
 - Android notifications in the same look, with Open and Message buttons
+- **Resend code** after a minute wherever a code is typed: new company, forgotten password, own email. After five codes in an hour the screen says how long to wait
+- Phones vibrate for calls, messages and notifications, each in its own way, with a switch for each
 - Six ringtones and six notification sounds to choose from, or silent, for calls, messages and notifications on each device
 - Messages in three columns with search, unread, calls, emoji, and shared photos and files
 

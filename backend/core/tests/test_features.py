@@ -54,11 +54,25 @@ class PasswordTests(Base):
             self.reset(wrong)
         cache.clear()
         self.assertEqual(self.reset(code).status_code, 400)
-        self.forgot(), self.forgot()
+        self.assertTrue(all(self.forgot() for _ in range(5)))
         cache.clear()
-        self.assertIsNone(self.forgot())  # three an hour
+        self.assertTrue(all(self.forgot() for _ in range(4)))
+        self.assertIsNone(self.forgot())  # ten an hour, whatever way they are asked for
         self.driver.reset_codes.update(created_at=timezone.now() - timedelta(minutes=11))
         self.assertIsNone(accounts.use_code("9822222222", code))
+
+    def test_resend(self):
+        first, second = self.forgot(), self.forgot()
+        if first != second:
+            self.assertEqual(self.reset(first).status_code, 400)  # only the newest one
+        self.assertEqual(self.reset(second).status_code, 200)
+        # Five an hour, then it says so. The same without an account.
+        for phone, more in (("9822222222", 3), ("9811110000", 5)):
+            for _ in range(more):
+                self.forgot(phone)
+            with mock.patch.object(accounts, "send_sms") as sms:
+                r = client().post("/api/auth/forgot/", {"phone": phone}, format="json")
+            self.assertEqual((r.status_code, r.data["wait"], sms.called), (400, ["60"], False))
 
     def test_change_password_signs_out_others(self):
         login = lambda pw: client().post("/api/auth/login/", {"phone": "9822222222", "password": pw}, format="json")

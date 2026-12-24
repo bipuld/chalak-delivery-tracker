@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import logging
+import math
 import secrets
 import struct
 import time
@@ -29,7 +30,7 @@ from .notify import notify
 log = logging.getLogger(__name__)
 
 MAX_FAILURES, LOCK_SECONDS = 10, 15 * 60
-CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 3
+CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 5
 
 
 def phone_of(typed, password=None):
@@ -136,6 +137,17 @@ SMS_TEXT = {
 }
 
 
+def too_many(typed):
+    """Minutes to wait after five codes in an hour, else None. Counts what was typed, so it says nothing about accounts."""
+    key = "forgot:" + hashlib.sha256(typed.strip().lower().encode()).hexdigest()
+    now = timezone.now().timestamp()
+    asked = [t for t in cache.get(key, []) if t > now - 3600]
+    if len(asked) >= CODES_PER_HOUR:
+        return max(1, math.ceil((asked[0] + 3600 - now) / 60))
+    cache.set(key, [*asked, now], 3600)
+    return None
+
+
 def forgot(phone):
     """Says nothing about whether the number has an account."""
     user = User.objects.filter(phone=phone, is_active=True).first()
@@ -143,11 +155,11 @@ def forgot(phone):
         return
     if user.email_verified and mail.ready():
         hour_ago = timezone.now() - timedelta(hours=1)
-        if user.reset_codes.filter(created_at__gte=hour_ago).count() < CODES_PER_HOUR:
+        if user.reset_codes.filter(created_at__gte=hour_ago).count() < 2 * CODES_PER_HOUR:  # too_many() is what people meet
             mail.later(user.email, "reset", user.language, code=new_code(user), name=user.name, who=mail.person(user))
     elif _provider(user.phone):
         hour_ago = timezone.now() - timedelta(hours=1)
-        if user.reset_codes.filter(created_at__gte=hour_ago).count() < CODES_PER_HOUR:
+        if user.reset_codes.filter(created_at__gte=hour_ago).count() < 2 * CODES_PER_HOUR:  # too_many() is what people meet
             send_sms(user.phone, SMS_TEXT[user.language].format(code=new_code(user)))
     elif user.role == User.Role.DRIVER and cache.add(f"reset-ask:{user.pk}", 1, 10 * 60):
         office = User.objects.filter(company=user.company, role=User.Role.DISPATCHER, is_active=True)

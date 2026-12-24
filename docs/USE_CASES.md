@@ -286,7 +286,7 @@ What each driver still has to give is under **Cash**, see [Hand over cash](#22-h
 4. Swipe a card to the left to delete it, or use the bin on a computer.
 5. The sliders sign opens **What may ring**. What is switched off still comes into the list, without a sound or a pop-up.
 
-**Change the sounds:** tap the gear and scroll to **Sounds**, or use the sliders sign. Calls, messages and notifications each have their own tune. A tap plays it and keeps it, for this device only. **Silent** still vibrates on a phone.
+**Change the sounds:** tap the gear and scroll to **Sounds**, or use the sliders sign. Calls, messages and notifications each have their own tune. A tap plays it and keeps it, for this device only. On a phone, **Vibrate** switches the shaking on or off for each of them.
 
 
 | Who | Is told when |

@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { api } from './api';
 import { API_URL } from './config';
 import { useLang } from './i18n';
-import { useTunes } from './sounds';
+import { useStill, useTunes } from './sounds';
 import type { News, Permit } from './webPush';
 
 export type { News, Permit } from './webPush';
@@ -79,6 +79,6 @@ export function showOutside(news: News) {
 export function hush() {
   const t = useTunes.getState();
   const go = worker?.active ?? worker?.waiting ?? worker?.installing;
-  go?.postMessage({ type: 'hush', off: (Object.keys(t) as (keyof typeof t)[]).filter((k) => t[k] === 'off') });
+  go?.postMessage({ type: 'hush', off: (Object.keys(t) as (keyof typeof t)[]).filter((k) => t[k] === 'off'), still: useStill.getState().still });
 }
 export const hideOutside = (tag: string) => worker?.active?.postMessage({ type: 'hide', tag });
