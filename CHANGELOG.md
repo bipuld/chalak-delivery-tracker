@@ -47,7 +47,7 @@ Newest first. The project began on 23 December 2026.
 - Where the company asks for it, now the usual for new companies, a driver sees only the identity check and the office until the office has confirmed who they are
 
 **App updates**
-- The Android app says when a new version is ready and opens the download
+- The Android app says when a new version is ready and opens the download, also with a notification while it waits in the background
 
 **Fixed**
 - Call buttons can be seen on a bright picture

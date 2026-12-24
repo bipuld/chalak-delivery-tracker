@@ -82,7 +82,7 @@ async function display({ title, body, data, photo, sender, team }: PhoneNotice) 
       },
     }));
   }
-  await kit.default.displayNotification({ title: `<b>${escape(title)}</b>`, body, data: plain, android: { ...base, channelId: 'news', showTimestamp: true, style: { type: AndroidStyle.BIGTEXT, text: body } } });
+  await kit.default.displayNotification({ ...(data.update && { id: 'new-version' }), title: `<b>${escape(title)}</b>`, body, data: plain, android: { ...base, channelId: 'news', showTimestamp: true, style: { type: AndroidStyle.BIGTEXT, text: body } } });
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

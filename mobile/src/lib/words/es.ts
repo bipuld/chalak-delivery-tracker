@@ -627,6 +627,7 @@ export const es: Record<Key, string> = {
   'email.byDriver': 'confirmado. Solo el conductor puede cambiarlo.',
   'update.title': 'Nueva versión lista',
   'update.text': 'Descárguela y toque Instalar. Su sesión sigue abierta.',
+  'update.tap': 'Toque para descargarla. Luego abra el archivo y toque Instalar.',
   'update.go': 'Actualizar',
   'update.later': 'Más tarde',
   'update.version': 'Versión {n}',

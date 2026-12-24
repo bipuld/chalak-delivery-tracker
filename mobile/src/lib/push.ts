@@ -1,7 +1,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import { router } from 'expo-router';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
 import { api } from './api';
 import { t } from './i18n';
@@ -61,10 +61,11 @@ export async function unregisterPush() {
 }
 
 /** `photo` is the full address of the sender's picture; `sender` and `team` are for the conversation of everyone. */
-export interface PhoneNotice { title: string; body: string; photo?: string; sender?: string; team?: boolean; data: { chat?: string; call?: string; deliveryId?: number; screen?: string } }
+export interface PhoneNotice { title: string; body: string; photo?: string; sender?: string; team?: boolean; data: { chat?: string; call?: string; deliveryId?: number; screen?: string; update?: string } }
 /** A notification from the app itself, while it waits in the background. The push service shows its own. */
 export function showOnPhone(notice: PhoneNotice) {
-  if (!ready || token || rich.show(notice)) return;
+  // The push service knows nothing of new versions, so those are always shown from here.
+  if (!ready || (token && !notice.data.update) || rich.show(notice)) return;
   const { title, body, data } = notice;
   const kind = data.call ? 'call' : data.chat ? 'message' : undefined;
   void load().then((N) =>
@@ -85,8 +86,9 @@ export function hideCallNotice(id: string) {
 
 export interface Answers { reply: (chat: string, text: string) => void; answer: (call: string) => void; decline: (call: string) => void }
 
-function openNotice({ call, deliveryId, chat }: PhoneNotice['data']) {
-  if (call) router.push(inbox());
+function openNotice({ call, deliveryId, chat, update }: PhoneNotice['data']) {
+  if (update?.startsWith('https://')) void Linking.openURL(update).catch(() => undefined);
+  else if (call) router.push(inbox());
   else if (deliveryId) router.push({ pathname: '/delivery/[id]', params: { id: String(deliveryId) } });
   else if (chat) router.push({ pathname: '/chat/[id]', params: { id: chat } });
   else router.push('/notices');
@@ -112,7 +114,7 @@ export function listenForTaps(onArrive: () => void, act: Answers) {
         if (r.actionIdentifier === 'decline') act.decline(call);
         else if (r.actionIdentifier === 'answer') act.answer(call);
         else router.push(inbox());
-      } else openNotice({ deliveryId: typeof deliveryId === 'number' ? deliveryId : undefined, chat: typeof chat === 'string' ? chat : undefined });
+      } else openNotice({ deliveryId: typeof deliveryId === 'number' ? deliveryId : undefined, chat: typeof chat === 'string' ? chat : undefined, update: typeof data.update === 'string' ? data.update : undefined });
     };
     go(N.getLastNotificationResponse());
     N.clearLastNotificationResponse();
