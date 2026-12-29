@@ -1,3 +1,4 @@
+import re
 import csv
 from datetime import datetime, time, timedelta
 from itertools import groupby
@@ -316,6 +317,29 @@ class MeView(APIView):
         return Response(serializer.data)
 
 
+KINDS = ("call", "message", "news")
+
+
+def _channels(raw):
+    """Android channel names the phone made for its own tunes. Anything else is left out."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k in KINDS if isinstance(v := raw.get(k), str) and re.fullmatch(r"[A-Za-z0-9_-]{1,60}", v)}
+
+
+def _sounds(raw):
+    """File names of the sounds the phone plays for each kind; None means silence."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k in KINDS:
+        if k not in raw:
+            continue
+        v = raw[k]
+        out[k] = None if v in (None, False, "") else v if isinstance(v, str) and re.fullmatch(r"[a-z_]{1,30}\.wav", v) else "default"
+    return out
+
+
 class PushDeviceView(APIView):
     serializer_class = inline_serializer("PushToken", {"token": serializers.CharField()})
 
@@ -324,7 +348,10 @@ class PushDeviceView(APIView):
         if not token.startswith(("ExponentPushToken[", "ExpoPushToken[")) or len(token) > 200:
             raise ValidationError({"token": ["Not an Expo push token."]})
         # A shared phone belongs to whoever signed in last.
-        PushDevice.objects.update_or_create(token=token, defaults={"user": request.user})
+        defaults = {"user": request.user}
+        if "channels" in request.data or "sounds" in request.data:
+            defaults |= {"channels": _channels(request.data.get("channels")), "sounds": _sounds(request.data.get("sounds"))}
+        PushDevice.objects.update_or_create(token=token, defaults=defaults)
         return Response(status=204)
 
     def delete(self, request):

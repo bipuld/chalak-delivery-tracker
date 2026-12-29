@@ -187,11 +187,15 @@ def push(user, title, body, data, photo="", **look):
     """A message can be answered and a call taken from the notification itself."""
     from . import jobs, tasks
 
+    kind = "call" if "call" in data else "message" if "chat" in data else "news"
+    # Each phone names its own channel (its tune and vibration); the defaults are for phones that have not said.
     messages = [
-        {"to": token, "title": title, "body": body[:180], "sound": "default", "channelId": "calls" if "call" in data else "messages" if "chat" in data else "deliveries",
-         **({"categoryId": "call"} if "call" in data else {"categoryId": "message"} if "chat" in data else {}),
+        {"to": device.token, "title": title, "body": body[:180],
+         "sound": device.sounds[kind] if kind in device.sounds else "default",
+         "channelId": device.channels.get(kind) or {"call": "calls", "message": "messages", "news": "deliveries"}[kind],
+         **({"categoryId": "call"} if kind == "call" else {"categoryId": "message"} if kind == "message" else {}),
          "priority": "high", "data": data}
-        for token in user.devices.values_list("token", flat=True)
+        for device in user.devices.all()
     ]
     browsers = list(user.browsers.values_list("pk", flat=True))
     if browsers:

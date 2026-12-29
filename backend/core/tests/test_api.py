@@ -279,6 +279,25 @@ class NotificationTests(Base):
         self.d.post("/api/notifications/read/")
         self.assertEqual(self.d.get("/api/notifications/unread/").data["count"], 0)
 
+    def test_each_phone_plays_its_own_channel_and_sound(self):
+        names = {"call": "ringing-ring_marimba-buzz", "message": "talk-note_drop-buzz", "news": "news-notice-still", "other": "x"}
+        sounds = {"call": "ring_marimba.wav", "message": None, "news": "../evil.wav"}
+        self.assertEqual(self.d.post("/api/push-device/", {"token": "ExponentPushToken[mine]", "channels": names, "sounds": sounds}, format="json").status_code, 204)
+        device = PushDevice.objects.get(token="ExponentPushToken[mine]")
+        self.assertEqual(device.channels, {"call": "ringing-ring_marimba-buzz", "message": "talk-note_drop-buzz", "news": "news-notice-still"})
+        self.assertEqual(device.sounds, {"call": "ring_marimba.wav", "message": None, "news": "default"})
+        with override_settings(PUSH_ENABLED=True), mock.patch.object(notify, "_send_later") as send, self.captureOnCommitCallbacks(execute=True):
+            notify.push(self.driver, "Boss", "Ring", {"call": "5"})
+            notify.push(self.driver, "Boss", "Hi", {"chat": "office-1"})
+        call, chat = send.call_args_list[0].args[0][0], send.call_args_list[1].args[0][0]
+        self.assertEqual((call["channelId"], call["sound"], call["categoryId"]), ("ringing-ring_marimba-buzz", "ring_marimba.wav", "call"))
+        self.assertEqual((chat["channelId"], chat["sound"]), ("talk-note_drop-buzz", None))
+        # A phone that has not said what it plays keeps the old channels.
+        PushDevice.objects.create(user=self.boss, token="ExponentPushToken[old]")
+        with override_settings(PUSH_ENABLED=True), mock.patch.object(notify, "_send_later") as send, self.captureOnCommitCallbacks(execute=True):
+            notify.push(self.boss, "Driver", "Ring", {"call": "6"})
+        self.assertEqual(send.call_args.args[0][0]["channelId"], "calls")
+
     def test_dead_push_tokens_are_removed(self):
         PushDevice.objects.create(user=self.driver, token="ExponentPushToken[dead]")
         reply = mock.MagicMock()

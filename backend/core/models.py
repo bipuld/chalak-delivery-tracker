@@ -605,6 +605,10 @@ class PushDevice(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="devices")
     token = models.CharField(max_length=200, unique=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # What this phone plays and vibrates for each kind of news, as the phone itself named it.
+    # channels: Android channel names ({"call": "ringing-ring-buzz", ...}); sounds: file names, or None for silence.
+    channels = models.JSONField(default=dict, blank=True, editable=False)
+    sounds = models.JSONField(default=dict, blank=True, editable=False)
 
 
 class WebDevice(models.Model):
