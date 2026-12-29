@@ -53,7 +53,7 @@ An access token lasts 30 minutes. A refresh token lasts 30 days and works once; 
 | `GET, PATCH /api/me/` | staff | Own name, email, language, words about yourself, and `muted`: groups of notifications that come without a sound (`deliveries`, `road`, `cash`, `people`) |
 | `PUT, DELETE /api/me/photo/` | staff | Own profile photo, JPEG as base64 |
 | `GET, PATCH /api/company/` | office | Name, phone for customers, country, time zone, and whether drivers must be verified |
-| `POST, DELETE /api/push-device/` | staff | Register a phone for push notifications |
+| `POST, DELETE /api/push-device/` | staff | Register a phone for push notifications. Optional `channels` (Android channel names for `call`, `message`, `news`) and `sounds` (file names, or `null` for silence) so a closed app rings the phone's own tune |
 | `GET, POST, DELETE /api/web-push/` | staff | The server's public key, and register or forget a browser for notifications |
 
 ## People

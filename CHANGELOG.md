@@ -14,6 +14,7 @@ Newest first. The project began on 23 December 2026.
 - A ready ordering website for restaurants in `examples/restaurant`
 - **Resend code** after a minute wherever a code is typed: new company, forgotten password, own email. After five codes in an hour the screen says how long to wait
 - Phones vibrate for calls, messages and notifications, each in its own way, with a switch for each
+- A call and a message ring and vibrate with the phone's own tune, also while Chalak is closed: each phone tells the server its channels and sounds
 - Six ringtones and six notification sounds to choose from, or silent, for calls, messages and notifications on each device
 - Messages in three columns with search, unread, calls, emoji, and shared photos and files
 

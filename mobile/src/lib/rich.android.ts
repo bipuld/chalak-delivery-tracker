@@ -138,6 +138,8 @@ async function channels() {
 
 export const rich = {
   possible: !!kit,
+  /** The channel names for calls, messages and news as this phone has them, so the server can use them. */
+  names: (): Partial<Record<'call' | 'message' | 'news', string>> => (kit ? { call: channel('ringing'), message: channel('talk'), news: channel('news') } : {}),
   /** After another tune was chosen. */
   async tune() {
     if (ready) await channels().catch(() => undefined);

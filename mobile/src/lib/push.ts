@@ -8,7 +8,7 @@ import { t } from './i18n';
 import { inbox } from './link';
 import { hrefOf } from './notices';
 import { rich } from './rich';
-import { useTunes } from './sounds';
+import { loadTunes, useTunes } from './sounds';
 
 // Two ways to a notification. While Android keeps the app alive in the background, the live link
 // brings the news and the app shows it itself. When the app is closed, the push service does, which needs
@@ -51,10 +51,26 @@ export async function registerPush() {
     ready = true;
     if (!possible) return;
     token = (await N.getExpoPushTokenAsync({ projectId })).data;
-    await api('/api/push-device/', { method: 'POST', body: { token } });
+    await api('/api/push-device/', { method: 'POST', body: { token, ...(await tunesOfPhone()) } });
   } catch {
     // tried again at the next start
   }
+}
+
+/**
+ * The channels and sounds this phone plays, so that a notification that arrives while Chalak is closed
+ * rings and vibrates the same way as one shown by the app.
+ */
+async function tunesOfPhone() {
+  await loadTunes();
+  const { call, message, news } = useTunes.getState();
+  const file = (tune: string) => (tune === 'off' ? null : `${tune}.wav`);
+  return { channels: rich.names(), sounds: { call: file(call), message: file(message), news: file(news) } };
+}
+
+/** After a tune or vibration was changed. */
+export async function sendTunes() {
+  if (token) await api('/api/push-device/', { method: 'POST', body: { token, ...(await tunesOfPhone()) } }).catch(() => undefined);
 }
 
 export async function unregisterPush() {

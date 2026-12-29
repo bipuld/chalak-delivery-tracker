@@ -1,6 +1,7 @@
 import { Platform, View } from 'react-native';
 
 import { useT, type Key } from '@/lib/i18n';
+import { sendTunes } from '@/lib/push';
 import { rich } from '@/lib/rich';
 import { NOTES, RINGS, chooseTune, setBuzz, useStill, useTunes, type Kind, type Tunes as Chosen } from '@/lib/sounds';
 import { useColors } from '@/lib/theme';
@@ -18,13 +19,13 @@ export function Tunes() {
   const choose = <K extends keyof Chosen>(what: K) => (tune: Chosen[K]) => {
     chooseTune(what, tune);
     hush();
-    void rich.tune();
+    void rich.tune().then(sendTunes);
   };
   const still = useStill((x) => x.still);
   const shake = (kind: Kind) => (on: boolean) => {
     setBuzz(kind, on);
     hush();
-    void rich.tune();
+    void rich.tune().then(sendTunes);
   };
   const head = (icon: IconName, label: Key) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
